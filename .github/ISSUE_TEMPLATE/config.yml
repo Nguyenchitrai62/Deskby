@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/Nguyenchitrai62/Deskby/security/advisories/new
+    about: Report it privately
+  - name: Agents, providers, pairing or the relay
+    url: https://github.com/getpaseo/paseo/issues
+    about: These parts come from Paseo

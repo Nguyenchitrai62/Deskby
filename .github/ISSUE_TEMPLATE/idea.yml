@@ -1,0 +1,13 @@
+name: Idea
+description: Suggest something that would make Deskby more useful
+labels: [enhancement]
+body:
+  - type: textarea
+    id: today
+    attributes:
+      label: What are you trying to do, and how do you do it today?
+    validations: { required: true }
+  - type: textarea
+    id: better
+    attributes:
+      label: What would make it easier?

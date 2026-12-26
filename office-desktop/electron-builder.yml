@@ -1,0 +1,20 @@
+appId: vn.trainc.office
+productName: Deskby
+electronVersion: 44.12.2
+npmRebuild: false
+directories: { output: ../artifacts/desktop }
+files: [main.cjs, preload.cjs, ban-moi.cjs, icon.png, package.json]
+extraResources:
+  - { from: ../artifacts/web, to: web }
+win:
+  icon: icon.ico
+  artifactName: Deskby-Setup.${ext}
+  target: [{ target: nsis, arch: [x64] }]
+nsis:
+  {
+    oneClick: true,
+    perMachine: false,
+    createDesktopShortcut: true,
+    shortcutName: Deskby,
+    deleteAppDataOnUninstall: false,
+  }

@@ -1,0 +1,8 @@
+{
+  "name": "deskby-desktop",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Deskby for the desktop",
+  "author": "Nguyễn Chí Trai",
+  "main": "main.cjs"
+}

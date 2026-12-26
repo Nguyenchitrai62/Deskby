@@ -1,0 +1,37 @@
+# Chỉ chạy trong nhánh tạm release-files/*, do scripts/phat-hanh.mjs đẩy lên.
+name: Release
+
+on:
+  push:
+    branches: ["release-files/**"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Join and check the files
+        run: |
+          rest="${GITHUB_REF_NAME#release-files/}"
+          tag="${rest%%/*}"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          mkdir out
+          for first in *.part0; do
+            name="${first%.part0}"
+            cat $(ls "$name".part* | sort -V) > "out/$name"
+          done
+          (cd out && sha256sum -c ../SHA256SUMS.txt)
+          cp SHA256SUMS.txt out/
+      - name: Publish
+        run: |
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "Deskby $TAG" --notes-file notes.md
+          gh release upload "$TAG" out/* --clobber
+      - name: Remove the temporary branch
+        run: gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$GITHUB_REF_NAME"

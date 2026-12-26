@@ -1,0 +1,30 @@
+# Server phòng của Deskby. Dùng image node có sẵn, không build gì.
+name: office
+services:
+  office:
+    container_name: office
+    image: node:22
+    user: "1000:1000"
+    working_dir: /app/deskby
+    command: ["node", "--no-warnings", "server.mjs"]
+    # Địa chỉ công khai nằm ở .env (OFFICE_URL), đổi xong chạy: docker compose up -d
+    env_file: .env
+    environment:
+      OFFICE_HOST: 0.0.0.0
+      OFFICE_PORT: "8790"
+      # Địa chỉ của chính máy chủ và các container trên đó: đi qua đây thì không được tính là "cùng mạng".
+      OFFICE_PROXY: "${OFFICE_PROXY:-172.}"
+      OFFICE_BACKUP: /app/deskby/data/sao-luu
+      TZ: Asia/Ho_Chi_Minh
+    ports: ["8790:8790"]
+    volumes:
+      - ./app:/app:ro
+      - ./data:/app/deskby/data
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 200
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "3" } }

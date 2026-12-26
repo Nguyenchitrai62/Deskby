@@ -1,0 +1,20 @@
+Deskby
+Copyright (c) 2026 Nguyễn Chí Trai
+
+Deskby is a modified version of Paseo (https://github.com/getpaseo/paseo), version 0.22.5-nightly.20261224.1.
+Paseo is Copyright (c) 2025-present Mohamed Boudra and is licensed under the Apache License, Version 2.0.
+Deskby is distributed under the same license; see LICENSE.
+
+Deskby is an independent project. It is not made, sponsored or endorsed by the Paseo authors.
+"Paseo" is used here only to say where the code comes from.
+
+What Deskby changes:
+- packages/app: the phone and desktop layout in src/office-app (home screen, tab bar, scenes, Vietnamese),
+  and small hooks in the Paseo files that load it
+- packages/app/modules/office-update: background downloads and app updates on Android
+- office-desktop: a small desktop window that connects to a running Paseo
+- plugins/paseo-office: rooms, schedules and the news screen, listed as a built-in of the daemon
+- deskby: the room server, tests and tools
+- scripts/build-office.mjs, scripts/office-brand.py: build and artwork
+
+Every changed file is visible in the git history after the Paseo commit cf95fd294.

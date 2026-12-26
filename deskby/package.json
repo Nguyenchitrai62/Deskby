@@ -1,0 +1,14 @@
+{
+  "name": "office",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "demo": "node --env-file-if-exists=.env tools/demo.mjs",
+    "add": "node tools/add-member.mjs",
+    "station": "node station/station.mjs",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=24" }
+}

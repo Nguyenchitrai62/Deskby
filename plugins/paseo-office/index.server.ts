@@ -1,0 +1,169 @@
+import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { join } from "node:path";
+import { readJson, writeJson } from "./server/json-file";
+import { OfficeLink } from "./server/link";
+import { setLocale } from "./shared/text.ts";
+import { maskSecrets } from "./server/mask.mjs";
+import { AutoResume } from "./server/resume";
+import { Schedule, type Result } from "./server/schedule";
+import { AppUpdates } from "./server/app-update";
+import { pairLink } from "./server/pair";
+import { Startup } from "./server/startup";
+import { getPairLink, getUpdate, getUpdatePart, getLook, getWork, lookChanges, saveLook, useLocale, workAct, workChanges, type Look, type Place } from "./shared/work";
+import { act, changes, connect, getDirectory, getRoom, getView, saveAgent } from "./shared/office";
+
+export default function contribute(server: PluginServerContext) {
+  const link = new OfficeLink({
+    dataDir: server.dataDir,
+    log: (text) => console.log(text),
+    notify: ({ title, body, key, roomId, room }) => {
+      server.notifications.send({ title, body, key, open: { type: "screen", screenId: "office", params: roomId ? { room: String(roomId), name: room } : room === "moi" ? {} : { tab: "agent" } } })
+        .catch((error: Error) => console.error("Không gửi được thông báo:", error.message));
+    },
+  });
+
+  const localeFile = join(server.dataDir, "ngon-ngu.json");
+  setLocale(readJson(localeFile, { locale: "vi" }).locale);
+  server.handle(useLocale, ({ locale }) => { setLocale(locale); writeJson(localeFile, { locale }); return {}; });
+
+  const lookFile = join(server.dataDir, "giao-dien.json");
+  const lookWatchers = new Set<(look: Look) => void>();
+  server.handle(getLook, () => ({ look: readJson<Look | null>(lookFile, null) }));
+  server.handle(saveLook, (look) => {
+    // Máy đổi sau cùng thắng; bản cũ hơn tới muộn thì bỏ.
+    if (look.at <= (readJson<Look | null>(lookFile, null)?.at ?? 0)) return {};
+    writeJson(lookFile, look);
+    for (const tell of lookWatchers) tell(look);
+    return {};
+  });
+  server.handle(lookChanges, (_, { push }) => { const tell = (look: Look) => { void push(look); }; lookWatchers.add(tell); return () => { lookWatchers.delete(tell); }; });
+
+  server.handle(getView, () => link.view());
+  server.handle(getRoom, ({ roomId }) => link.room(roomId));
+  server.handle(getDirectory, () => link.directory());
+  server.handle(connect, async ({ link: text, name }) => ({ roomId: await link.connect(text, name) }));
+  server.handle(saveAgent, async (agent) => { await link.saveAgent(agent); return { ok: true as const }; });
+  server.handle(act, async (a) => {
+    switch (a.type) {
+      case "post": return link.request<{ id: number }>(`/api/rooms/${a.roomId}/messages`, { text: a.text });
+      case "share": return link.request<{ id: number }>(`/api/rooms/${a.roomId}/messages`, { text: maskSecrets(a.text) });
+      case "createRoom": return link.request<{ id: number }>("/api/rooms", { name: a.name, visibility: a.visibility });
+      case "visibility": await link.request(`/api/rooms/${a.roomId}/visibility`, { visibility: a.visibility }); return {};
+      case "askIn": await link.askIn(a.roomId, a.room, a.name, a.note); return {};
+      case "cancelAsk": link.cancelAsk(); return {};
+      case "answerAsk": await link.request(`/api/asks/${a.askId}`, { accept: a.accept }); return {};
+      case "endSessions": await link.request("/api/sessions/end", {}); return {};
+      case "block": await link.request(`/api/members/${a.memberId}/block`, { blocked: true }); return {};
+      case "agentJoined": await link.request(`/api/rooms/${a.roomId}/agent`, { joined: a.joined }); return {};
+      case "invite": {
+        const made = await link.request<{ token: string; link?: string }>(`/api/rooms/${a.roomId}/invites`, { once: a.once });
+        return { link: made.link ?? `${link.url}/#moi-${made.token}` };
+      }
+      case "revokeInvites": await link.request(`/api/rooms/${a.roomId}/invites/revoke`, {}); return {};
+      case "onlyCalled": await link.request(`/api/rooms/${a.roomId}/only-called`, { onlyCalled: a.onlyCalled }); return {};
+      case "canInvite": await link.request(`/api/rooms/${a.roomId}/can-invite`, { memberId: a.memberId, allowed: a.allowed }); return {};
+      case "remove": await link.request(`/api/rooms/${a.roomId}/remove`, { memberId: a.memberId }); return {};
+      case "rename": await link.request(`/api/rooms/${a.roomId}/name`, { name: a.name }); return {};
+      case "closed": await link.request(`/api/rooms/${a.roomId}/closed`, { closed: a.closed }); return {};
+      case "read": await link.request(`/api/rooms/${a.roomId}/read`, { messageId: a.messageId }); return {};
+      case "mute": link.mute(a.roomId, a.muted); return {};
+      case "forget": link.forget(a.index); return {};
+      case "wake": await link.request("/api/agent/wake", {}); return {};
+      case "openWork": {
+        const w = link.work(a.jobId);
+        const all = await places();
+        const place = all.find((p) => p.cwd === w.repo) ?? all[0];
+        if (!place) throw new Error("Hãy mở ít nhất một chat trước để biết dùng agent nào");
+        const chat = await agents.create({
+          config: { provider: await withModel(place.provider, w.dir), ...(place.modeId && { modeId: place.modeId }) }, cwd: w.dir, title: `Kiểm bản sửa: ${w.name}`,
+          prompt: `Agent của tôi vừa sửa lỗi trên nhánh ${w.branch} (tách từ ${w.from}), chưa chạy test. Xem thay đổi bằng git show HEAD, chạy các test liên quan, rồi báo tôi: sửa đúng chưa, có rủi ro gì, nên gộp không. Đừng gộp hay đẩy khi tôi chưa bảo.\n\nMô tả bản sửa: ${w.summary}`,
+        });
+        return { agentId: chat.id };
+      }
+      case "dropWork": await link.dropWork(a.jobId); return {};
+      case "decide": await link.decide(a.jobId, a.action, a.text, a.remember); return {};
+    }
+  });
+  server.handle(changes, (_, { push }) => link.watch((roomId) => { void push({ roomId }); }));
+
+  // ---- Lịch chạy và tự chạy tiếp ----
+
+  const { agents } = server.paseo;
+  const startup = new Startup();
+  const watchers = new Set<() => void>();
+  const changed = () => { for (const fn of watchers) fn(); };
+  const tell = (n: Parameters<typeof server.notifications.send>[0]) => { server.notifications.send(n).catch((error: Error) => console.error("Không gửi được thông báo:", error.message)); };
+  const read = async (id: string) => (await agents.ref(id).refresh().catch(() => null))?.agent ?? null;
+
+  const resume = new AutoResume({
+    dataDir: server.dataDir, changed, log: (text) => console.log(text),
+    notify: ({ title, body, key, agentId }) => tell({ title, body, key, open: { type: "agent", agentId } }),
+    agents: {
+      async status(id) { const a = await read(id); return !a || a.archivedAt ? null : a.status; },
+      send: (id, text) => agents.ref(id).send(text),
+    },
+  });
+  const wait = async (id: string): Promise<Result> => {
+    const r = await agents.ref(id).waitForFinish(6 * 36e5);
+    return { status: r.status, text: r.lastMessage ?? "", error: r.error };
+  };
+  /** Chat dùng model mặc định thì không ghi tên model, mà tạo chat mới lại bắt buộc có. */
+  const withModel = async (provider: string, cwd: string) => {
+    if (provider.includes("/")) return provider;
+    const { models = [] } = await server.paseo.providers.listModels(provider, { cwd });
+    return `${provider}/${(models.find((m) => m.isDefault) ?? models[0])?.id ?? "default"}`;
+  };
+  const schedule = new Schedule({
+    dataDir: server.dataDir, changed, limits: resume, log: (text) => console.log(text),
+    notify: ({ title, body, key, jobId }) => tell({ title, body, key, open: { type: "screen", screenId: "lich", params: { job: jobId } } }),
+    runner: {
+      async create(job, prompt) { return (await agents.create({ config: { provider: await withModel(job.provider, job.cwd), ...(job.modeId && { modeId: job.modeId }) }, cwd: job.cwd, title: job.title, prompt })).id; },
+      async exists(id) { const a = await read(id); return !!a && !a.archivedAt; },
+      send: (id, prompt) => agents.ref(id).send(prompt),
+      wait,
+    },
+  });
+  /** Các cặp dự án và agent dùng gần đây, để tạo lịch mà không phải chọn gì. */
+  const places = async (): Promise<Place[]> => {
+    const { entries } = await agents.list();
+    const found = new Map<string, Place>();
+    for (const { agent: a, project } of [...entries].sort((x, y) => y.agent.updatedAt.localeCompare(x.agent.updatedAt))) {
+      const model = a.model ?? a.runtimeInfo?.model;
+      const place: Place = { cwd: a.cwd, place: project?.projectName || a.cwd.split(/[\\/]/).at(-1) || a.cwd, provider: model ? `${a.provider}/${model}` : a.provider, modeId: a.currentModeId ?? null };
+      const key = `${place.cwd}|${place.provider}`;
+      if (!found.has(key)) found.set(key, place);
+    }
+    return [...found.values()].slice(0, 8);
+  };
+
+  server.addHook("agent.turn.before", async ({ agent }) => { resume.onTurnStart(agent.id); });
+  server.addHook("agent.turn.after", async ({ agent, outcome }) => { resume.onTurnEnd(agent, outcome); });
+  server.addHook("agent.archive.after", async ({ agent }) => { if (resume.isWaiting(agent.id)) resume.cancel(agent.id); });
+  server.handle(getPairLink, async () => ({ url: await pairLink() }));
+  const updates = new AppUpdates({ dir: server.dataDir, remote: { get: (path) => link.raw(path) } });
+  server.handle(getUpdate, async ({ kind }) => ({ latest: await updates.latest(kind) }));
+  server.handle(getUpdatePart, ({ kind, build, offset }) => updates.part(build, offset, kind));
+  server.handle(getWork, async (input) => ({ resume: resume.view(), jobs: schedule.list(), places: input.places ? await places() : [], startup: await startup.read() }));
+  server.handle(workAct, async (a) => {
+    switch (a.type) {
+      case "startup": await startup.set(a.on); changed(); return {};
+      case "autoResume": resume.setEnabled(a.enabled); return {};
+      case "resumeNow": await resume.runNow(a.agentId); return {};
+      case "resumeCancel": resume.cancel(a.agentId); return {};
+      case "saveJob": return { id: schedule.saveJob(a.job) };
+      case "enableJob": schedule.enable(a.id, a.enabled); return {};
+      case "runJob": schedule.run(a.id); return {};
+      case "deleteJob": schedule.remove(a.id); return {};
+    }
+  });
+  server.handle(workChanges, (_, { push }) => {
+    const fn = () => { void push({ at: Date.now() }); };
+    watchers.add(fn);
+    return () => { watchers.delete(fn); };
+  });
+
+  link.start();
+  resume.start();
+  schedule.start();
+  return () => { link.stop(); resume.stop(); schedule.stop(); };
+}

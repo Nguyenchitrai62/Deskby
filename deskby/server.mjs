@@ -1,0 +1,331 @@
+import { createServer } from "node:http";
+import { createReadStream, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { join } from "node:path";
+import { openDb } from "./lib/db.mjs";
+import { Office, OfficeError } from "./lib/office.mjs";
+import { createCoordinator } from "./lib/coordinator.mjs";
+import { createAssistant, checkKey } from "./lib/assistant.mjs";
+import { createGuard, defaultGateway } from "./lib/guard.mjs";
+import { createSlack } from "./lib/slack.mjs";
+
+const ROOT = fileURLToPath(new URL(".", import.meta.url));
+const FILES = { "/": ["index.html", "text/html"], "/app.js": ["app.js", "text/javascript"], "/chu.js": ["chu.js", "text/javascript"], "/style.css": ["style.css", "text/css"] };
+const PING_MS = 20000;
+const MAX_BODY = 1024 * 1024;
+const MINUTE = 60000;
+const LIMITS = {
+  // Cả công ty có thể ra Internet bằng một địa chỉ, nên mức theo địa chỉ để rộng, mức theo người mới chặt.
+  perIp: [1500, MINUTE], perMember: [300, MINUTE], stranger: [120, MINUTE],
+  badKey: [15, 10 * MINUTE], ask: [6, 60 * MINUTE], join: [30, 60 * MINUTE],
+};
+const STREAMS_PER_MEMBER = 12;
+const STREAMS = 2000;
+const KEEP_BACKUPS = 7;
+// File cài app và giấy báo { build, size, notes, sha256 } của từng loại máy, đưa lên bằng tools/dua-app.mjs.
+const APP_DIR = join(ROOT, "data", "app");
+const APPS = {
+  android: { note: "ban-moi.json", file: "deskby.apk", type: "application/vnd.android.package-archive" },
+  windows: { note: "ban-moi-windows.json", file: "Deskby-Setup.exe", type: "application/vnd.microsoft.portable-executable" },
+};
+const KEY_FILE = join(ROOT, "data", "gemini.key");
+
+async function readJson(req) {
+  if (!req.headers["content-type"]?.startsWith("application/json")) throw new OfficeError(415, "Chỉ nhận JSON");
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    if ((size += chunk.length) > MAX_BODY) throw new OfficeError(413, "Nội dung quá lớn");
+    chunks.push(chunk);
+  }
+  try {
+    const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (body && typeof body === "object") return body;
+  } catch { /* báo lỗi chung bên dưới */ }
+  throw new OfficeError(400, "JSON không hợp lệ");
+}
+
+function openStream(req, res, onClose) {
+  res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" });
+  const send = (data) => res.write(`data: ${JSON.stringify(data)}\n\n`);
+  const ping = setInterval(() => res.write(": ping\n\n"), PING_MS);
+  res.write(": ok\n\n");
+  res.on("close", () => { clearInterval(ping); onClose(); });
+  return { send, close: () => res.end() };
+}
+
+/** `demo`: cho chọn vai không cần mã, chỉ được bật khi máy chủ chỉ nghe trên máy này. */
+export function createApp(office, { demo = false, connectGemini, appDir = APP_DIR, guard = createGuard({ publicUrl: office.publicUrl }) } = {}) {
+  const streams = new Map();
+  const secure = !!office.publicUrl?.startsWith("https:");
+  const bearer = (req) => /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1];
+  const routes = [
+    ["POST", /^\/api\/rooms$/, (me, _, b, req, who) => ({ id: office.createRoom(me.id, b.name, b.memberIds, { visibility: b.visibility, network: who.network }) })],
+    ["POST", /^\/api\/rooms\/(\d+)\/visibility$/, (me, [id], b, req, who) => office.setVisibility(me.id, id, b.visibility, who.network)],
+    ["POST", /^\/api\/asks\/(\d+)$/, (me, [id], b) => office.decideAsk(me.id, id, !!b.accept)],
+    ["POST", /^\/api\/sessions\/end$/, (me, _, b, req) => ({ ended: office.endOtherSessions(me.id, bearer(req)) })],
+    ["POST", /^\/api\/members\/([a-z0-9_]+)\/block$/, (me, [id], b) => office.setBlocked(me.id, id, !!b.blocked)],
+    ["GET", /^\/api\/rooms\/(\d+)$/, (me, [id]) => office.viewRoom(me.id, id)],
+    ["POST", /^\/api\/rooms\/(\d+)\/messages$/, (me, [id], b) => ({ id: office.post(me.id, id, b.text).message.id })],
+    ["POST", /^\/api\/rooms\/(\d+)\/members$/, (me, [id], b) => office.invite(me.id, id, b.memberId)],
+    ["POST", /^\/api\/rooms\/(\d+)\/agent$/, (me, [id], b) => office.setAgentJoined(me.id, id, !!b.joined)],
+    ["POST", /^\/api\/rooms\/(\d+)\/closed$/, (me, [id], b) => office.setClosed(me.id, id, !!b.closed)],
+    ["POST", /^\/api\/rooms\/(\d+)\/invites$/, (me, [id], b) => {
+      const token = office.createInvite(me.id, id, { once: !!b.once });
+      return { token, ...(office.publicUrl && { link: `${office.publicUrl}/#moi-${token}` }) };
+    }],
+    ["POST", /^\/api\/rooms\/(\d+)\/invites\/revoke$/, (me, [id]) => office.revokeInvites(me.id, id)],
+    ["POST", /^\/api\/rooms\/(\d+)\/can-invite$/, (me, [id], b) => office.setCanInvite(me.id, id, b.memberId, !!b.allowed)],
+    ["POST", /^\/api\/rooms\/(\d+)\/remove$/, (me, [id], b) => office.removeMember(me.id, id, b.memberId ?? me.id)],
+    ["POST", /^\/api\/rooms\/(\d+)\/name$/, (me, [id], b) => office.renameRoom(me.id, id, b.name)],
+    ["POST", /^\/api\/rooms\/(\d+)\/only-called$/, (me, [id], b) => office.setOnlyCalled(me.id, id, !!b.onlyCalled)],
+    ["POST", /^\/api\/rooms\/(\d+)\/read$/, (me, [id], b) => office.markRead(me.id, id, b.messageId)],
+    ["POST", /^\/api\/code$/, (me) => ({ code: office.newCode(me.id) })],
+    ["POST", /^\/api\/jobs\/(\d+)\/decide$/, (me, [id], b) => office.decide(me.id, id, b.action, b.text)],
+    ["GET", /^\/api\/state$/, (me) => office.view(me.id)],
+    ["POST", /^\/api\/knowledge$/, (me, _, b) => ({ masked: office.addKnowledge(me.id, b.name, b.text) })],
+    ["POST", /^\/api\/knowledge\/remove$/, (me, _, b) => office.removeKnowledge(me.id, b.name)],
+    ["POST", /^\/api\/gemini$/, async (me, _, b, req, who) => {
+      if (!me.admin || !connectGemini) throw new OfficeError(403, "Chỉ quản trị đặt được khoá");
+      // Trang chưa có HTTPS nên không cho gửi khoá qua mạng.
+      if (!who.lan || !["127.0.0.1", "::1"].includes(who.ip)) throw new OfficeError(403, "Hãy mở Deskby trên chính máy đang chạy Deskby để đặt khoá");
+      const key = String(b.key ?? "").trim();
+      const problem = await checkKey(key);
+      if (problem) throw new OfficeError(400, problem);
+      connectGemini(key, true);
+    }],
+    ["POST", /^\/api\/agent$/, (me, _, b) => office.updateAgent(me.id, b)],
+    ["POST", /^\/api\/agent\/wake$/, (me) => office.wake(me.id)],
+    ["POST", /^\/api\/agent\/key$/, (me) => ({ key: office.newStationKey(me.id) })],
+    ["POST", /^\/api\/members$/, (me, _, b) => {
+      if (!me.admin) throw new OfficeError(403, "Chỉ quản trị thêm được người");
+      return { code: office.addMember({ id: b.id, name: b.name, slackId: b.slackId, skills: b.skills }) };
+    }],
+  ];
+
+  const appNote = (kind) => { try { return JSON.parse(readFileSync(join(appDir, APPS[kind].note), "utf8")); } catch { return null; } };
+  function sendApp(res, kind) {
+    const app = APPS[kind], file = join(appDir, app.file);
+    const size = statSync(file, { throwIfNoEntry: false })?.size;
+    if (!size) throw new OfficeError(404, "Chưa có file cài");
+    res.writeHead(200, { "content-type": app.type, "content-length": size, "content-disposition": `attachment; filename="${app.file}"`, "cache-control": "no-store" });
+    createReadStream(file).on("error", () => res.destroy()).pipe(res);
+  }
+
+  /** Khoá sai nhiều lần từ một nơi thì ngừng trả lời nơi đó một lúc. Khoá đúng luôn qua, để người cùng mạng không bị vạ lây. */
+  function check(who, found, status, message) {
+    if (found) return found;
+    if (!guard.allow(`sai:${who.ip}`, ...LIMITS.badKey)) {
+      if (guard.allow(`ghi:${who.ip}`, 1, MINUTE)) console.warn(`Chặn tạm ${who.ip}: sai khoá nhiều lần`);
+      throw new OfficeError(429, "Sai khoá quá nhiều lần, chờ 10 phút rồi thử lại");
+    }
+    throw new OfficeError(status, message);
+  }
+  const slow = () => new OfficeError(429, "Bạn thao tác nhanh quá, chờ một phút nhé");
+
+  /** Luồng sự kiện có giới hạn, và tự đóng khi phiên hoặc khoá bị thu hồi. */
+  function limitedStream(req, res, owner, stillValid, onClose) {
+    const open = streams.get(owner) ?? 0;
+    if (open >= STREAMS_PER_MEMBER || [...streams.values()].reduce((a, b) => a + b, 0) >= STREAMS) throw new OfficeError(429, "Đang mở quá nhiều kết nối");
+    streams.set(owner, open + 1);
+    const recheck = () => { if (!stillValid()) stream.close(); };
+    const stream = openStream(req, res, () => {
+      office.off("sessions", recheck);
+      if (streams.get(owner) > 1) streams.set(owner, streams.get(owner) - 1);
+      else streams.delete(owner);
+      onClose();
+    });
+    office.on("sessions", recheck);
+    return stream;
+  }
+
+  async function handle(req, res) {
+    if (!guard.hostAllowed(req)) throw new OfficeError(421, "Địa chỉ này chưa được khai trong OFFICE_URL của server Deskby");
+    const who = guard.client(req);
+    if (!guard.allow(`ip:${who.ip}`, ...LIMITS.perIp)) throw slow();
+    const { pathname, searchParams } = new URL(req.url, "http://office");
+    res.setHeader("x-content-type-options", "nosniff");
+    res.setHeader("x-robots-tag", "noindex, nofollow");
+    res.setHeader("cross-origin-resource-policy", "same-origin");
+    if (secure) res.setHeader("strict-transport-security", "max-age=31536000");
+    const json = (status, body) => {
+      res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+      res.end(JSON.stringify(body ?? { ok: true }));
+    };
+
+    if (req.method === "GET" && FILES[pathname]) {
+      const [file, type] = FILES[pathname];
+      res.writeHead(200, {
+        "content-type": `${type}; charset=utf-8`, "cache-control": "no-cache", "referrer-policy": "no-referrer", "cross-origin-opener-policy": "same-origin",
+        "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      });
+      return res.end(await readFile(join(ROOT, "public", file)));
+    }
+    // Người trong mạng công ty cài lần đầu bằng trình duyệt.
+    const wanted = Object.keys(APPS).find((kind) => pathname === `/${APPS[kind].file}`);
+    if (wanted && req.method === "GET") {
+      if (!who.lan || !appNote(wanted)) throw new OfficeError(404, "Không có đường dẫn này");
+      if (!guard.allow(`apk:${who.ip}`, 20, 60 * MINUTE)) throw slow();
+      return sendApp(res, wanted);
+    }
+    if (pathname === "/robots.txt") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("User-agent: *\nDisallow: /\n"); }
+    if (pathname === "/api/login" && req.method === "GET") return json(200, { demo: demo ? office.db.all("SELECT id, name FROM members ORDER BY rowid") : null });
+    if (pathname === "/api/login" && req.method === "POST") {
+      const body = await readJson(req);
+      if (demo && body.demo) return json(200, { token: office.openSession(body.demo) });
+      let token = null;
+      try { token = office.login(body.code); } catch (error) { if (error.status !== 401) throw error; }
+      return json(200, { token: check(who, token, 401, "Mã không đúng") });
+    }
+
+    if (pathname === "/api/invite" && req.method === "POST") {
+      const body = await readJson(req);
+      let look = null;
+      try { look = office.lookInvite(body.token); } catch (error) { if (error.status !== 410) throw error; }
+      check(who, look, 410, "Link mời đã hết hạn hoặc bị huỷ. Xin người mời link mới nhé.");
+      if (!body.join) return json(200, look);
+      const member = office.memberBySession(bearer(req));
+      if (!member && !guard.allow(`vao:${who.ip}`, ...LIMITS.join)) throw slow();
+      return json(200, office.joinInvite(body.token, member, body.name));
+    }
+
+    // Ba đường dưới đây mở cho cả người chưa có tài khoản.
+    if (pathname === "/api/directory" && req.method === "GET") {
+      if (!guard.allow(`la:${who.ip}`, ...LIMITS.stranger)) throw slow();
+      return json(200, { rooms: office.directory(office.memberBySession(bearer(req)), who.network), url: office.publicUrl });
+    }
+    if (pathname === "/api/ask" && req.method === "POST") {
+      const body = await readJson(req);
+      const member = office.memberBySession(bearer(req));
+      if (!guard.allow(`xin:${member?.id ?? who.ip}`, ...LIMITS.ask)) throw new OfficeError(429, "Bạn xin vào nhiều phòng quá, chờ một giờ nhé");
+      return json(200, office.ask({ roomId: Number(body.roomId), member, name: body.name, note: body.note, network: who.network, ip: who.ip }));
+    }
+    if (pathname === "/api/ask/status" && req.method === "POST") {
+      if (!guard.allow(`la:${who.ip}`, ...LIMITS.stranger)) throw slow();
+      const { token } = await readJson(req);
+      let found = null;
+      try { found = office.askStatus(token); } catch (error) { if (error.status !== 410) throw error; }
+      return json(200, check(who, found, 410, "Lời xin này đã hết hạn"));
+    }
+
+    if (pathname.startsWith("/station/")) {
+      const m = check(who, office.memberByStation(bearer(req)), 401, "Khoá trạm không đúng");
+      if (!guard.allow(`tram:${m.id}`, ...LIMITS.perMember)) throw slow();
+      if (pathname === "/station/events" && req.method === "GET") {
+        let detach;
+        const key = bearer(req);
+        const stream = limitedStream(req, res, `tram:${m.id}`, () => office.memberByStation(key), () => detach?.());
+        const running = (searchParams.get("running") ?? "").split(",").filter(Boolean).map(Number);
+        stream.send({ type: "hello", member: m.id, name: m.name });
+        detach = office.attachStation(m.id, { ...stream, running, app: searchParams.get("app") === "1", engine: (searchParams.get("engine") ?? "").slice(0, 40) });
+        return;
+      }
+      const job = /^\/station\/jobs\/(\d+)\/result$/.exec(pathname);
+      if (job && req.method === "POST") {
+        const { run, result } = await readJson(req);
+        return json(200, { accepted: office.result(m.id, Number(job[1]), run, result ?? {}) });
+      }
+      throw new OfficeError(404, "Không có đường dẫn này");
+    }
+
+    if (pathname.startsWith("/api/")) {
+      // Phiên hết hạn là chuyện thường, không tính là dò khoá; chỉ tính khi có gửi khoá lên.
+      const me = office.memberBySession(bearer(req));
+      if (!me) { if (bearer(req)) check(who, null, 401, "Bạn cần đăng nhập lại"); throw new OfficeError(401, "Bạn cần đăng nhập lại"); }
+      if (!guard.allow(`nguoi:${me.id}`, ...LIMITS.perMember)) throw slow();
+      if (pathname === "/api/events" && req.method === "GET") {
+        const onChange = (roomId) => { if (office.canSee(me.id, roomId)) stream.send({ roomId }); };
+        // Đọc trên điện thoại thì số chưa đọc trên máy tính cũng về 0.
+        const onRead = (memberId) => { if (memberId === me.id) stream.send({ roomId: null }); };
+        const key = bearer(req);
+        const stream = limitedStream(req, res, me.id, () => office.memberBySession(key), () => { office.off("changed", onChange); office.off("read", onRead); });
+        office.on("changed", onChange);
+        office.on("read", onRead);
+        return;
+      }
+      // Máy của từng người lấy bản mới về rồi phát cho điện thoại và app máy tính của họ.
+      const app = /^\/api\/app(\/windows)?(?:\/(\d+))?$/.exec(pathname);
+      if (app && req.method === "GET") {
+        const kind = app[1] ? "windows" : "android", latest = appNote(kind);
+        if (!app[2]) return json(200, { latest });
+        if (latest?.build !== Number(app[2])) throw new OfficeError(404, "Không còn bản này");
+        if (!guard.allow(`apk:${me.id}`, 20, 60 * MINUTE)) throw slow();
+        return sendApp(res, kind);
+      }
+      for (const [method, pattern, run] of routes) {
+        const match = method === req.method && pattern.exec(pathname);
+        if (match) return json(200, await run(me, match.slice(1).map((x) => (/^\d+$/.test(x) ? Number(x) : x)), method === "POST" ? await readJson(req) : {}, req, who));
+      }
+    }
+    throw new OfficeError(404, "Không có đường dẫn này");
+  }
+
+  office.setMaxListeners(0);
+  const server = createServer((req, res) => {
+    handle(req, res).catch((error) => {
+      if (!(error instanceof OfficeError)) console.error(error);
+      if (res.headersSent) return res.end();
+      res.writeHead(error.status ?? 500, { "content-type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ error: error.status ? error.message : "Deskby gặp lỗi, xem cửa sổ máy chủ" }));
+    });
+  });
+  // Hạn cho việc GỬI yêu cầu lên; luồng sự kiện gửi xong ngay nên vẫn mở lâu được. Chặn kiểu gửi nhỏ giọt để chiếm kết nối.
+  server.headersTimeout = 15000;
+  server.requestTimeout = 30000;
+  server.maxHeadersCount = 60;
+  server.maxConnections = 5000;
+  return server;
+}
+
+export function start({ dbPath = join(ROOT, "data", "office.db"), demo = false, env = process.env, ...options } = {}) {
+  const host = demo ? "127.0.0.1" : env.OFFICE_HOST || "127.0.0.1";
+  const port = Number(env.OFFICE_PORT || 8790);
+  // OFFICE_URL là nơi duy nhất khai địa chỉ công khai. Đổi tên miền hay qua tunnel thì sửa đúng dòng đó rồi chạy lại.
+  const publicUrl = env.OFFICE_URL ? new URL(env.OFFICE_URL).origin : null;
+  const baseUrl = publicUrl ?? `http://127.0.0.1:${port}`;
+  const office = new Office({
+    db: openDb(dbPath), slack: createSlack({ token: demo ? "" : env.SLACK_BOT_TOKEN }), baseUrl, publicUrl, ...options,
+  });
+  const connectGemini = (apiKey, save = false) => {
+    if (save) writeFileSync(KEY_FILE, apiKey, { mode: 0o600 });
+    office.coordinator = createCoordinator({ apiKey });
+    office.assistant = createAssistant({ apiKey });
+    office.webDown = null;
+    office.emit("changed", null);
+  };
+  let key = env.GEMINI_API_KEY;
+  if (!key && !demo && dbPath === join(ROOT, "data", "office.db")) try { key = readFileSync(KEY_FILE, "utf8").trim(); } catch { /* chưa đặt khoá */ }
+  if (key && !demo) connectGemini(key);
+  const list = (text) => (text ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  const guard = createGuard({ publicUrl, gateway: defaultGateway(), proxies: list(env.OFFICE_PROXY), lanIps: list(env.OFFICE_LAN_IP) });
+  const server = createApp(office, { demo, connectGemini: demo ? null : connectGemini, guard });
+  if (env.OFFICE_BACKUP) {
+    const dir = env.OFFICE_BACKUP;
+    const backup = () => {
+      try {
+        mkdirSync(dir, { recursive: true, mode: 0o700 });
+        const file = join(dir, `office-${new Date().toLocaleDateString("sv-SE")}.db`);
+        rmSync(file, { force: true });
+        office.db.copyTo(file);
+        for (const old of readdirSync(dir).filter((f) => /^office-\d{4}-\d\d-\d\d\.db$/.test(f)).sort().slice(0, -KEEP_BACKUPS)) rmSync(join(dir, old));
+      } catch (error) { console.error("Không sao lưu được:", error.message); }
+    };
+    backup();
+    setInterval(backup, 864e5).unref();
+  }
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, host, () => {
+      console.log(`Deskby đang chạy ở ${baseUrl}`);
+      console.log(`Trợ lí Gemini: ${key && !demo ? "bật" : demo ? "giả" : "tắt, dán khoá ở mục Agent của tôi"}. Slack: ${!demo && env.SLACK_BOT_TOKEN ? "bật" : "chưa nối, tin chỉ hiện trên màn hình"}.`);
+      resolve({ office, server, baseUrl });
+    });
+  });
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const { office } = await start();
+  if (!office.db.get("SELECT 1 FROM members")) console.log('Chưa có ai. Thêm người đầu tiên (quản trị): npm run add -- an "Trần Văn An"');
+}

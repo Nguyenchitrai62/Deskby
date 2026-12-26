@@ -1,0 +1,112 @@
+import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
+import type { ComponentProps, ReactNode } from "react";
+import { Platform, Pressable, Switch, Text, View, type TextProps } from "react-native";
+import { tr, trText } from "../shared/text.ts";
+
+export type Theme = PluginScreenProps["theme"];
+
+// Phông mặc định của một số máy Android thiếu chữ có dấu tiếng Việt nên các chữ đó bị mảnh hơn; "sans-serif" là phông gốc của Android, có đủ dấu.
+export const FONT = Platform.OS === "android" ? { fontFamily: "sans-serif" } : null;
+
+/** Chữ dùng ở mọi nơi. `tone`: mờ, đỏ, hoặc màu nhấn; `bold`: tên và tiêu đề. */
+export function T({ theme, tone, bold, size = 15, style, ...rest }: { theme: Theme; tone?: "muted" | "danger" | "accent"; bold?: boolean; size?: number } & TextProps) {
+  const color = tone === "muted" ? theme.colors.foregroundMuted : tone === "danger" ? theme.colors.statusDanger : tone === "accent" ? theme.colors.statusSuccess : theme.colors.foreground;
+  return <Text {...rest} style={[FONT, { color, fontSize: size, lineHeight: Math.round(size * 1.42), fontWeight: bold ? "700" : "400" }, style]} />;
+}
+
+export function Button({ theme, label, icon, onPress, kind = "plain", disabled }: { theme: Theme; label: string; icon?: string; onPress(): void; kind?: "primary" | "plain" | "danger"; disabled?: boolean }) {
+  const color = kind === "primary" ? theme.colors.accentForeground : kind === "danger" ? theme.colors.statusDanger : theme.colors.foreground;
+  return (
+    <Pressable
+      accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => ({
+        minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16, borderRadius: 12, opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
+        backgroundColor: kind === "primary" ? theme.colors.accent : theme.colors.surface2,
+      })}
+    >
+      {icon ? <Icon name={icon} size={17} color={color} /> : null}
+      <T theme={theme} bold size={14} style={{ color }}>{label}</T>
+    </Pressable>
+  );
+}
+
+export function IconButton({ theme, icon, label, onPress, active, filled, disabled }: { theme: Theme; icon: string; label: string; onPress(): void; active?: boolean; filled?: boolean; disabled?: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} hitSlop={4}
+      style={({ pressed }) => ({ width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.4 : 1, backgroundColor: filled ? theme.colors.accent : pressed ? theme.colors.surface2 : "transparent" })}
+    >
+      <Icon name={icon} size={20} color={filled ? theme.colors.accentForeground : active ? theme.colors.accent : theme.colors.foreground} />
+    </Pressable>
+  );
+}
+
+export function Field({ theme, label, hint, ...input }: { theme: Theme; label: string; hint?: string } & ComponentProps<typeof TextInput>) {
+  return (
+    <View style={{ gap: 6 }}>
+      <T theme={theme} bold size={14}>{label}</T>
+      <TextInput
+        accessibilityLabel={label} placeholderTextColor={theme.colors.foregroundMuted} autoCapitalize="none" autoCorrect={false} {...input}
+        style={[FONT, {
+          color: theme.colors.foreground, backgroundColor: theme.colors.surface1, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 12, fontSize: 15,
+          paddingHorizontal: 14, paddingVertical: 11, minHeight: input.multiline ? 92 : 46, textAlignVertical: input.multiline ? "top" : "center",
+        }]}
+      />
+      {hint ? <T theme={theme} tone="muted" size={13}>{hint}</T> : null}
+    </View>
+  );
+}
+
+export function Toggle({ theme, label, hint, value, onChange, disabled }: { theme: Theme; label: string; hint?: string; value: boolean; onChange(next: boolean): void; disabled?: boolean }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 }}>
+      <View style={{ flex: 1 }}>
+        <T theme={theme}>{label}</T>
+        {hint ? <T theme={theme} tone="muted" size={13}>{hint}</T> : null}
+      </View>
+      <Switch accessibilityLabel={label} value={value} disabled={disabled} onValueChange={onChange} trackColor={{ true: theme.colors.accent, false: theme.colors.border }} thumbColor={theme.colors.foreground} />
+    </View>
+  );
+}
+
+export function Card({ theme, children, accent }: { theme: Theme; children: ReactNode; accent?: boolean }) {
+  return <View style={{ backgroundColor: theme.colors.surface1, borderColor: accent ? theme.colors.accent : theme.colors.border, borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 }}>{children}</View>;
+}
+
+/** Màu cố định theo tên, để nhìn lướt là biết ai. */
+const HUES = ["#B4532A", "#7A5AC2", "#2F7D8C", "#A8446B", "#5B7A2E", "#3C68B5", "#93682A", "#8A4AA0"];
+export const hueOf = (id: string) => HUES[[...id].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length];
+/** Tên người lấy hai chữ cuối (Văn Bình), tên phòng lấy hai chữ đầu. */
+const initials = (name: string, fromStart: boolean) => name.trim().split(/\s+/).slice(...(fromStart ? [0, 2] : [-2])).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
+
+export function Avatar({ theme, id, name, size = 34, bot }: { theme: Theme; id: string; name: string; size?: number; bot?: boolean }) {
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, borderRadius: bot ? size * 0.32 : size / 2, alignItems: "center", justifyContent: "center", backgroundColor: bot ? theme.colors.surface2 : hueOf(id), borderWidth: bot ? 1.5 : 0, borderColor: hueOf(id) }}>
+      {bot ? <Icon name="Bot" size={size * 0.56} color={theme.colors.foreground} /> : <Text style={[FONT, { color: "#fff", fontWeight: "700", fontSize: size * 0.38 }]}>{initials(name, id.startsWith("phong-"))}</Text>}
+    </View>
+  );
+}
+
+export function Badge({ theme, count, danger }: { theme: Theme; count: number; danger?: boolean }) {
+  if (!count) return null;
+  return (
+    <View accessibilityLabel={tr`${count} mới`} style={{ minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: "center", justifyContent: "center", backgroundColor: danger ? theme.colors.statusDanger : theme.colors.accent }}>
+      <Text style={[FONT, { color: danger ? theme.colors.surface0 : theme.colors.accentForeground, fontSize: 12, fontWeight: "700" }]}>{count > 99 ? "99+" : count}</Text>
+    </View>
+  );
+}
+
+/** Lỗi từ server viết bằng tiếng Việt, dịch theo ngôn ngữ đang chọn. */
+export const messageOf = (error: unknown) => trText(error instanceof Error ? error.message : String(error));
+
+const two = (n: number) => String(n).padStart(2, "0");
+export const clock = (ms: number) => { const d = new Date(ms); return `${d.getHours()}:${two(d.getMinutes())}`; };
+export const dayKey = (ms: number) => new Date(ms).toDateString();
+export function dayName(ms: number): string {
+  if (dayKey(ms) === dayKey(Date.now())) return tr`Hôm nay`;
+  if (dayKey(ms) === dayKey(Date.now() - 864e5)) return tr`Hôm qua`;
+  const d = new Date(ms);
+  return `${two(d.getDate())}/${two(d.getMonth() + 1)}${d.getFullYear() === new Date().getFullYear() ? "" : `/${d.getFullYear()}`}`;
+}
+export const shortTime = (ms: number) => (dayKey(ms) === dayKey(Date.now()) ? clock(ms) : dayName(ms));

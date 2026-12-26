@@ -1,0 +1,12 @@
+node_modules/
+data/
+.env
+station.json
+noi-bo.json
+station.*.json
+!station.example.json
+truc/tri-thuc/
+truc/viec.*
+truc/tra-loi.json
+
+app/*/node_modules/

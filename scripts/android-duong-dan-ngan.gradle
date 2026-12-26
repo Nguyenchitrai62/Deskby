@@ -1,0 +1,11 @@
+// Windows: a folder path over 248 characters cannot be created by ninja, and the default one inside
+// packages/app/android is too long. Build native code in <drive>:/deskby-cxx instead.
+allprojects { project ->
+  def shorten = {
+    if (!System.getProperty("os.name").startsWith("Windows")) return
+    def drive = project.rootDir.toPath().root.toFile()
+    project.android.externalNativeBuild.cmake.buildStagingDirectory = new File(drive, "deskby-cxx/${project.name}")
+  }
+  project.plugins.withId("com.android.application", shorten)
+  project.plugins.withId("com.android.library", shorten)
+}

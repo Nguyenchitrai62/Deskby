@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": ["Read", "Grep", "Glob", "Write(tra-loi.json)", "Bash(node cho-viec.mjs)"]
+  },
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "*", "hooks": [{ "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/chan.mjs\"", "timeout": 20 }] }
+    ]
+  }
+}
