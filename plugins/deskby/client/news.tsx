@@ -8,6 +8,7 @@ import { gist } from "../shared/replies";
 import { UpdateCard } from "./app-update";
 import { Approval } from "./approval";
 import { Decision } from "./chat";
+import { useRuns } from "./runs";
 import { useDeskby } from "./data";
 import { DeviceCard } from "./account";
 import { AskCard } from "./directory";
@@ -80,6 +81,8 @@ const Section = ({ theme, title, children }: { theme: Theme; title: string; chil
 
 /** Lúc vắng mặt có gì: việc cần mình, chat vừa xong, lịch vừa chạy, phòng có tin. Không tốn lượt AI nào. */
 export function NewsScreen({ theme, host, openScreen, navigation }: PluginScreenProps) {
+  const runs = useRuns(host.id, false);
+  const openRun = (jobId: number) => { const run = runs.find((r) => r.id.startsWith(`${jobId}-`)); return run && (() => openScreen({ screenId: "deskby", params: { tab: "agent", run: run.id } })); };
   const { needs, done, busy } = useChats();
   const { view, send } = useDeskby(host.id, null);
   const deskby = view.data;
@@ -106,7 +109,7 @@ export function NewsScreen({ theme, host, openScreen, navigation }: PluginScreen
           {needs.map((ref) => <ChatNews key={ref.key} theme={theme} reference={ref} open={open} />)}
           {links.map((l) => <DeviceCard key={`may-${l.id}`} theme={theme} request={l} send={send} />)}
           {asks.map((a) => <AskCard key={`xin-${a.id}`} theme={theme} ask={a} send={send} />)}
-          {inbox.map((i) => <Decision key={i.id} theme={theme} item={i} send={send} />)}
+          {inbox.map((i) => <Decision key={i.id} theme={theme} item={i} send={send} onRun={openRun(i.id)} />)}
           {works.length ? line("sua", "Wrench", tr`${works.length} bản sửa chờ kiểm tra`, works.map((w) => w.name).join(", "), () => openScreen({ screenId: "deskby", params: { tab: "agent" } })) : null}
         </Section>
       ) : null}

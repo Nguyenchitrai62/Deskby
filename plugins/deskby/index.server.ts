@@ -9,8 +9,9 @@ import { Schedule, type Result } from "./server/schedule";
 import { AppUpdates } from "./server/app-update";
 import { Startup } from "./server/startup";
 import { listFolder as readFolder } from "./server/folders";
+import { sshHosts } from "./server/runs";
 import { getUpdate, getUpdatePart, getLook, getWork, listFolder, lookChanges, removeChat, saveLook, useLocale, workAct, workChanges, type Look, type Place } from "./shared/work";
-import { act, changes, checkServer, claimDevice, connect, getDevices, getDirectory, getRoom, getRoomFile, getView, register, saveAgent, searchRoom, type Attachment } from "./shared/deskby";
+import { act, changes, checkServer, claimDevice, connect, getDevices, getDirectory, getRoom, getRoomFile, getRun, getRuns, getSshHosts, getView, register, saveAgent, searchRoom, type Attachment } from "./shared/deskby";
 
 export default function contribute(server: PluginServerContext) {
   const link = new DeskbyLink({
@@ -55,6 +56,9 @@ export default function contribute(server: PluginServerContext) {
     }
   };
   server.handle(connect, ({ link: text, name, keepName }) => askSameName<{ roomId: number | null }>(async () => ({ roomId: await link.connect(text, name, keepName) }), { roomId: null }));
+  server.handle(getRuns, () => ({ runs: link.runs.list() }));
+  server.handle(getRun, ({ id }) => ({ run: link.runs.get(id) }));
+  server.handle(getSshHosts, () => ({ hosts: sshHosts() }));
   server.handle(saveAgent, async (agent) => { await link.saveAgent(agent); return { ok: true as const }; });
   server.handle(act, async (a) => {
     switch (a.type) {

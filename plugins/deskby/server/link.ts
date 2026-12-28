@@ -1,22 +1,24 @@
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
-import type { AgentEngine, AgentMode, Device, DeviceLook, DirectoryRoom, Found, InboxItem, Lesson, LocalAgent, Message, DeskbyState, Room, View, Work } from "../shared/deskby";
+import type { AgentAccess, AgentEngine, AgentMode, Device, DeviceLook, DirectoryRoom, Found, InboxItem, Lesson, LocalAgent, Message, DeskbyState, Room, View, Work } from "../shared/deskby";
 import { Builder } from "./builder.mjs";
-import { cleanPath, insidePath } from "./folders.ts";
+import { cleanPath, drives, insidePath } from "./folders.ts";
+import { getEngine } from "./engines.mjs";
+import { RunLog } from "./runs.ts";
 import { readJson, writeJson } from "./json-file.ts";
 import { readEvents } from "./sse.mjs";
 import { runStation, shareKnowledge } from "./station.mjs";
 import { tr, trText } from "../shared/text.ts";
 
-type Config = { url: string; token: string; stationKey: string; agent: { on: boolean; engine: AgentEngine; repo: string; hidden: string[]; mode: AgentMode; repos: string[] }; lessons: Lesson[]; claim?: { url: string; claim: string; name: string } | null };
+type Config = { url: string; token: string; stationKey: string; agent: { on: boolean; engine: AgentEngine; repo: string; hidden: string[]; mode: AgentMode; repos: string[]; access: AgentAccess; hosts: string[] }; lessons: Lesson[]; claim?: { url: string; claim: string; name: string } | null };
 export type Notice = { title: string; body: string; key: string; roomId: number; room: string };
 type Options = { dataDir: string; notify?: (notice: Notice) => void; log?: (text: string) => void; engine?: string; claimMs?: number };
 
 type Plan = { repo: string; plan: string; situation: string; approved: boolean };
 /** Cách sửa đã đề xuất, lời đồng ý và các bản sửa. Giữ trên máy này, không gửi server. */
 type Code = { plans: Record<string, Plan>; works: Work[] };
-const EMPTY: Config = { url: "", token: "", stationKey: "", agent: { on: false, engine: "claude", repo: "", hidden: [], mode: "read", repos: [] }, lessons: [] };
+const EMPTY: Config = { url: "", token: "", stationKey: "", agent: { on: false, engine: "claude", repo: "", hidden: [], mode: "read", repos: [], access: "folder", hosts: [] }, lessons: [] };
 /** Phải khớp `API` ở deskby/server.mjs. */
 const API = 2;
 const MAX_LESSONS = 200;
@@ -64,6 +66,7 @@ export class DeskbyLink {
   private readonly file: string;
   private readonly codeFile: string;
   private readonly code: Code;
+  readonly runs: RunLog;
   private readonly watchers = new Set<(roomId: number | null) => void>();
   private life = new AbortController();
   private station: AbortController | null = null;
@@ -83,6 +86,7 @@ export class DeskbyLink {
     } catch { this.config = structuredClone(EMPTY); }
     this.codeFile = join(options.dataDir, "sua-code.json");
     this.code = readJson<Code>(this.codeFile, { plans: {}, works: [] });
+    this.runs = new RunLog(join(options.dataDir, "nhat-ky-agent.json"), () => this.emit(null));
   }
 
   start(): void {
@@ -90,7 +94,7 @@ export class DeskbyLink {
     if (!this.config.token) return;
     this.status = "connecting";
     void this.listen(this.life.signal);
-    this.startStation();
+    void this.startStation();
   }
 
   stop(): void {
@@ -253,7 +257,7 @@ export class DeskbyLink {
     // Tắt rồi bật lại ở máy này là giành quyền trực về đây, nên xin khoá mới khi khoá cũ đã bị thay.
     if (agent.on && !stationKey) stationKey = (await this.request<{ key: string }>("/api/agent/key", {})).key;
     this.save({ ...this.config, stationKey, agent });
-    this.startStation();
+    void this.startStation();
     this.emit(null);
   }
 
@@ -398,7 +402,7 @@ export class DeskbyLink {
     }
   }
 
-  private startStation(): void {
+  private async startStation(): Promise<void> {
     this.station?.abort();
     this.station = null;
     this.stationStatus = "off";
@@ -407,8 +411,12 @@ export class DeskbyLink {
     const stop = new AbortController();
     this.station = stop;
     this.stationStatus = "offline";
+    const engine = this.options.engine ?? agent.engine ?? "claude";
+    // Dùng máy thì xem được ở mọi ổ; lệnh nào được chạy do guard.mjs quyết.
+    const machine = agent.access === "machine" && getEngine(engine).machine ? { hosts: agent.hosts, hidden: agent.hidden.map((item) => join(agent.repo, item)), roots: await drives() } : null;
+    if (stop.signal.aborted) return;
     // Agent chỉ thấy bản chép đã bỏ phần giấu và khoá. Sửa mã thì theo chế độ chủ chọn, luôn trên nhánh riêng.
-    const config = { deskby: url, key: stationKey, engine: this.options.engine ?? agent.engine ?? "claude", repo: agent.repo, share: agent.repo ? ["."] : [], hidden: agent.hidden, folders: [], whole: true, hasKnowledge: !!agent.repo, timeoutSec: 300, mode: agent.mode, repos: agent.repos,
+    const config = { deskby: url, key: stationKey, engine, machine, repo: agent.repo, share: agent.repo ? ["."] : [], hidden: agent.hidden, folders: [], whole: true, hasKnowledge: !!agent.repo, timeoutSec: machine ? 390 : 300, mode: agent.mode, repos: agent.repos,
       code: {
         propose: (jobId: number, plan: Omit<Plan, "approved">) => { this.code.plans[jobId] = { ...plan, approved: false }; this.saveCode(); },
         approved: (jobId: number) => (this.code.plans[jobId]?.approved ? this.code.plans[jobId] : null),
@@ -420,6 +428,7 @@ export class DeskbyLink {
           this.options.notify?.({ title: `Agent vừa sửa ${work.name}`, body: work.summary, key: `sua-${work.jobId}-${work.at}`, roomId: 0, room: "" });
         },
       },
+      runs: { start: (job: Parameters<RunLog["start"]>[0] & { readOnly?: boolean }) => this.runs.start(job, { engine: getEngine(engine).label, machine: !!machine && !job.readOnly }) },
       lessons: () => this.config.lessons.map((l) => `## ${l.question}\n\n${l.answer}\n`).join("\n"),
     };
     void runStation(config, {

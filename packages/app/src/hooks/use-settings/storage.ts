@@ -1,7 +1,9 @@
+import { isDeskbyApp } from "@/deskby-app";
 import { isSyntaxThemeId, type SyntaxThemeId } from "@getpaseo/highlight/themes";
 import type { ActiveTurnBehavior } from "@getpaseo/protocol/messages";
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
+  type NotificationPreferencesInput,
   normalizeNotificationPreferences,
   type NotificationPreferences,
 } from "@getpaseo/protocol/notification-preferences";
@@ -326,7 +328,13 @@ const StoredAppSettingsSchema = z
     pullRequestOpenLocation: z.enum(["main", "side", "explorer"]).optional(),
     notifications: z
       .unknown()
-      .transform((value) => normalizeNotificationPreferences(value))
+      .transform((value) => {
+        const preferences = normalizeNotificationPreferences(value);
+        // Deskby is mostly watched from a phone, so a finished turn is news until turned off.
+        const isChosen = (value as NotificationPreferencesInput | undefined)?.events?.agentFinished;
+        if (isChosen !== undefined || !isDeskbyApp()) return preferences;
+        return { ...preferences, events: { ...preferences.events, agentFinished: true } };
+      })
       .catch(DEFAULT_NOTIFICATION_PREFERENCES),
     // COMPAT(explorerSidebarRouting): replaced by source-specific side-pane preferences in v0.6.
     openSupportingTabsInSidePanel: z.boolean().optional().catch(undefined),

@@ -20,12 +20,18 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 /** Ổ đĩa mạng đã mất nối có thể treo rất lâu, nên chỉ đợi một giây. */
 const opens = (path: string) => Promise.race([access(path).then(() => true, () => false), new Promise<boolean>((done) => { setTimeout(done, 1000, false).unref(); })]);
 
+/** Các ổ đĩa đang mở được trên máy này. */
+export async function drives(): Promise<string[]> {
+  if (process.platform !== "win32") return ["/"];
+  const all = [..."CDEFGHIJKLMNOPQRSTUVWXYZ"].map((letter) => `${letter}:\\`);
+  const found = await Promise.all(all.map(opens));
+  return all.filter((_, i) => found[i]);
+}
+
 async function roots() {
   const home = { name: basename(homedir()), path: homedir() };
   if (process.platform !== "win32") return [home, { name: "/", path: "/" }];
-  const drives = [..."CDEFGHIJKLMNOPQRSTUVWXYZ"].map((letter) => ({ name: `${letter}:`, path: `${letter}:\\` }));
-  const found = await Promise.all(drives.map(({ path }) => opens(path)));
-  return [home, ...drives.filter((_, i) => found[i])];
+  return [home, ...(await drives()).map((path) => ({ name: path.slice(0, 2), path }))];
 }
 
 /** Một folder trên máy này để chọn bằng cách bấm. Đường dẫn rỗng là nơi bắt đầu: thư mục người dùng và các ổ đĩa. */

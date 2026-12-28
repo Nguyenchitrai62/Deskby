@@ -35,11 +35,16 @@ export type Room = {
   pinned?: Message[];
   jobs: { id: number; owner_id: string; status: string }[];
 };
-export type LocalAgent = { on: boolean; status: "off" | "ready" | "working" | "offline" | "stopped"; engine: AgentEngine; repo: string; hidden: string[]; lessons: Lesson[]; mode: AgentMode; repos: string[]; works: Work[] };
+export type LocalAgent = { on: boolean; status: "off" | "ready" | "working" | "offline" | "stopped"; engine: AgentEngine; repo: string; hidden: string[]; lessons: Lesson[]; mode: AgentMode; repos: string[]; access: AgentAccess; hosts: string[]; works: Work[] };
 /** Loại agent chạy trên máy chủ nhân cho phòng. */
 export type AgentEngine = "claude" | "antigravity";
 /** read: chỉ đọc và trả lời; ask: tìm ra lỗi thì xin chủ rồi mới sửa; fix: lỗi nhỏ sửa luôn trên nhánh riêng. */
 export type AgentMode = "read" | "ask" | "fix";
+/** folder: chỉ đọc folder tri thức; machine: tự xem trên máy và các máy ssh được phép, folder tri thức chỉ để hướng dẫn. */
+export type AgentAccess = "folder" | "machine";
+export type RunStep = { at: number; id?: string; tool?: string; text: string; output?: string; failed?: boolean };
+/** Một lượt agent chạy cho một yêu cầu trong phòng. `count`: số lần dùng công cụ. */
+export type AgentRun = { id: string; room: string; requester: string; text: string; at: number; ms: number | null; status: "running" | "done" | "owner" | "failed"; engine: string; machine: boolean; count: number; answer: string; steps: RunStep[] };
 /** Một bản sửa agent đã làm, nằm ở nhánh riêng trên máy, chờ chủ kiểm tra. */
 export type Work = { jobId: number; repo: string; name: string; requester: string; summary: string; at: number; branch: string; dir: string; from: string; files: string[]; added: number; removed: number; big: boolean };
 export type Lesson = { question: string; answer: string };
@@ -69,9 +74,15 @@ export const getDevices = defineRpc({ name: "deskby.devices", permissions, input
 
 export const saveAgent = defineRpc({
   name: "deskby.agent", permissions,
-  input: z.object({ on: z.boolean(), engine: z.enum(["claude", "antigravity"]).default("claude"), repo: z.string().trim(), hidden: z.array(z.string().trim().min(1)), mode: z.enum(["read", "ask", "fix"]).default("read"), repos: z.array(z.string().trim().min(1)).max(20).default([]) }),
+  input: z.object({ on: z.boolean(), engine: z.enum(["claude", "antigravity"]).default("claude"), repo: z.string().trim(), hidden: z.array(z.string().trim().min(1)), mode: z.enum(["read", "ask", "fix"]).default("read"), repos: z.array(z.string().trim().min(1)).max(20).default([]), access: z.enum(["folder", "machine"]).default("folder"), hosts: z.array(z.string().trim().regex(/^[\w.@-]+$/)).max(40).default([]) }),
   output: z.object({ ok: z.literal(true) }),
 });
+
+/** Nhật ký agent của mình, chỉ có trên máy này. */
+export const getRuns = defineRpc({ name: "deskby.runs", permissions, input: z.object({}), output: z.custom<{ runs: Omit<AgentRun, "steps">[] }>() });
+export const getRun = defineRpc({ name: "deskby.run", permissions, input: z.object({ id: z.string() }), output: z.custom<{ run: AgentRun | null }>() });
+/** Các máy đã khai trong cấu hình ssh của máy này. */
+export const getSshHosts = defineRpc({ name: "deskby.ssh", permissions, input: z.object({}), output: z.object({ hosts: z.array(z.string()) }) });
 
 export const getDirectory = defineRpc({ name: "deskby.directory", permissions, input: z.object({}), output: z.custom<{ rooms: DirectoryRoom[] }>() });
 

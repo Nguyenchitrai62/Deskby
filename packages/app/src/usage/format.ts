@@ -1,3 +1,4 @@
+import { say } from "@/deskby-app/say";
 import type { TFunction } from "i18next";
 import { i18n } from "@/i18n/i18next";
 import { formatTimeOfDay, localCalendarDaysBetween } from "@/utils/time";
@@ -41,7 +42,9 @@ export function formatProviderUsageLabel(id: string, label: string, t: TFunction
   const standard =
     providerUsageLabels[id as keyof typeof providerUsageLabels] ??
     (id === "five_hour" ? providerUsageLabels.session : undefined);
-  return standard?.label === label ? t(standard.key) : label;
+  if (standard?.label === label) return t(standard.key);
+  const days = /^(\d+)-day$/.exec(label)?.[1];
+  return days ? say("{0} days").replace("{0}", days) : say(label);
 }
 
 export function clampPct(value: number): number {

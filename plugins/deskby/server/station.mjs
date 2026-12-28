@@ -66,11 +66,11 @@ export async function runStation(config, { signal, log = console.log, workdir, o
   const names = builder ? builder.names(repos) : new Map();
 
   /** Sửa trên nhánh riêng rồi báo vào phòng. `limit` chỉ đặt khi chủ chưa duyệt từng việc. */
-  async function fix(job, plan, signal, limit) {
+  async function fix(job, plan, signal, limit, trace) {
     const repo = names.get(plan.repo);
     if (!repo) return { kind: "error", reason: "Repo này không còn trong danh sách được sửa" };
     try {
-      const made = await builder.build({ repo, id: job.id, title: plan.situation || plan.plan, limit, edit: (dir) => engine.fix({ ...plan, owner: job.owner, instruction: job.instruction }, { ...config, cwd: dir, signal }) });
+      const made = await builder.build({ repo, id: job.id, title: plan.situation || plan.plan, limit, edit: (dir) => engine.fix({ ...plan, owner: job.owner, instruction: job.instruction }, { ...config, cwd: dir, signal, trace }) });
       const { result, ...change } = made;
       config.code.done({ jobId: job.id, repo, name: plan.repo, requester: job.requester, summary: maskSecrets(result.text), at: Date.now(), ...change });
       const size = `${change.files.length} file, ${change.added + change.removed} dòng`;
@@ -81,7 +81,7 @@ export async function runStation(config, { signal, log = console.log, workdir, o
     }
   }
 
-  async function investigate(job, signal) {
+  async function investigate(job, signal, trace) {
     shareKnowledge(config.repo ?? ".", config.share, workdir, config.hidden);
     // Những câu chủ đã tự trả lời và bảo agent nhớ; luôn đọc bản mới nhất.
     const lessons = config.lessons?.();
@@ -89,11 +89,13 @@ export async function runStation(config, { signal, log = console.log, workdir, o
     // Phòng Mở ai cũng vào được: agent chỉ đọc folder tri thức, không đụng tới mã.
     const canCode = builder && !job.readOnly;
     const code = canCode ? await builder.snapshot(repos, cleanCopy) : [];
-    const result = await engine.run(job, { ...config, repos: canCode ? [...names.keys()] : [], folders: [...(config.folders ?? []), ...code], cwd: workdir, signal });
+    // Phòng Mở thì ai cũng vào được, nên agent vẫn chỉ đọc folder tri thức.
+    const machine = config.machine && engine.machine && !job.readOnly ? { ...config.machine, guardFile: `${workdir}-gac.cjs` } : null;
+    const result = await engine.run(job, { ...config, machine, trace, repos: canCode ? [...names.keys()] : [], folders: [...(config.folders ?? []), ...code], cwd: workdir, signal });
     if (result.kind !== "fix") return result;
     if (!canCode || !names.has(result.repo) || !result.suggestion) return { kind: "owner", situation: result.situation, suggestion: "" };
     const plan = { repo: result.repo, plan: result.suggestion, situation: result.situation };
-    if (config.mode === "fix") return fix(job, plan, signal, SMALL);
+    if (config.mode === "fix") return fix(job, plan, signal, SMALL, trace);
     config.code.propose(job.id, plan);
     return { kind: "owner", plan: true, situation: result.situation, suggestion: `${result.suggestion}\n(repo ${result.repo})` };
   }
@@ -104,13 +106,15 @@ export async function runStation(config, { signal, log = console.log, workdir, o
     running.set(job.id, stop);
     onStatus("working");
     const started = Date.now();
+    const log1 = config.runs?.start(job);
+    const trace = log1?.step;
     const timer = setTimeout(() => stop.abort(), config.timeoutSec * 1000);
     let result;
     try {
       // Lời đồng ý phải do chính chủ bấm trên máy này; server nói "đã duyệt" thôi thì chưa đủ.
       const approved = job.build && !job.readOnly ? config.code?.approved(job.id) : null;
       if (job.build && !approved) result = { kind: "owner", situation: "Máy này chưa thấy lời đồng ý của bạn cho việc sửa mã.", suggestion: "" };
-      else result = approved && builder ? await fix(job, approved, stop.signal, null) : await investigate(job, stop.signal);
+      else result = approved && builder ? await fix(job, approved, stop.signal, null, trace) : await investigate(job, stop.signal, trace);
       if (stop.signal.aborted) result = { kind: "error", reason: "Chạy quá lâu" };
     } catch (error) {
       result = { kind: "error", reason: error.code === "ENOENT" ? "Máy chưa cài agent này" : "Trạm gặp lỗi", detail: error.message };
@@ -119,6 +123,7 @@ export async function runStation(config, { signal, log = console.log, workdir, o
     log(`Việc ${job.id}: ${result.kind === "error" ? `lỗi, ${result.reason}${result.detail ? ` (${result.detail})` : ""}` : result.kind}, ${((Date.now() - started) / 1000).toFixed(1)} giây`);
     const { detail, ...raw } = result; // Chi tiết lỗi có thể chứa đường dẫn máy, chỉ in ở đây.
     const body = maskResult(raw);
+    log1?.end({ ...body, ...(detail && { detail: maskSecrets(String(detail)) }) });
     for (let wait = 1000; !signal?.aborted; wait = Math.min(wait * 2, 15000)) {
       try {
         const res = await fetch(`${config.deskby}/station/jobs/${job.id}/result`, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ run: job.run, result: body }) });

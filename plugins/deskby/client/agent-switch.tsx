@@ -21,9 +21,9 @@ export function useAgentSwitch(theme: Theme, room: Room, agent: LocalAgent, send
   const set = async (joined: boolean): Promise<boolean> => {
     setBusy(true);
     try {
-      if (joined && !agent.on) await save({ on: true, engine: agent.engine, repo: agent.repo, hidden: agent.hidden, mode: agent.mode, repos: agent.repos });
+      if (joined && !agent.on) await save({ on: true, engine: agent.engine, repo: agent.repo, hidden: agent.hidden, mode: agent.mode, repos: agent.repos, access: agent.access, hosts: agent.hosts });
       await send({ type: "agentJoined", roomId: room.id, joined });
-      setOffer(joined && !agent.repo);
+      setOffer(joined);
       if (joined) toast.show(room.visibility === "open" ? tr`Đã bật. Ai trong phòng cũng hỏi được, agent chỉ trả lời, không sửa mã.` : tr`Đã bật agent trong phòng này`);
       return true;
     } catch (e) { toast.error(messageOf(e)); return false; } finally { setBusy(false); }
@@ -31,7 +31,7 @@ export function useAgentSwitch(theme: Theme, room: Room, agent: LocalAgent, send
   const choose = async (repo: string) => {
     setBusy(true);
     try {
-      await save({ on: true, engine: agent.engine, repo, hidden: agent.hidden, mode: agent.mode, repos: agent.repos });
+      await save({ on: true, engine: agent.engine, repo, hidden: agent.hidden, mode: agent.mode, repos: agent.repos, access: agent.access, hosts: agent.hosts });
       setAsking(false);
       setOffer(false);
       toast.show(tr`Agent đã đọc được folder này`);
@@ -46,7 +46,16 @@ export function useAgentSwitch(theme: Theme, room: Room, agent: LocalAgent, send
       </Modal.Content>
     </Modal>
   );
-  return { busy, set, setup, offer: offer && room.agentJoined && !agent.repo, ask: () => setAsking(true), later: () => setOffer(false) };
+  const useMachine = async () => {
+    setBusy(true);
+    try {
+      await save({ on: true, engine: agent.engine, repo: agent.repo, hidden: agent.hidden, mode: agent.mode, repos: agent.repos, access: "machine", hosts: agent.hosts });
+      toast.show(tr`Agent xem được máy này rồi. Máy ssh nào được vào thì chọn ở Agent của tôi.`);
+    } catch (e) { toast.error(messageOf(e)); } finally { setBusy(false); }
+  };
+  // Phòng Mở thì agent chỉ đọc folder, nên không mời dùng máy ở đó.
+  const next = !offer || !room.agentJoined ? null : agent.access !== "machine" && agent.engine === "claude" && room.visibility !== "open" ? "machine" as const : agent.repo ? null : "folder" as const;
+  return { busy, set, setup, next, useMachine, ask: () => setAsking(true), later: () => setOffer(false) };
 }
 type Switch = ReturnType<typeof useAgentSwitch>;
 
@@ -75,7 +84,8 @@ function Strip({ theme, text, yes, onYes, onLater, disabled }: { theme: Theme; t
 
 /** Nhắc một lần khi mới vào phòng; trả lời rồi thì máy chủ nhớ, không hiện lại ở máy nào. Vừa bật mà chưa có folder thì gợi ý chọn. */
 export function AgentHint({ theme, room, control }: { theme: Theme; room: Room; control: Switch }) {
-  if (control.offer) return <Strip theme={theme} text={tr`Agent đã bật. Chọn folder tri thức để nó tự trả lời được nhiều hơn, chưa chọn thì việc khó nó hỏi bạn.`} yes={tr`Chọn folder`} onYes={control.ask} onLater={control.later} disabled={control.busy} />;
+  if (control.next === "machine") return <Strip theme={theme} text={tr`Agent đã bật, đang chỉ trả lời theo tài liệu. Cho nó xem máy này để tự kiểm tra tình trạng thật? Nó không sửa được gì.`} yes={tr`Cho xem máy`} onYes={() => { void control.useMachine(); }} onLater={control.later} disabled={control.busy} />;
+  if (control.next === "folder") return <Strip theme={theme} text={tr`Chọn folder tri thức để agent biết bạn làm gì và tìm ở đâu.`} yes={tr`Chọn folder`} onYes={control.ask} onLater={control.later} disabled={control.busy} />;
   if (!room.agentHint) return null;
   return <Strip theme={theme} text={tr`Agent của bạn chưa ở trong phòng này.`} yes={tr`Bật`} onYes={() => { void control.set(true); }} onLater={() => { void control.set(false); }} disabled={control.busy} />;
 }

@@ -3,11 +3,12 @@ import { Icon, Markdown, Modal, ScrollView, TextInput, copyText, useToast } from
 import { useQuery } from "@tanstack/react-query";
 import { deskbyApp } from "./app-update";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Image, Linking, Platform, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView as NativeScrollView } from "react-native";
+import { type TextInput as NativeInput, AppState, Image, Linking, Platform, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView as NativeScrollView } from "react-native";
 import { getRoomFile, searchRoom, type Attachment, type InboxItem, type LocalAgent, type Message, type DeskbyState, type Room } from "../shared/deskby";
 import type { Send } from "./data";
 import { useKeyboardSpace } from "./keyboard";
 import { AgentHint, AgentPill, useAgentSwitch } from "./agent-switch";
+import { useRuns } from "./runs";
 import { AskCard } from "./directory";
 import { Avatar, Button, Card, FONT, IconButton, T, Toggle, clock, dayKey, dayName, messageOf, type Theme } from "./ui";
 import { tr, trText } from "../shared/text.ts";
@@ -84,7 +85,7 @@ function RoomImage({ theme, roomId, file, onOpen }: { theme: Theme; roomId: numb
 }
 
 /** Tin của mình bên phải, màu nhấn. Agent của mình cũng bên phải vì nói thay mình, nhưng có viền và hình robot. Người khác bên trái. */
-function Bubble({ theme, roomId, message, mine, first, online, onHold, onImage }: { theme: Theme; roomId: number; message: Message; mine: boolean; first: boolean; online?: boolean; onHold(): void; onImage(url: string, name: string): void }) {
+function Bubble({ theme, roomId, message, mine, first, online, onHold, onImage, onRun }: { theme: Theme; roomId: number; message: Message; mine: boolean; first: boolean; online?: boolean; onHold(): void; onImage(url: string, name: string): void; onRun?: () => void }) {
   const agent = message.role === "agent";
   const solid = mine && !agent;
   const name = message.name ?? "";
@@ -116,6 +117,12 @@ function Bubble({ theme, roomId, message, mine, first, online, onHold, onImage }
             </View>
           ) : null}
         </Pressable>
+        {onRun ? (
+          <Pressable accessibilityRole="button" onPress={onRun} hitSlop={8} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, opacity: pressed ? 0.6 : 1 })}>
+            <Icon name="ListTree" size={12} color={theme.colors.foregroundMuted} />
+            <T theme={theme} tone="muted" size={12}>{tr`Xem agent đã làm gì`}</T>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -127,7 +134,7 @@ function Divider({ theme, label, accent }: { theme: Theme; label: string; accent
 }
 
 /** Việc agent không tự quyết. Gọn 1 chạm: bấm cho phép agent trả lời / duyệt gửi ngay; muốn tự gõ mới mở ô nhập. */
-export function Decision({ theme, item, send }: { theme: Theme; item: InboxItem; send: Send }) {
+export function Decision({ theme, item, send, onRun }: { theme: Theme; item: InboxItem; send: Send; onRun?: () => void }) {
   const [text, setText] = useState(item.plan ? "" : (item.suggestion ?? ""));
   const [editing, setEditing] = useState(false);
   const [remember, setRemember] = useState(false);
@@ -172,12 +179,17 @@ export function Decision({ theme, item, send }: { theme: Theme; item: InboxItem;
         {editing ? <Button theme={theme} label={tr`Huỷ`} disabled={state.busy} onPress={() => setEditing(false)} /> : null}
         {!editing && !plan ? <Button theme={theme} label={item.suggestion ? tr`Sửa` : tr`Tự trả lời`} disabled={state.busy} onPress={() => setEditing(true)} /> : null}
         {!editing && !plan && !needsApproval ? <Button theme={theme} label={dead ? tr`Thử lại` : tr`Agent làm lại`} disabled={state.busy} onPress={() => decide("retry")} /> : null}
+        {!editing && onRun ? <Button theme={theme} icon="ListTree" label={tr`Xem agent đã làm gì`} onPress={onRun} /> : null}
       </View>
     </Card>
   );
 }
 
-export function Chat({ theme, room, state, agent, send, onInfo, onInvite, onSetupAgent, onBack }: { theme: Theme; room: Room; state: DeskbyState; agent: LocalAgent; send: Send; onInfo(): void; onInvite(): void; onSetupAgent(): void; onBack?: () => void }) {
+/** Trên web, đo chiều cao chữ thì ra cả chiều cao ô, nên ô chỉ phình chứ không co. Để trình duyệt tự co theo chữ. */
+const WEB_GROW = Platform.OS === "web" ? ({ fieldSizing: "content", height: "auto" } as object) : null;
+const WEB_ONE_LINE = Platform.OS === "web" ? { rows: 1 } : null;
+
+export function Chat({ theme, hostId, onRun, room, state, agent, send, onInfo, onInvite, onSetupAgent, onBack }: { theme: Theme; hostId: string; onRun(id: string): void; room: Room; state: DeskbyState; agent: LocalAgent; send: Send; onInfo(): void; onInvite(): void; onSetupAgent(): void; onBack?: () => void }) {
   const agentSwitch = useAgentSwitch(theme, room, agent, send, onSetupAgent);
   const [wake, setWake] = useState(false); // Gọi agent của mình lúc nó đang tắt ở phòng này.
   const [erase, setErase] = useState(false);
@@ -200,6 +212,7 @@ export function Chat({ theme, room, state, agent, send, onInfo, onInvite, onSetu
   const atEnd = useRef(true);
   const readSent = useRef(room.readId);
   const { frame, space } = useKeyboardSpace();
+  const inputBox = useRef<NativeInput>(null);
   const toast = useToast();
   const runSearch = useRpc(searchRoom);
 
@@ -211,6 +224,10 @@ export function Chat({ theme, room, state, agent, send, onInfo, onInvite, onSetu
   const onlineCount = room.members.filter((m) => memberMap.get(m.id)?.online).length;
   const pinnedList = room.pinned ?? [];
   const working = room.jobs.filter((j) => RUNNING.includes(j.status));
+  // Tin của agent mình thì mở được nhật ký; ghép theo câu đã gửi vì máy chủ không biết gì về nhật ký.
+  const runs = useRuns(hostId, working.some((j) => j.owner_id === state.me.id));
+  const openRun = (jobId: number) => { const run = runs.find((r) => r.id.startsWith(`${jobId}-`)); return run && (() => onRun(run.id)); };
+  const runOf = (m: Message) => (m.role === "agent" && m.member_id === state.me.id ? runs.find((r) => r.room === room.name && r.answer && m.text.trim().startsWith(r.answer.trim().slice(0, 300))) : undefined);
   const inbox = state.inbox.filter((i) => i.room_id === room.id);
   const roomAsks = (state.asks ?? []).filter((a) => a.room_id === room.id);
   const lastId = room.messages.at(-1)?.id ?? 0;
@@ -320,8 +337,18 @@ export function Chat({ theme, room, state, agent, send, onInfo, onInvite, onSetu
   const callable = agent.on && !room.agentJoined ? [...agents, { id: state.me.id }] : agents;
   const picks = query === undefined ? [] : callable.filter((a) => fold(`agent-${a.id} ${nameOf(a.id)}`).includes(query));
   const peoplePicks = query === undefined ? [] : room.members.filter((m) => m.id !== state.me.id && fold(`${m.id} ${nameOf(m.id)}`).includes(query));
-  const call = (id: string) => setDraft(draft.replace(/@[^\s@]*$/, `@agent-${id} `));
-  const callPerson = (id: string) => setDraft(draft.replace(/@[^\s@]*$/, `@${nameOf(id)} `));
+  // Bấm gợi ý xong thì gõ tiếp ngay sau tên: đưa con trỏ về cuối, không thì chữ bị chèn lên trước.
+  const put = (text: string) => {
+    setDraft(text);
+    setTimeout(() => {
+      const box = inputBox.current as (NativeInput & { setSelectionRange?(from: number, to: number): void }) | null;
+      box?.focus();
+      if (box?.setSelectionRange) box.setSelectionRange(text.length, text.length);
+      else box?.setSelection?.(text.length, text.length);
+    }, 30);
+  };
+  const call = (id: string) => put(draft.replace(/@[^\s@]*$/, `@agent-${id} `));
+  const callPerson = (id: string) => put(draft.replace(/@[^\s@]*$/, `@${nameOf(id)} `));
   const quote = (m: Message) => m.text.split("\n").filter((l) => !l.startsWith(">")).join("\n").trim().slice(0, 300).split("\n").map((l) => `> ${l}`).join("\n");
 
   const subtitle = room.closed
@@ -377,7 +404,7 @@ export function Chat({ theme, room, state, agent, send, onInfo, onInvite, onSetu
                 {m.role === "system"
                   ? <T theme={theme} tone="muted" size={12} style={{ textAlign: "center", marginTop: 10, paddingHorizontal: 24 }}>{trText(m.text)}</T>
                   : m.deleted ? <T theme={theme} tone="muted" size={12} style={{ textAlign: "center", marginTop: 10 }}>{tr`Tin của ${m.name ?? ""} đã bị xoá`}</T>
-                  : <Bubble theme={theme} roomId={room.id} message={m} mine={m.member_id === state.me.id} first={first} online={m.member_id ? memberMap.get(m.member_id)?.online : false} onHold={() => setHeld(m)} onImage={(url, name) => setLightbox({ url, name })} />}
+                  : <Bubble theme={theme} roomId={room.id} message={m} mine={m.member_id === state.me.id} first={first} online={m.member_id ? memberMap.get(m.member_id)?.online : false} onHold={() => setHeld(m)} onImage={(url, name) => setLightbox({ url, name })} onRun={((run) => (run ? () => onRun(run.id) : undefined))(runOf(m))} />}
               </View>
             );
           })}
@@ -393,10 +420,11 @@ export function Chat({ theme, room, state, agent, send, onInfo, onInvite, onSetu
             <View key={j.id} accessibilityLiveRegion="polite" style={{ flexDirection: j.owner_id === state.me.id ? "row-reverse" : "row", alignItems: "center", gap: 8, marginTop: 12 }}>
               <Avatar theme={theme} id={j.owner_id} name={nameOf(j.owner_id)} size={32} bot />
               <T theme={theme} tone="muted" size={13}>{j.owner_id === state.me.id ? tr`Agent của bạn` : tr`Agent của ${nameOf(j.owner_id)}`} {j.status === "queued" ? tr`đang bận, sẽ xem ngay sau` : tr`đang xem...`}</T>
+              {((run) => (run ? <Button theme={theme} small icon="ListTree" label={run.count ? tr`${run.count} thao tác` : tr`Xem`} onPress={() => onRun(run.id)} /> : null))(j.owner_id === state.me.id ? runs.find((r) => r.id.startsWith(`${j.id}-`) && r.status === "running") : undefined)}
             </View>
           ))}
           {roomAsks.length ? <View style={{ gap: 10, marginTop: 14 }}>{roomAsks.map((a) => <AskCard key={a.id} theme={theme} ask={a} send={send} />)}</View> : null}
-          {inbox.length ? <View style={{ gap: 12, marginTop: 16 }}>{inbox.map((i) => <Decision key={`${i.id}-${i.status}-${i.suggestion ?? ""}`} theme={theme} item={i} send={send} />)}</View> : null}
+          {inbox.length ? <View style={{ gap: 12, marginTop: 16 }}>{inbox.map((i) => <Decision key={`${i.id}-${i.status}-${i.suggestion ?? ""}`} theme={theme} item={i} send={send} onRun={openRun(i.id)} />)}</View> : null}
         </ScrollView>
         {away ? (
           <View style={{ position: "absolute", right: 14, bottom: 12 }}>
@@ -444,7 +472,7 @@ export function Chat({ theme, room, state, agent, send, onInfo, onInvite, onSetu
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
             {Platform.OS === "web" ? <IconButton theme={theme} icon="ImagePlus" label={tr`Gửi ảnh`} disabled={uploading || pendingFiles.length >= 3} onPress={pickWebImages} /> : null}
             <TextInput
-              accessibilityLabel={tr`Tin nhắn`} multiline scrollEnabled value={draft} onChangeText={setDraft} placeholder={agents.length ? tr`Nhắn tin, gõ @ để gọi agent` : tr`Nhắn tin`} placeholderTextColor={theme.colors.foregroundMuted}
+              ref={inputBox} accessibilityLabel={tr`Tin nhắn`} multiline scrollEnabled {...WEB_ONE_LINE} value={draft} onChangeText={setDraft} placeholder={agents.length ? tr`Nhắn tin, gõ @ để gọi agent` : tr`Nhắn tin`} placeholderTextColor={theme.colors.foregroundMuted}
               onContentSizeChange={(e) => {
                 const h = Math.ceil(e.nativeEvent.contentSize.height) + 20;
                 setInputHeight(Math.min(140, Math.max(44, h)));
@@ -453,7 +481,7 @@ export function Chat({ theme, room, state, agent, send, onInfo, onInvite, onSetu
                 const key = e.nativeEvent as { key: string; shiftKey?: boolean; isComposing?: boolean };
                 if (Platform.OS === "web" && key.key === "Enter" && !key.shiftKey && !key.isComposing) { e.preventDefault(); submit(); }
               }}
-              style={[FONT, { flex: 1, color: theme.colors.foreground, backgroundColor: theme.colors.surface1, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 15, minHeight: 44, maxHeight: 140, height: draft ? inputHeight : 44, textAlignVertical: "top" }]}
+              style={[FONT, { flex: 1, color: theme.colors.foreground, backgroundColor: theme.colors.surface1, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 15, minHeight: 44, maxHeight: 140, textAlignVertical: "top" }, WEB_GROW ?? { height: draft ? inputHeight : 44 }]}
             />
             <IconButton theme={theme} filled icon="ArrowUp" label={tr`Gửi`} disabled={uploading || (!draft.trim() && !pendingFiles.length)} onPress={() => submit()} />
           </View>
@@ -474,9 +502,9 @@ export function Chat({ theme, room, state, agent, send, onInfo, onInvite, onSetu
                   setHeld(null);
                 }} />
               )}
-              {room.closed ? null : <Button theme={theme} icon="Reply" label={tr`Trả lời tin này`} onPress={() => { setDraft(`${quote(held)}\n${draft}`); setHeld(null); }} />}
+              {room.closed ? null : <Button theme={theme} icon="Reply" label={tr`Trả lời tin này`} onPress={() => { put(`${quote(held)}\n${draft}`); setHeld(null); }} />}
               {room.closed ? null : agents.filter((a) => a.id !== held.member_id || held.role !== "agent").map((a) => (
-                <Button key={a.id} theme={theme} icon="Bot" label={a.id === state.me.id ? tr`Hỏi agent của tôi về tin này` : tr`Hỏi agent của ${nameOf(a.id)} về tin này`} onPress={() => { setDraft(`${quote(held)}\n@agent-${a.id} `); setHeld(null); }} />
+                <Button key={a.id} theme={theme} icon="Bot" label={a.id === state.me.id ? tr`Hỏi agent của tôi về tin này` : tr`Hỏi agent của ${nameOf(a.id)} về tin này`} onPress={() => { put(`${quote(held)}\n@agent-${a.id} `); setHeld(null); }} />
               ))}
               {held.member_id === state.me.id || room.admin ? (
                 <Button theme={theme} kind="danger" icon="Trash2" label={erase ? tr`Bấm lần nữa để xoá hẳn với mọi người` : tr`Xoá tin này`} onPress={() => {

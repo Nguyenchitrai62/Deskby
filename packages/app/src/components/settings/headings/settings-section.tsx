@@ -1,8 +1,9 @@
 import { AppearanceText as Text } from "@/appearance/text";
-import { useMemo, type ReactNode } from "react";
+import { useContext, useMemo, type ReactNode } from "react";
 import { View, type StyleProp, type ViewStyle } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { ExternalLink, type ExternalLinkProps } from "@/components/ui/external-link";
+import { PageTitleContext } from "@/components/page-layout/page-title-context";
 import { HeadingTrailing } from "./heading-trailing";
 import { SettingsInfoTip } from "./settings-info-tip";
 import { settingsStyles } from "@/styles/settings";
@@ -53,6 +54,14 @@ export function SettingsSection({
     () => [settingsStyles.section, flush ? styles.flush : null, style],
     [flush, style],
   );
+  const repeatsPageTitle = useContext(PageTitleContext) === title;
+  if (repeatsPageTitle && !leading && !info && !link && !trailing) {
+    return (
+      <View style={sectionStyle} testID={testID}>
+        {children}
+      </View>
+    );
+  }
   return (
     <View style={sectionStyle} testID={testID}>
       <View style={styles.header}>

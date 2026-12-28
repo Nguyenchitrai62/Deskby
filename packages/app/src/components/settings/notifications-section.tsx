@@ -1,3 +1,4 @@
+import { say } from "@/deskby-app/say";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -119,7 +120,10 @@ export function NotificationsSection() {
         configuredPlugins,
         installedPlugins,
         mutedPluginIds: preferences.plugins.muted,
-      }),
+      }).map(({ id, label }) => ({
+        id,
+        label: id === "deskby" ? say("Rooms and schedules") : label,
+      })),
     [configuredPlugins, installedPlugins, preferences.plugins.muted],
   );
   const mutedPluginIds = useMemo(

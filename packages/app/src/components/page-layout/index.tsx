@@ -1,3 +1,4 @@
+import { PageTitleContext } from "./page-title-context";
 import { AppearanceText as Text } from "@/appearance/text";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
 import { useMemo, type ReactNode } from "react";
@@ -91,7 +92,7 @@ export function PageLayout({
       >
         <View style={width === "wide" ? styles.contentWide : styles.content}>
           {pageHeader}
-          {children}
+          <PageTitleContext.Provider value={title}>{children}</PageTitleContext.Provider>
         </View>
       </PageScrollView>
     </View>

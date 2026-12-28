@@ -1,3 +1,4 @@
+import { say } from "@/deskby-app/say";
 import GripVertical from "lucide-react-native/icons/grip-vertical";
 import RotateCw from "lucide-react-native/icons/rotate-cw";
 import { useMemo } from "react";
@@ -231,10 +232,10 @@ function UsageCardBody({
           {details.map((detail) => (
             <View key={detail.id} style={styles.detailRow}>
               <Text style={styles.detailLabel} numberOfLines={1}>
-                {detail.label}
+                {say(detail.label)}
               </Text>
               <Text style={styles.detailValue} numberOfLines={1}>
-                {detail.value}
+                {say(detail.value)}
               </Text>
             </View>
           ))}

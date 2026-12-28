@@ -7,6 +7,7 @@ import {
   mergeSelectedComposerPreferences,
   buildProviderDefinitionMap,
   buildProviderDefinitionMapForStatuses,
+  pickStartingProvider,
   resolveDefaultModel,
   INITIAL_USER_MODIFIED,
   PENDING_AGENT_FORM_RESOLUTION,
@@ -1571,4 +1572,15 @@ it("leaves a form that has never been open untouched", () => {
 
   const opened = resolveAgentForm(initial, { ...hidden, serverId: "host", isVisible: true });
   expect(opened.inputs).toEqual({ serverId: "host", initialValues: undefined, active: true });
+});
+
+describe("pickStartingProvider", () => {
+  const having = (...ids: string[]) =>
+    new Map(ids.map((id) => [id, { id } as unknown as AgentProviderDefinition]));
+
+  it("prefers a well-known agent, then whatever the host has, then nothing", () => {
+    expect(pickStartingProvider(having("grok", "codex", "claude"))).toBe("claude");
+    expect(pickStartingProvider(having("grok"))).toBe("grok");
+    expect(pickStartingProvider(having())).toBeNull();
+  });
 });

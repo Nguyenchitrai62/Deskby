@@ -1,3 +1,5 @@
+import { RunDetail } from "./runs";
+import { useNarrow } from "./use-narrow";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { deskbyApp } from "./app-update";
 import { Icon, Modal } from "@getpaseo/plugin/client/ui";
@@ -157,6 +159,7 @@ function Claiming({ theme, name, send }: { theme: Theme; name: string; send: Sen
 }
 
 export function DeskbyScreen({ theme, host, layout, params, openScreen, navigation }: PluginScreenProps) {
+  const { narrow, onLayout } = useNarrow(layout.compact);
   const roomId = /^\d+$/.test(params.room ?? "") ? Number(params.room) : null;
   const tab = params.tab === "agent" || params.tab === "account" ? params.tab : undefined;
   const deskby = useDeskby(host.id, roomId);
@@ -177,7 +180,7 @@ export function DeskbyScreen({ theme, host, layout, params, openScreen, navigati
   }, [roomId, view?.state, roomFailed, openScreen]);
 
   // Màn rộng mà chưa chọn gì thì mở luôn phòng có tin gần nhất, khỏi để nửa màn trống.
-  const latest = layout.compact || roomId !== null || tab ? undefined : view?.state?.rooms.reduce<RoomRow | undefined>((best, r) => (!best || (r.last?.created ?? r.created) > (best.last?.created ?? best.created) ? r : best), undefined);
+  const latest = narrow || roomId !== null || tab ? undefined : view?.state?.rooms.reduce<RoomRow | undefined>((best, r) => (!best || (r.last?.created ?? r.created) > (best.last?.created ?? best.created) ? r : best), undefined);
   useEffect(() => { if (latest) openScreen({ screenId: "deskby", params: { room: String(latest.id), name: latest.name } }); }, [latest?.id, openScreen]);
 
   if (!view) return <View style={{ ...page, padding: 20 }}><T theme={theme} tone={deskby.view.error ? "danger" : "muted"}>{deskby.view.error ? messageOf(deskby.view.error) : tr`Đang mở...`}</T></View>;
@@ -196,14 +199,14 @@ export function DeskbyScreen({ theme, host, layout, params, openScreen, navigati
 
   const { state } = view;
   // Chưa có phòng thì không cần chia hai khung.
-  const single = layout.compact || !state.rooms.length;
-  const list = <Rooms theme={theme} wide={!layout.compact} view={view} hostId={host.id} send={deskby.send} roomId={roomId} tab={tab} go={go} onAdd={() => setDialog("add")} />;
+  const single = narrow || !state.rooms.length;
+  const list = <Rooms theme={theme} wide={!narrow} view={view} hostId={host.id} send={deskby.send} roomId={roomId} tab={tab} go={go} onAdd={() => setDialog("add")} />;
   const room = deskby.room.data;
   const shared = room ? { theme, room, state, send: deskby.send, onClose: () => setDialog(null) } : null;
   const setupAgent = () => { setDialog(null); go({ tab: "agent" }); };
-  const top = (title: string) => (
+  const top = (title: string, back?: () => void) => (
     <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: single ? 6 : 16, paddingRight: 6, minHeight: 52, borderBottomWidth: 1, borderColor: theme.colors.border }}>
-      {single ? <IconButton theme={theme} icon={deskbyApp ? "ArrowLeft" : "List"} label={tr`Các phòng`} onPress={() => go({})} /> : null}
+      {back ? <IconButton theme={theme} icon="ArrowLeft" label={tr`Quay lại`} onPress={back} /> : single ? <IconButton theme={theme} icon={deskbyApp ? "ArrowLeft" : "List"} label={tr`Các phòng`} onPress={() => go({})} /> : null}
       <T theme={theme} bold>{title}</T>
     </View>
   );
@@ -215,14 +218,19 @@ export function DeskbyScreen({ theme, host, layout, params, openScreen, navigati
         <Account theme={theme} host={host.label} state={state} url={view.url} hostId={host.id} send={deskby.send} onLeft={() => go({})} />
       </FormScroll>
     </View>
+  ) : tab === "agent" && params.run ? (
+    <View style={{ flex: 1 }}>
+      {top(tr`Agent đã làm gì`, () => go(params.from ? { room: params.from } : { tab: "agent" }))}
+      <RunDetail key={params.run} theme={theme} hostId={host.id} id={params.run} />
+    </View>
   ) : tab === "agent" ? (
     <View style={{ flex: 1 }}>
       {top(tr`Agent của tôi`)}
-      <AgentForm theme={theme} agent={view.agent} state={state} host={host} openChat={navigation ? (agentId) => navigation.openAgent({ agentId, serverId: host.id }) : undefined} send={deskby.send} onSaved={() => { void deskby.refresh(); }} />
+      <AgentForm theme={theme} agent={view.agent} state={state} host={host} openChat={navigation ? (agentId) => navigation.openAgent({ agentId, serverId: host.id }) : undefined} send={deskby.send} onSaved={() => { void deskby.refresh(); }} onRun={(run) => go({ tab: "agent", run })} />
     </View>
   ) : roomId === null ? null : room && shared ? (
     <>
-      <Chat key={roomId} theme={theme} room={room} state={state} agent={view.agent} onSetupAgent={setupAgent} send={deskby.send} onBack={layout.compact ? () => go({}) : undefined} onInfo={() => setDialog("info")} onInvite={() => setDialog("invite")} />
+      <Chat key={roomId} theme={theme} hostId={host.id} onRun={(run) => go({ tab: "agent", run, from: String(roomId) })} room={room} state={state} agent={view.agent} onSetupAgent={setupAgent} send={deskby.send} onBack={narrow ? () => go({}) : undefined} onInfo={() => setDialog("info")} onInvite={() => setDialog("invite")} />
       <InviteModal {...shared} open={dialog === "invite"} reach={view.reach} url={view.url} />
       <RoomInfo {...shared} open={dialog === "info"} onInvite={() => setDialog("invite")} onLeft={() => { setDialog(null); go({}); }} />
     </>
@@ -234,7 +242,7 @@ export function DeskbyScreen({ theme, host, layout, params, openScreen, navigati
   );
 
   return (
-    <View style={{ ...page, flexDirection: "row" }}>
+    <View onLayout={onLayout} style={{ ...page, flexDirection: "row" }}>
       {single && detail ? null : <View style={single ? { flex: 1 } : { width: 300, borderRightWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>{list}</View>}
       {single && !detail ? null : (
         <View style={{ flex: 1 }}>

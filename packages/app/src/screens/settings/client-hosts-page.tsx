@@ -1,3 +1,4 @@
+import { isDeskbyApp } from "@/deskby-app";
 import Plus from "lucide-react-native/icons/plus";
 import Server from "lucide-react-native/icons/server";
 import Trash2 from "lucide-react-native/icons/trash";
@@ -64,7 +65,8 @@ const removeHostIcon = <ThemedTrash2 size={ICON_SIZE.sm} uniProps={destructiveCo
 
 function formatDaemonVersion(version: string | null): string | undefined {
   const trimmed = version?.trim();
-  if (!trimmed) return undefined;
+  // The daemon reports the Paseo version it is built on, which means nothing in Deskby.
+  if (!trimmed || isDeskbyApp()) return undefined;
   return trimmed.startsWith("v") ? trimmed : `v${trimmed}`;
 }
 

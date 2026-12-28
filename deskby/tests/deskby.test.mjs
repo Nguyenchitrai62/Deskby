@@ -411,3 +411,19 @@ test("Gemini gác cổng hỏng: thử lại, vẫn hỏng thì chủ tự xem c
   await say("an", r, "@agent-an xem giúp mình");
   assert.equal(jobs.length, 2);
 });
+
+test("chủ tự hỏi agent của mình: có câu đề xuất thì trả lời thẳng, sửa mã thì vẫn chờ bấm", async (t) => {
+  const { deskby, station, jobs, room, texts, say } = setup(t);
+  station("an");
+  const r = room("an");
+  await say("an", r, "@agent-an máy còn chỗ không?");
+  deskby.result("an", jobs[0].id, jobs[0].run, { kind: "owner", situation: "Không chắc", suggestion: "Còn 44 GB." });
+  assert.equal(texts(r).at(-1), "agent: Còn 44 GB.");
+  assert.equal(deskby.view("an").inbox.length, 0);
+  await say("an", r, "@agent-an sửa giúp lỗi này");
+  deskby.result("an", jobs[1].id, jobs[1].run, { kind: "owner", plan: true, situation: "Sai ở a", suggestion: "Đổi a" });
+  assert.equal(deskby.view("an").inbox.length, 1);
+  await say("binh", r, "@agent-an máy còn chỗ không?");
+  deskby.result("an", jobs[2].id, jobs[2].run, { kind: "owner", situation: "Không chắc", suggestion: "Còn 44 GB." });
+  assert.equal(deskby.view("an").inbox.length, 2); // người khác hỏi thì chủ vẫn duyệt
+});

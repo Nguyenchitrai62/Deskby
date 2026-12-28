@@ -242,3 +242,34 @@ test("chọn folder trên máy: bỏ ngoặc kép, liệt kê, báo rõ khi khô
   const home = await listFolder("", false);
   assert.ok(home.parent === null && home.folders.length >= 1);
 });
+
+test("agent được dùng máy: phòng thường thì có, phòng Mở thì không; nhật ký chỉ nằm trên máy chủ nhân", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "deskby-may-"));
+  const deskby = new Deskby({ db: openDb(":memory:") });
+  const server = createApp(deskby).listen(0, "127.0.0.1");
+  await new Promise((done) => server.once("listening", done));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const code = deskby.addMember({ id: "an", name: "An", admin: true });
+  const code2 = deskby.addMember({ id: "binh", name: "Bình" });
+  const mine = new DeskbyLink({ dataDir: join(dir, "an"), engine: "fake" });
+  const theirs = new DeskbyLink({ dataDir: join(dir, "binh"), engine: "fake" });
+  t.after(() => { mine.stop(); theirs.stop(); server.close(); server.closeAllConnections(); rmSync(dir, { recursive: true, force: true }); });
+  await mine.connect(`${url}/#vao-${code}`, "");
+  await theirs.connect(`${url}/#vao-${code2}`, "");
+  await mine.saveAgent({ on: true, repo: "", hidden: [], access: "machine", hosts: ["gpu"] });
+  await until(async () => (await mine.view()).agent.status === "ready");
+  for (const visibility of ["hidden", "open"]) {
+    const room = deskby.createRoom("an", `Phòng ${visibility}`, ["binh"], { visibility });
+    deskby.setAgentJoined("an", room, true);
+    await theirs.request(`/api/rooms/${room}/messages`, { text: "@agent-an xem giúp máy còn chỗ không" });
+    await until(async () => mine.runs.list().some((r) => r.room === `Phòng ${visibility}` && r.status === "done"));
+  }
+  const [open, hidden] = mine.runs.list();
+  assert.deepEqual([open.machine, hidden.machine], [false, true]);
+  const full = mine.runs.get(hidden.id);
+  assert.deepEqual([full.requester, full.count, full.steps[0].tool, full.steps[0].output], ["Bình", 1, "Read", "máy: gpu"]);
+  assert.equal(mine.runs.get(open.id).steps[0].output, "chỉ folder");
+  assert.match(full.answer, /Mình đã nhận/);
+  assert.equal(theirs.runs.list().length, 0);
+  assert.equal(new DeskbyLink({ dataDir: join(dir, "an"), engine: "fake" }).runs.list().length, 2); // mở lại app vẫn còn
+});

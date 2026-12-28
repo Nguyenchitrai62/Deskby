@@ -74,15 +74,22 @@ const HoverCardContext = createContext<HoverCardContextValue | null>(null);
  */
 export function HoverCard({
   disabled = false,
+  closeOnPress = false,
   children,
 }: {
+  /** The trigger opens something of its own: a press closes the card until the pointer returns. */
+  closeOnPress?: boolean;
   /** Closes the card and keeps it closed, e.g. while its trigger is dragged. */
   disabled?: boolean;
   children: ReactNode;
 }): ReactNode {
   const { finePointer } = usePointerCapabilities();
   if (!finePointer) return children;
-  return <PointerHoverCard disabled={disabled}>{children}</PointerHoverCard>;
+  return (
+    <PointerHoverCard disabled={disabled} closeOnPress={closeOnPress}>
+      {children}
+    </PointerHoverCard>
+  );
 }
 
 // The focus tracking, keyboard opening, scroll detaching and safe zone below read the DOM, so they
@@ -90,9 +97,11 @@ export function HoverCard({
 // closes it with Escape.
 function PointerHoverCard({
   disabled,
+  closeOnPress,
   children,
 }: {
   disabled: boolean;
+  closeOnPress: boolean;
   children: ReactNode;
 }): ReactElement {
   const layer = useOverlayLayer("floating");
@@ -104,6 +113,7 @@ function PointerHoverCard({
   // Remove the portal in the inactive commit before the retained tab freezes.
   const isOpen = enabled && phase === "open";
   const isClosing = isWeb && enabled && phase === "closing";
+  const pressedRef = useRef(false);
   const graceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Read when focus arrives: by focusout the element losing focus no longer matches :focus-visible.
   const keyboardFocusedRef = useRef(false);
@@ -163,7 +173,7 @@ function PointerHoverCard({
 
   const openNow = useCallback(() => {
     clearGraceTimer();
-    if (!enabled) return;
+    if (!enabled || pressedRef.current) return;
     const openSibling = openCardCloseByLayer.get(layer);
     if (openSibling && openSibling !== closeWithFade) openSibling();
     openCardCloseByLayer.set(layer, closeWithFade);
@@ -286,6 +296,25 @@ function PointerHoverCard({
       window.removeEventListener("resize", closeWithFade);
     };
   }, [clearGraceTimer, closeWithFade, enabled, isOpen, keyPressed, openNow, scheduleClose]);
+
+  useEffect(() => {
+    if (!isWeb || !closeOnPress) return;
+    const trigger = triggerRef.current as unknown as HTMLElement | null;
+    if (!trigger) return;
+    const press = () => {
+      pressedRef.current = true;
+      closeNow();
+    };
+    const leave = () => {
+      pressedRef.current = false;
+    };
+    trigger.addEventListener("pointerdown", press, true);
+    trigger.addEventListener("pointerleave", leave);
+    return () => {
+      trigger.removeEventListener("pointerdown", press, true);
+      trigger.removeEventListener("pointerleave", leave);
+    };
+  }, [closeNow, closeOnPress]);
 
   // The fixed web overlay does not move with the workspace when a sidebar slides.
   useLayoutEffect(() => {

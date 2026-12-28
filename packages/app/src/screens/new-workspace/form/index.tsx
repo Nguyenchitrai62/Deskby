@@ -1,3 +1,4 @@
+import { isDeskbyApp } from "@/deskby-app";
 import { say } from "@/deskby-app/say";
 import {
   useCallback,
@@ -666,7 +667,9 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
   return (
     <View testID="new-workspace-ref-picker-row" style={styles.desktopRow} pointerEvents="box-none">
       <View style={styles.desktopControl}>{projectField}</View>
-      <View style={styles.desktopControl}>{hostField}</View>
+      {asksForHost(host.allHosts.length) ? (
+        <View style={styles.desktopControl}>{hostField}</View>
+      ) : null}
       {isolationField ? <View style={styles.desktopControl}>{isolationField}</View> : null}
       {baseField ? <View style={styles.desktopControl}>{baseField}</View> : null}
       {pluginItems}
@@ -676,6 +679,9 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
     </View>
   );
 }
+
+/** Deskby: with one computer there is nothing to choose. */
+const asksForHost = (count: number) => count > 1 || !isDeskbyApp();
 
 const styles = StyleSheet.create((theme) => ({
   compactStack: {

@@ -1032,7 +1032,7 @@ export class Deskby extends EventEmitter {
     if (asking) return this.#start(asking);
     if (pick) {
       if (!pick.work) return;
-      if (pick.target) this.#createJob(room.id, message, pick.target, message.member_id, 0, pick.needsOwner);
+      if (pick.target) this.#createJob(room.id, message, pick.target, message.member_id, 0, pick.needsOwner && pick.target !== message.member_id);
       else this.#say(room.id, "system", null, `Chưa rõ việc này của ai. Gọi thẳng tên giúp nhé: ${agents.map((a) => `@agent-${a.id}`).join(", ")}.`);
       return;
     }
@@ -1215,6 +1215,8 @@ export class Deskby extends EventEmitter {
 
   #finish(job, r) {
     if (r.kind === "answer") this.#answer(job, r);
+    // Chủ tự hỏi agent của mình thì câu đề xuất chính là câu trả lời, không bắt chủ duyệt cho chủ. Sửa mã thì vẫn chờ bấm.
+    else if (r.kind === "owner" && !r.plan && r.suggestion?.trim() && job.requester_id === job.owner_id) this.#answer(job, { ...r, text: r.suggestion });
     else if (r.kind === "ask") {
       this.#setStatus(job, "asking");
       this.#say(job.room_id, "agent", job.owner_id, r.text, job.id);

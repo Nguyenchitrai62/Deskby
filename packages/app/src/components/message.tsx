@@ -632,7 +632,10 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
 
   const durationLabel = useMemo(
     () =>
-      durationMs !== undefined && durationMs !== null ? getTurnDurationLabel(durationMs, t) : "",
+      // An imported session has no timing of its own; "0s" would only mislead.
+      durationMs !== undefined && durationMs !== null && durationMs >= 1000
+        ? getTurnDurationLabel(durationMs, t)
+        : "",
     [durationMs, t],
   );
   const timestampLabel = useMemo(

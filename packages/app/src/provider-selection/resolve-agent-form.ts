@@ -1,3 +1,4 @@
+import { isDeskbyApp } from "@/deskby-app";
 import type { AgentProviderDefinition } from "@getpaseo/protocol/provider-manifest";
 import type {
   AgentModelDefinition,
@@ -280,6 +281,16 @@ export function buildProviderDefinitionMapForStatuses(args: {
   );
 }
 
+const STARTING_PROVIDERS: AgentProvider[] = ["claude", "codex", "antigravity"];
+
+/** Deskby: the first chat starts with an agent the host already has, so typing is enough to send. */
+export function pickStartingProvider(
+  allowedProviderMap: Map<AgentProvider, AgentProviderDefinition>,
+): AgentProvider | null {
+  const known = STARTING_PROVIDERS.find((provider) => allowedProviderMap.has(provider));
+  return known ?? allowedProviderMap.keys().next().value ?? null;
+}
+
 function resolveProvider(input: {
   currentProvider: AgentProvider | null;
   userModified: boolean;
@@ -392,6 +403,8 @@ export function resolveFormState(
     initialValues,
     preferences,
   });
+  const startsFresh = isDeskbyApp() && !result.provider && !userModified.provider;
+  if (startsFresh) result.provider = pickStartingProvider(allowedProviderMap);
 
   const providerInitialValues =
     initialValues?.provider && initialValues.provider !== result.provider
@@ -419,6 +432,9 @@ export function resolveFormState(
     providerPrefs,
     availableModels,
   });
+  if (isDeskbyApp() && result.provider && !result.model && !userModified.model) {
+    result.model = resolveDefaultModelId(availableModels);
+  }
 
   result.thinkingOptionId = resolveThinkingOption({
     provider: result.provider,

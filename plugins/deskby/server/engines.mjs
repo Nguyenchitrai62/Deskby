@@ -3,15 +3,24 @@ import { rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { guardScript } from "./guard.mjs";
+import { readSteps } from "./steps.mjs";
 import { SCHEMA, buildFixPrompt, buildPrompt, fixSchema, toResult } from "./prompt.mjs";
 
 /** Chạy một chương trình, đưa prompt vào stdin, trả về chữ in ra. */
-function run(command, args, { cwd, input, signal, env = process.env }) {
+function run(command, args, { cwd, input, signal, env = process.env, onLine }) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { cwd, env, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     let out = "";
     let err = "";
-    child.stdout.setEncoding("utf8").on("data", (d) => { out += d; });
+    let rest = "";
+    child.stdout.setEncoding("utf8").on("data", (d) => {
+      out += d;
+      if (!onLine) return;
+      const lines = (rest + d).split("\n");
+      rest = lines.pop();
+      for (const line of lines) onLine(line);
+    });
     child.stderr.setEncoding("utf8").on("data", (d) => { err = (err + d).slice(-4000); });
     const stop = () => {
       // Trên Windows phải dừng cả cây tiến trình con.
@@ -115,12 +124,26 @@ export function readAntigravity(text) {
 const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDE(CODE|_CODE)/.test(k)));
 
 const SECRETS = ["**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/.git/**"];
-async function runClaude({ rules, task, tools, schema, extra, cwd, model, signal }) {
+/** Agent được dùng máy: thêm công cụ chạy lệnh, và mọi lần gọi đều phải qua guard.mjs. */
+function machineArgs({ hosts, hidden, roots, guardFile }) {
+  writeFileSync(guardFile, guardScript({ hosts, hidden }), { mode: 0o600 });
+  const node = process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {};
+  const quote = (path) => `"${path.replace(/\\/g, "/")}"`;
+  return {
+    env: { ...node, GIT_PAGER: "cat", PAGER: "cat", GIT_EXTERNAL_DIFF: "", GIT_OPTIONAL_LOCKS: "0", GIT_SSH_COMMAND: "ssh -o BatchMode=yes" },
+    hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `${quote(process.execPath)} ${quote(guardFile)}`, timeout: 20 }] }] },
+    extra: ["--permission-prompts", "none", ...(roots.length ? ["--add-dir", ...roots] : [])],
+  };
+}
+
+async function runClaude({ rules, task, tools, schema, extra, cwd, model, signal, trace, machine }) {
+  const more = machine ? machineArgs(machine) : null;
   const args = ["-p", "--restricted", "--strict-mcp-config", "--tools", tools, "--output-format", "stream-json", "--verbose",
     "--json-schema", JSON.stringify(schema), "--append-system-prompt", rules,
-    "--settings", JSON.stringify({ permissions: { deny: SECRETS.flatMap((p) => [`Read(${p})`, `Edit(${p})`]) } }), ...extra];
+    "--settings", JSON.stringify({ permissions: { deny: SECRETS.flatMap((p) => [`Read(${p})`, `Edit(${p})`]) }, ...(more && { hooks: more.hooks }) }), ...extra, ...(more?.extra ?? [])];
   if (model) args.push("--model", model);
-  const r = await run("claude", args, { cwd, input: task, signal, env: cleanEnv() });
+  const onLine = trace && ((line) => { for (const event of parseLines(line)) for (const step of readSteps(event)) trace(step); });
+  const r = await run("claude", args, { cwd, input: task, signal, env: { ...cleanEnv(), ...more?.env }, onLine });
   return r.out.trim() ? readClaude(r.out) : { kind: "error", reason: "Claude không chạy được", detail: r.err };
 }
 
@@ -149,14 +172,15 @@ const ENGINES = {
   // Chế độ --restricted: không chạy lệnh, không ra mạng, chỉ đọc trong thư mục được chia sẻ.
   claude: {
     label: "Claude Code",
-    run(job, { cwd, folders, model, signal, whole = false, hasKnowledge = true, repos = [] }) {
-      const { rules, task } = buildPrompt(job, { whole, hasKnowledge, repos });
-      return runClaude({ rules, task, tools: "Read,Grep,Glob", schema: repos.length ? fixSchema(repos) : SCHEMA, extra: folders.length ? ["--add-dir", ...folders] : [], cwd, model, signal });
+    machine: true,
+    run(job, { cwd, folders, model, signal, whole = false, hasKnowledge = true, repos = [], machine, trace }) {
+      const { rules, task } = buildPrompt(job, { whole, hasKnowledge, repos, machine });
+      return runClaude({ rules, task, trace, machine, tools: machine ? "Read,Grep,Glob,Bash" : "Read,Grep,Glob", schema: repos.length ? fixSchema(repos) : SCHEMA, extra: folders.length ? ["--add-dir", ...folders] : [], cwd, model, signal });
     },
     // Sửa file trong đúng một thư mục; vẫn không có công cụ chạy lệnh hay ra mạng.
-    fix(plan, { cwd, model, signal }) {
+    fix(plan, { cwd, model, signal, trace }) {
       const { rules, task } = buildFixPrompt(plan);
-      return runClaude({ rules, task, tools: "Read,Grep,Glob,Edit,Write", schema: SCHEMA, extra: ["--permission-mode", "acceptEdits"], cwd, model, signal });
+      return runClaude({ rules, task, trace, tools: "Read,Grep,Glob,Edit,Write", schema: SCHEMA, extra: ["--permission-mode", "acceptEdits"], cwd, model, signal });
     },
   },
   // Antigravity CLI: chạy trong sandbox, chế độ plan để điều tra và accept-edits khi sửa trong worktree riêng.
@@ -210,7 +234,10 @@ const ENGINES = {
       writeFileSync(join(cwd, plan.plan.includes("cấm") ? "AGENTS.md" : "sua.txt"), `${plan.plan}\n`);
       return { kind: "answer", text: "Đã sửa sua.txt." };
     },
-    async run(job, { signal, repos = [], delayMs = 900 }) {
+    machine: true,
+    async run(job, { signal, repos = [], delayMs = 900, trace, machine }) {
+      trace?.({ type: "tool", id: "1", tool: "Read", detail: "README.md" });
+      trace?.({ type: "result", id: "1", output: machine ? `máy: ${machine.hosts.join(",")}` : "chỉ folder", failed: false });
       await new Promise((resolve) => { const t = setTimeout(resolve, delayMs); signal?.addEventListener("abort", () => { clearTimeout(t); resolve(); }, { once: true }); });
       const t = job.text.toLowerCase();
       if (t.includes("hết quota")) return { kind: "error", error: "quota", reason: "Hết quota Claude", until: Date.now() + 60000 };

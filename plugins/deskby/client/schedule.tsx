@@ -1,3 +1,4 @@
+import { useNarrow } from "./use-narrow";
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { deskbyApp } from "./app-update";
 import { Icon, Markdown, Modal, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
@@ -147,6 +148,7 @@ function JobDetail({ theme, job, act, onEdit, onBack, openChat }: { theme: Theme
 }
 
 export function ScheduleScreen({ theme, host, layout, params, openScreen, navigation }: PluginScreenProps) {
+  const { narrow, onLayout } = useNarrow(layout.compact);
   const { view, error, act } = useWork(host.id, true);
   const [editing, setEditing] = useState<{ job: Job | null; key: number } | null>(null);
   const { frame, space } = useKeyboardSpace();
@@ -154,7 +156,7 @@ export function ScheduleScreen({ theme, host, layout, params, openScreen, naviga
   const openChat = navigation ? (agentId: string) => navigation.openAgent({ agentId, serverId: host.id }) : undefined;
   const toast = useToast();
   // Màn rộng thì mở sẵn lịch sắp chạy nhất, khỏi để nửa màn trống.
-  const next = layout.compact || params.job ? undefined : view?.jobs.reduce<Job | undefined>((best, j) => (!best || Number(j.enabled) > Number(best.enabled) || (j.enabled === best.enabled && (j.nextAt ?? Infinity) < (best.nextAt ?? Infinity)) ? j : best), undefined);
+  const next = narrow || params.job ? undefined : view?.jobs.reduce<Job | undefined>((best, j) => (!best || Number(j.enabled) > Number(best.enabled) || (j.enabled === best.enabled && (j.nextAt ?? Infinity) < (best.nextAt ?? Infinity)) ? j : best), undefined);
   useEffect(() => { if (next) go({ job: next.id, name: next.title }); }, [next?.id]);
   if (!view) return <View style={{ flex: 1, padding: 20, backgroundColor: pageColor(theme.colors.surface0) }}><T theme={theme} tone={error ? "danger" : "muted"}>{error ? messageOf(error) : tr`Đang mở...`}</T></View>;
   const job = view.jobs.find((j) => j.id === params.job);
@@ -197,10 +199,10 @@ export function ScheduleScreen({ theme, host, layout, params, openScreen, naviga
       </Card></View>
     </ScrollView>
   );
-  const detail = job ? <JobDetail key={job.id} theme={theme} job={job} act={act} openChat={openChat} onEdit={() => setEditing({ job, key: Date.now() })} onBack={layout.compact ? () => go({}) : undefined} /> : null;
+  const detail = job ? <JobDetail key={job.id} theme={theme} job={job} act={act} openChat={openChat} onEdit={() => setEditing({ job, key: Date.now() })} onBack={narrow ? () => go({}) : undefined} /> : null;
   return (
     <View ref={frame} collapsable={false} style={{ flex: 1, flexDirection: "row", backgroundColor: pageColor(theme.colors.surface0), paddingBottom: space }}>
-      {(layout.compact || single) && detail ? null : <View style={layout.compact || single ? { flex: 1 } : { width: 300, borderRightWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>{list}</View>}
+      {(narrow || single) && detail ? null : <View style={narrow || single ? { flex: 1 } : { width: 300, borderRightWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>{list}</View>}
       {detail ? <View style={{ flex: 1 }}>{detail}</View> : null}
       {editing ? <JobEditor key={editing.key} theme={theme} job={editing.job} places={view.places} open onClose={() => setEditing(null)} act={act} onSaved={(id) => go({ job: id })} /> : null}
     </View>

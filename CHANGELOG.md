@@ -8,6 +8,8 @@ Less typing, and the small annoyances of 0.0.3 fixed. Installs over 0.0.3.
 
 ### Added
 
+- Your agent in a room can look at the real state of things: read files on this computer, run read-only commands and use ssh on the machines you allow. The knowledge folder guides it. Only the final answer goes to the room, commands that change anything and key files are blocked, and in open rooms it still reads only the folder. Off until you turn it on under My agent
+- A log of every run of your agent: who asked, each file and command with its output, and what was sent to the room, live while it works. It stays on your computer
 - Choose folders by tapping, from the computer or the phone: recent projects first, then the drives. Pasting a path works too, with or without quotes
 - Markdown shows its shape while you type a message on the computer: bold, code, headings, quotes, lists and code blocks. The text sent is unchanged. Shift+Enter continues a list
 - Remove a chat from Deskby, for example one imported by mistake: right-click it on the computer, hold it on the phone. The original session stays and can be imported again
@@ -32,6 +34,9 @@ Less typing, and the small annoyances of 0.0.3 fixed. Installs over 0.0.3.
 - Menus over a scene let the text below show through, and labels on the new chat screen were hard to read
 - Switches that are off no longer look like they are on
 - The up and down arrows in a chat: up goes to the message above what you are reading and loads older ones when needed, and a tap while the phone is still scrolling is no longer lost
+- In a narrow window the rooms and schedule screens left almost no space for the conversation
+- The message box in rooms grew to four lines after one letter, and picking an agent from the suggestions put the cursor in the wrong place
+- The first message of a new user failed with "select a model"; an installed agent is now chosen
 - Limits kept showing the old percentage for minutes after they had reset
 - A chat waiting for its limit to reset could lose its turn when a background task finished
 
