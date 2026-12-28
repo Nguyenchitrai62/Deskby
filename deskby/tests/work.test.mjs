@@ -245,6 +245,21 @@ test("bản app mới lấy từ GitHub Releases, không cần máy chủ phòng
   assert.equal((await u.latest("windows")).build, 30);
 });
 
+test("giao diện app máy tính: lấy bản mới nhất lúc mở, dọn bản cũ, máy thường thì dùng bản đi kèm", (t) => {
+  const { chooseWeb } = createRequire(import.meta.url)("../../deskby-desktop/giao-dien.cjs");
+  const dir = dirOf(t), home = join(dir, "home"), bundled = join(dir, "app");
+  const make = (at, build) => { mkdirSync(at, { recursive: true }); writeFileSync(join(at, "index.html"), ""); writeFileSync(join(at, "ban.json"), JSON.stringify({ build })); };
+  make(bundled, 10);
+  assert.equal(chooseWeb(home, bundled), bundled);
+  make(join(home, "web"), 9);
+  assert.equal(chooseWeb(home, bundled), bundled);
+  for (const n of [9, 11, 12]) make(join(home, `web-${n}`), n);
+  mkdirSync(join(home, "web-13")); // chép dở
+  mkdirSync(join(home, "web-moi"));
+  assert.equal(chooseWeb(home, bundled), join(home, "web-12"));
+  assert.deepEqual(readdirSync(home).sort(), ["web-12", "web-moi"]);
+});
+
 /** Đường đi thật của bản máy tính: server Deskby → máy chạy Paseo → từng mẩu vào app → soát mã băm. */
 test("app máy tính tải bản mới: đứt giữa chừng tải tiếp, file hỏng thì bỏ, đúng mã băm mới cho cài", { skip: !existsSync(DESKTOP) }, async (t) => {
   const { NewVersion } = createRequire(import.meta.url)(DESKTOP);

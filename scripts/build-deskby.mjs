@@ -63,8 +63,10 @@ function buildWeb() {
   const next = path.join(latest, "web-moi");
   rmSync(next, { recursive: true, force: true });
   cpSync(fresh, next, { recursive: true });
-  rmSync(path.join(latest, "web"), { recursive: true, force: true });
-  renameSync(next, path.join(latest, "web"));
+  // Mỗi bản một thư mục: app đang mở vẫn đọc bản của nó, mở lại mới sang bản này (deskby-desktop/giao-dien.cjs).
+  const target = path.join(latest, `web-${build}`);
+  rmSync(target, { recursive: true, force: true });
+  renameSync(next, target);
 }
 
 function buildApk() {

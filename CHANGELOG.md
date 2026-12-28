@@ -25,6 +25,7 @@ Less typing, and the small annoyances of 0.0.3 fixed. Installs over 0.0.3.
 ### Fixed
 
 - The phone keyboard covered the field being typed in
+- Changing the language did nothing until a restart if a new version had been built on the same computer
 - Limits kept showing the old percentage for minutes after they had reset
 - A chat waiting for its limit to reset could lose its turn when a background task finished
 

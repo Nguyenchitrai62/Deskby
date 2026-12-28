@@ -14,11 +14,12 @@ const {
   shell,
 } = require("electron");
 const { spawn } = require("node:child_process");
-const { existsSync, mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const { mkdirSync, readFileSync, writeFileSync } = require("node:fs");
 const { homedir } = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { NewVersion } = require("./ban-moi.cjs");
+const { buildOf, chooseWeb } = require("./giao-dien.cjs");
 const { ensureBackend, inviteWindow, waitForBackend } = require("./nen.cjs");
 
 const ORIGIN = "paseo://app"; // Paseo chỉ nhận cửa sổ mang đúng nguồn này.
@@ -40,23 +41,7 @@ function say(vi, en) {
 }
 
 const BUNDLED = path.join(process.resourcesPath ?? __dirname, "web");
-function buildOf(dir) {
-  try {
-    return JSON.parse(readFileSync(path.join(dir, "ban.json"), "utf8")).build;
-  } catch {
-    return -1;
-  }
-}
-
-/** Mỗi lần dựng bản mới, kịch bản để giao diện ở ~/.deskby-app/web; có thì dùng, không phải cài lại app. */
-function webDir() {
-  const fresh = process.env.DESKBY_DESKTOP_WEB || path.join(homedir(), ".deskby-app", "web");
-  return buildOf(fresh) >= buildOf(BUNDLED) && existsSync(path.join(fresh, "index.html"))
-    ? fresh
-    : BUNDLED;
-}
-
-/** Bản đã cài là bản đóng trong file cài, không phải giao diện mới lấy từ ~/.deskby-app. */
+/** Bản đã cài là bản đóng trong file cài, không phải giao diện mới máy dựng app để ở ~/.deskby-app. */
 const installed = () =>
   Number(process.env.DESKBY_DESKTOP_BUILD) || (app.isPackaged ? buildOf(BUNDLED) : 0);
 
@@ -257,7 +242,8 @@ function createWindow() {
 async function start() {
   await app.whenReady();
   mkdirSync(app.getPath("userData"), { recursive: true });
-  const root = webDir();
+  const root =
+    process.env.DESKBY_DESKTOP_WEB || chooseWeb(path.join(homedir(), ".deskby-app"), BUNDLED);
   protocol.handle("paseo", (request) => {
     const { hostname, pathname } = new URL(request.url);
     const file = path.join(root, decodeURIComponent(pathname));
