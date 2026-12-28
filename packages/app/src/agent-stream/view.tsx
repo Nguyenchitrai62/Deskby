@@ -459,7 +459,9 @@ function ChatJumpButtons({
         entering={scrollIndicatorFadeIn}
         exiting={scrollIndicatorFadeOut}
         style={stylesheet.jumpButtons}
+        pointerEvents="box-none"
       >
+        {/* Mỗi nút một chỗ cố định: nút kia hiện ra không được chiếm chỗ ngón tay đang bấm. */}
         {canJumpToPrompt ? (
           <Pressable
             style={jumpButtonStyle}
@@ -475,7 +477,9 @@ function ChatJumpButtons({
               <ChevronUp size={22} color={stylesheet.scrollToBottomIcon.color} />
             )}
           </Pressable>
-        ) : null}
+        ) : (
+          <View style={stylesheet.jumpButtonSlot} pointerEvents="none" />
+        )}
         {showDown ? (
           <Pressable
             style={jumpButtonStyle}
@@ -487,7 +491,9 @@ function ChatJumpButtons({
           >
             <ChevronDown size={22} color={stylesheet.scrollToBottomIcon.color} />
           </Pressable>
-        ) : null}
+        ) : (
+          <View style={stylesheet.jumpButtonSlot} pointerEvents="none" />
+        )}
       </Animated.View>
     </View>
   );
@@ -2060,6 +2066,10 @@ const stylesheet = StyleSheet.create((theme) => ({
   jumpButtons: {
     flexDirection: "row",
     gap: theme.spacing[2],
+  },
+  jumpButtonSlot: {
+    width: 44,
+    height: 44,
   },
   scrollToBottomButton: {
     width: 44,
