@@ -58,6 +58,9 @@ export function Field({ theme, label, hint, ...input }: { theme: Theme; label: s
   );
 }
 
+/** Trên web, núm lúc bật có màu riêng (mặc định xanh ngọc) và không nghe `thumbColor`. */
+const WEB_THUMB = (theme: Theme) => (Platform.OS === "web" ? { activeThumbColor: theme.colors.foreground } : {});
+
 export function Toggle({ theme, label, hint, value, onChange, disabled }: { theme: Theme; label: string; hint?: string; value: boolean; onChange(next: boolean): void; disabled?: boolean }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 }}>
@@ -65,7 +68,7 @@ export function Toggle({ theme, label, hint, value, onChange, disabled }: { them
         <T theme={theme}>{label}</T>
         {hint ? <T theme={theme} tone="muted" size={13}>{hint}</T> : null}
       </View>
-      <Switch accessibilityLabel={label} value={value} disabled={disabled} onValueChange={onChange} trackColor={{ true: theme.colors.accent, false: theme.colors.border }} thumbColor={theme.colors.foreground} />
+      <Switch accessibilityLabel={label} value={value} disabled={disabled} onValueChange={onChange} trackColor={{ true: theme.colors.accent, false: theme.colors.border }} thumbColor={theme.colors.foreground} {...WEB_THUMB(theme)} />
     </View>
   );
 }
@@ -80,10 +83,16 @@ export const hueOf = (id: string) => HUES[[...id].reduce((sum, c) => (sum * 31 +
 /** Tên người lấy hai chữ cuối (Văn Bình), tên phòng lấy hai chữ đầu. */
 const initials = (name: string, fromStart: boolean) => name.trim().split(/\s+/).slice(...(fromStart ? [0, 2] : [-2])).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
 
-export function Avatar({ theme, id, name, size = 34, bot }: { theme: Theme; id: string; name: string; size?: number; bot?: boolean }) {
+export function Avatar({ theme, id, name, size = 34, bot, online }: { theme: Theme; id: string; name: string; size?: number; bot?: boolean; online?: boolean }) {
+  const dotSize = Math.max(9, Math.round(size * 0.28));
   return (
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, borderRadius: bot ? size * 0.32 : size / 2, alignItems: "center", justifyContent: "center", backgroundColor: bot ? theme.colors.surface2 : hueOf(id), borderWidth: bot ? 1.5 : 0, borderColor: hueOf(id) }}>
-      {bot ? <Icon name="Bot" size={size * 0.56} color={theme.colors.foreground} /> : <Text style={[FONT, { color: "#fff", fontWeight: "700", fontSize: size * 0.38 }]}>{initials(name, id.startsWith("phong-"))}</Text>}
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size, position: "relative" }}>
+      <View style={{ width: size, height: size, borderRadius: bot ? size * 0.32 : size / 2, alignItems: "center", justifyContent: "center", backgroundColor: bot ? theme.colors.surface2 : hueOf(id), borderWidth: bot ? 1.5 : 0, borderColor: hueOf(id) }}>
+        {bot ? <Icon name="Bot" size={size * 0.56} color={theme.colors.foreground} /> : <Text style={[FONT, { color: "#fff", fontWeight: "700", fontSize: size * 0.38 }]}>{initials(name, id.startsWith("phong-"))}</Text>}
+      </View>
+      {online && !bot ? (
+        <View style={{ position: "absolute", right: -1, bottom: -1, width: dotSize, height: dotSize, borderRadius: dotSize / 2, backgroundColor: theme.colors.statusSuccess, borderWidth: 2, borderColor: theme.colors.surface0 }} />
+      ) : null}
     </View>
   );
 }

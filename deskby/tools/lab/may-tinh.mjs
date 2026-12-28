@@ -7,7 +7,7 @@ import { LAB, PORTS, REPO, sleep } from "./common.mjs";
 const puppeteer = createRequire(join(LAB, "x.js"))("puppeteer-core");
 const exe = process.env.OFFICE_EXE ?? join(REPO, "artifacts", "desktop", "win-unpacked", "Deskby.exe");
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(PASEO|ELECTRON)/i.test(key)));
-const child = spawn(exe, ["--remote-debugging-port=9333", "--lang=vi"], { env: { ...env, OFFICE_DESKTOP_DATA: join(LAB, "may-tinh") }, stdio: "ignore" });
+const child = spawn(exe, ["--remote-debugging-port=9333", "--lang=vi"], { env: { ...env, OFFICE_DESKTOP_DATA: join(LAB, "may-tinh"), OFFICE_DESKTOP_NO_BACKEND: "1" }, stdio: "ignore" });
 try {
   let browser;
   for (let i = 0; i < 30 && !browser; i++) { await sleep(500); browser = await puppeteer.connect({ browserURL: "http://127.0.0.1:9333", defaultViewport: null }).catch(() => null); }

@@ -849,7 +849,7 @@ export function buildLightTheme(semanticColors: ReturnType<typeof buildLightSema
 export const lightTheme = buildLightTheme(lightSemanticColors);
 
 /** Đầu chat đục tới đâu trên cảnh; dải mờ ngay dưới nó bắt đầu từ đúng mức này. */
-export const HEADER_VEIL = 0.9;
+export const HEADER_VEIL = 0.97;
 
 /** Mặt trang trong suốt cho thấy cảnh, thẻ và thanh bên trong như kính, menu và hộp thoại vẫn đặc. */
 function overScene<Colors extends { surfaceHover: string }>(colors: Colors, id: SceneId): Colors {
@@ -864,7 +864,7 @@ function overScene<Colors extends { surfaceHover: string }>(colors: Colors, id: 
     surface2: glass(raised2, dark ? 0.74 : 0.8),
     surfaceHover: glass(raised2, 0.6),
     surfaceSelected: glass(raised3, dark ? 0.6 : 0.7),
-    surfaceSidebar: glass(base, 0.95),
+    surfaceSidebar: glass(base, 0.985),
     surfaceSidebarHover: glass(raised2, 0.6),
     surfaceSidebarSelected: glass(raised3, 0.6),
   };

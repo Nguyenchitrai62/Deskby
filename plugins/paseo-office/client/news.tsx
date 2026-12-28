@@ -109,7 +109,7 @@ export function NewsScreen({ theme, host, openScreen, navigation }: PluginScreen
           {works.length ? line("sua", "Wrench", tr`${works.length} bản sửa chờ kiểm tra`, works.map((w) => w.name).join(", "), () => openScreen({ screenId: "office", params: { tab: "agent" } })) : null}
         </Section>
       ) : null}
-      {done.length ? <Section theme={theme} title={tr`Vừa xong`}>{done.map((ref) => <ChatNews key={ref.key} theme={theme} reference={ref} open={open} />)}</Section> : null}
+      {done.length ? <Section theme={theme} title={tr`Đã xong`}>{done.map((ref) => <ChatNews key={ref.key} theme={theme} reference={ref} open={open} />)}</Section> : null}
       {jobs.length ? <Section theme={theme} title={tr`Lịch trong 24 giờ qua`}>{jobs.map((j) => line(j.id, j.runs[0].status === "failed" ? "CircleAlert" : "CalendarClock", j.title, `${shortTime(j.runs[0].at)}: ${gist(trText(j.runs[0].text)) || tr`Đang chạy`}`, () => openScreen({ screenId: "lich", params: { job: j.id } })))}</Section> : null}
       {rooms.length ? <Section theme={theme} title={tr`Phòng có tin mới`}>{rooms.map((r) => line(`phong-${r.id}`, "MessagesSquare", `${r.name} (${r.unread})`, r.last ? `${r.last.name}: ${gist(r.last.text)}` : "", () => openScreen({ screenId: "office", params: { room: String(r.id), name: r.name } })))}</Section> : null}
       {busy.length ? <Section theme={theme} title={tr`Đang chạy`}>{busy.map((ref) => <BusyRow key={ref.key} theme={theme} reference={ref} open={open} />)}</Section> : null}

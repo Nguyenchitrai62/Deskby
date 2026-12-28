@@ -76,6 +76,7 @@ import {
   type LinkSubmission,
 } from "./host-confirmation";
 import { shouldUseDesktopDaemon } from "@/desktop/daemon/desktop-daemon";
+import { connectThisComputer } from "@/office-app/this-computer";
 import { isWeb } from "@/constants/platform";
 import {
   connectToDaemon,
@@ -2533,6 +2534,24 @@ export class HostRuntimeStore {
     }
 
     if (shouldUseDesktopDaemon()) {
+      return;
+    }
+
+    // Deskby: the Windows app signs in to the daemon it brought along.
+    const reachesItself = await connectThisComputer({
+      connect: async (address, invite) => {
+        const connection = connectionFromListen(address);
+        if (!connection) throw new Error("Unreadable local address");
+        const timeoutMs = DEFAULT_PASSWORD_SUBMIT_TIMEOUT_MS;
+        await this.probeAndUpsertConnection({ connection, invite, timeoutMs });
+      },
+      isKnown: (address) => {
+        const connection = connectionFromListen(address);
+        return connection !== null && registryHasConnection(this.hosts, connection);
+      },
+      wasRefused: (error) => getConnectionHelloRejection(error) !== null,
+    });
+    if (reachesItself) {
       return;
     }
 

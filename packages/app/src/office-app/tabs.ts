@@ -1,5 +1,6 @@
 import { parseHostWorkspaceRouteFromPathname } from "@/utils/host-routes";
 import { parsePluginSurfacePath } from "./surface-path";
+import { officeText, type OfficeTextKey } from "./text";
 
 export const OFFICE_PLUGIN_ID = "paseo-office";
 /** Tab trỏ thẳng vào màn của plugin Office. */
@@ -7,13 +8,14 @@ export const OFFICE_TAB_SCREENS = {
   projects: "du-an",
   rooms: "office",
   schedule: "lich",
+  news: "moi",
 } as const;
 export type OfficeTab = "chat" | keyof typeof OFFICE_TAB_SCREENS;
 
-const SCREEN_TABS = ["projects", "rooms", "schedule"] as const;
+const SCREEN_TABS = ["projects", "rooms", "schedule", "news"] as const;
 
 export interface OfficePlace {
-  /** Tab đang sáng; "Có gì mới" không thuộc tab nào. */
+  /** Tab đang sáng. */
   tab: OfficeTab | null;
   /** Màn đầu của tab, chưa vào một chat, một phòng hay một lịch. */
   root: boolean;
@@ -39,4 +41,22 @@ export function partOfDay(hour: number): "morning" | "noon" | "afternoon" | "eve
   if (hour >= 11 && hour < 13) return "noon";
   if (hour >= 13 && hour < 18) return "afternoon";
   return "evening";
+}
+
+const SCREEN_TITLES: Record<string, OfficeTextKey> = {
+  [OFFICE_TAB_SCREENS.rooms]: "rooms",
+  [OFFICE_TAB_SCREENS.schedule]: "schedule",
+  [OFFICE_TAB_SCREENS.projects]: "projects",
+  [OFFICE_TAB_SCREENS.news]: "news",
+};
+
+/** Tên màn của Deskby khi máy chưa nối nên chưa tải được tiêu đề từ plugin. */
+export function officeFallbackTitle(
+  pluginId: string,
+  screenId: string | undefined,
+  language: string,
+): string | null {
+  if (pluginId !== OFFICE_PLUGIN_ID) return null;
+  const key = screenId ? SCREEN_TITLES[screenId] : undefined;
+  return key ? officeText(key, language) : "Deskby";
 }

@@ -40,8 +40,6 @@ export function ComposerInputPresentation({
   inputWrapperStyle,
   inputPointerEvents,
   attachmentSlot,
-  surfaceStyle,
-  cover,
   showFullscreenButton,
   onEnter,
   overlay,
@@ -58,10 +56,6 @@ export function ComposerInputPresentation({
   inputWrapperStyle: ViewProps["style"];
   inputPointerEvents: ViewProps["pointerEvents"];
   attachmentSlot: ReactNode;
-  /** Places the inline text surface, for a layout that keeps it in the toolbar's row. */
-  surfaceStyle?: ViewProps["style"];
-  /** Stands in for the text surface while it takes no room. */
-  cover?: ReactNode;
   showFullscreenButton: boolean;
   onEnter: () => void;
   overlay: ReactNode;
@@ -118,13 +112,7 @@ export function ComposerInputPresentation({
           pointerEvents={inputPointerEvents}
         >
           {fullscreen ? null : attachmentSlot}
-          <View
-            // Same reason: `surfaceStyle` comes and goes with focus, and a flattened view would drop it.
-            collapsable={false}
-            style={
-              fullscreen ? styles.fullscreenTextSurface : [styles.inlineTextSurface, surfaceStyle]
-            }
-          >
+          <View style={fullscreen ? styles.fullscreenTextSurface : styles.inlineTextSurface}>
             {surface}
             {showFullscreenButton && !fullscreen ? (
               <Button
@@ -143,7 +131,6 @@ export function ComposerInputPresentation({
           </View>
           {/* Keep the agent controls mounted for composer commands in fullscreen. */}
           {toolbar}
-          {cover}
         </View>
       </ComposerFullscreenBody>
       {fullscreen ? (
@@ -159,9 +146,9 @@ export function ComposerInputPresentation({
 
 const styles = StyleSheet.create((theme) => ({
   inline: { flexShrink: 1, position: "relative" },
-  // The same zIndex in every layout: a change reorders the native siblings, which detaches the
-  // editor and drops its focus on Android.
-  inlineTextSurface: { flexShrink: 1, position: "relative", zIndex: 1 },
+  // Keep zIndex unset across all layouts so the toolbar stays above inline text on Android
+  // without reordering native siblings and dropping focus.
+  inlineTextSurface: { flexShrink: 1, position: "relative" },
   iconButton: {
     width: TOOLBAR_CONTROL_HEIGHT,
     height: TOOLBAR_CONTROL_HEIGHT,
@@ -185,7 +172,7 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.spacing[3],
   },
   fullscreenInputWrapper: { flex: 1, minHeight: 0 },
-  fullscreenTextSurface: { flex: 1, minHeight: 0, zIndex: 1 },
+  fullscreenTextSurface: { flex: 1, minHeight: 0 },
   exitRow: { alignItems: "flex-end", flexShrink: 0 },
   // The send error rides the keyboard with Send; below the body it would sit behind it.
   footer: { flexShrink: 0, gap: theme.spacing[3] },

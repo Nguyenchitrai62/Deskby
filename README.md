@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/Nguyenchitrai62/Deskby/actions/workflows/ci.yml"><img src="https://github.com/Nguyenchitrai62/Deskby/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.0.1-20744A" alt="Version 0.0.1"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.0.2-20744A" alt="Version 0.0.2"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License Apache 2.0"></a>
   <img src="https://img.shields.io/badge/Android%20%C2%B7%20Windows%20%C2%B7%20Web-555" alt="Android, Windows and web">
 </p>
@@ -52,9 +52,13 @@
 
 Get the Android app and the Windows app from [Releases](https://github.com/Nguyenchitrai62/Deskby/releases/latest).
 
-The app connects to the computer where your agents run. That computer needs either Paseo, or Deskby's own daemon from the next section, which has rooms built in.
+**On Windows, one install is enough.** The app brings its own backend, starts it and connects to it. You only need an agent CLI (Claude Code, Codex, ...) signed in on that computer. The first start can take a minute or two.
 
-**Coming from Paseo?** Keep Paseo running on your computer: your chats and projects live there, so Deskby shows them as soon as it is paired. Open the pairing screen on that computer and scan the code with Deskby.
+**Connect your phone.** On the computer, choose **Connect your phone with a QR code** on the home screen, then scan the code with Deskby on the phone.
+
+**Mac and Linux** have no installer yet: run the backend from source, as below.
+
+**Coming from Paseo?** Quit Paseo and open Deskby. It uses the same data folder, so your chats and projects are already there.
 
 ## Run it
 
@@ -70,7 +74,7 @@ npm --prefix deskby start                   # the room server, on this or anothe
 
 Open `http://127.0.0.1:8790`, create a room and share the invite link. To look around without any API key, run `npm --prefix deskby run demo`.
 
-Deskby uses the same data folder and port as Paseo. If Paseo is running on this computer, quit it first.
+Deskby uses the same data folder and port as Paseo. If Paseo or the Deskby app is running on this computer, quit it first.
 To put the room server on another machine or on the Internet, see [hosting](docs/deskby/hosting.md).
 
 **The app** (Android, Windows, web)
@@ -115,13 +119,14 @@ Some internal names still say `office`, the project's first name. They stay so t
 
 ## Documentation
 
-|                                                |                                                                 |
-| ---------------------------------------------- | --------------------------------------------------------------- |
-| [How it is built](docs/deskby/architecture.md) | Parts, how a room message travels, taking in new Paseo versions |
-| [Host the room server](docs/deskby/hosting.md) | On your computer, on a server, on the Internet                  |
-| [Security](SECURITY.md)                        | What is protected, what is not, how to report a problem         |
-| [Contributing](CONTRIBUTING.md)                | Setting up, testing, sending a change                           |
-| [Changelog](CHANGELOG.md)                      | What changed in each version                                    |
+|                                                             |                                                                 |
+| ----------------------------------------------------------- | --------------------------------------------------------------- |
+| [How it is built](docs/deskby/architecture.md)              | Parts, how a room message travels, taking in new Paseo versions |
+| [Starter knowledge folder](docs/deskby/knowledge-template/) | Ready-to-copy folder layout for your room agent                 |
+| [Host the room server](docs/deskby/hosting.md)              | On your computer, on a server, on the Internet                  |
+| [Security](SECURITY.md)                                     | What is protected, what is not, how to report a problem         |
+| [Contributing](CONTRIBUTING.md)                             | Setting up, testing, sending a change                           |
+| [Changelog](CHANGELOG.md)                                   | What changed in each version                                    |
 
 ## License
 

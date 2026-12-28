@@ -1,8 +1,8 @@
 # Server phòng của Deskby. Dùng image node có sẵn, không build gì.
-name: office
+name: deskby
 services:
-  office:
-    container_name: office
+  deskby:
+    container_name: deskby
     image: node:22
     user: "1000:1000"
     working_dir: /app/deskby

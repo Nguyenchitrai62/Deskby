@@ -9,9 +9,17 @@ const TEXT = {
   hasNew: { vi: "có mới", en: "new" },
   newChat: { vi: "Chat mới", en: "New chat" },
   search: { vi: "Tìm", en: "Search" },
-  news: { vi: "Có gì mới", en: "What's new" },
+  news: { vi: "Thông báo", en: "Notifications" },
+  badgeSection: { vi: "Thanh điều hướng", en: "Navigation bar" },
+  badgeStyle: { vi: "Huy hiệu thông báo", en: "Notification badge" },
+  badgeStyleHint: {
+    vi: "Hiện chấm đỏ gọn hoặc kèm số tin mới (tối đa 99+) trên các tab",
+    en: "Show a compact red dot or the unread count (up to 99+) on tabs",
+  },
+  badgeDot: { vi: "Chấm đỏ", en: "Dot" },
+  badgeCount: { vi: "Kèm số", en: "Count" },
   asking: { vi: "Cần bạn", en: "Needs you" },
-  done: { vi: "Vừa xong", en: "Just finished" },
+  done: { vi: "Đã xong", en: "Finished" },
   running: { vi: "Đang chạy", en: "Running" },
   files: { vi: "File và thay đổi", en: "Files and changes" },
   savedToDownloads: { vi: "Đã lưu vào thư mục Tải xuống", en: "Saved to Downloads" },
@@ -54,6 +62,26 @@ const TEXT = {
   noon: { vi: "Chào buổi trưa", en: "Good afternoon" },
   afternoon: { vi: "Chào buổi chiều", en: "Good afternoon" },
   evening: { vi: "Chào buổi tối", en: "Good evening" },
+  connectPhone: { vi: "Kết nối điện thoại bằng mã QR", en: "Connect your phone with a QR code" },
+  openAndShowQr: {
+    vi: "Mở Deskby trên máy tính, bấm Kết nối điện thoại bằng mã QR",
+    en: "Open Deskby on the computer and choose Connect your phone with a QR code",
+  },
+  thenScan: { vi: "Quét mã đó bằng nút bên dưới", en: "Scan that code with the button below" },
+  thenPaste: {
+    vi: "Chép link dưới mã QR rồi dán vào đây",
+    en: "Copy the link under the code and paste it here",
+  },
+  backendStarting: { vi: "Đang mở Deskby trên máy này", en: "Starting Deskby on this computer" },
+  backendStartingHint: {
+    vi: "Lần đầu có thể mất một hai phút, xong app tự vào",
+    en: "The first time can take a minute or two, then the app opens by itself",
+  },
+  backendFailed: { vi: "Chưa nối được với máy này", en: "Could not connect to this computer" },
+  backendFailedHint: {
+    vi: "Bấm chuột phải vào biểu tượng Deskby cạnh đồng hồ, chọn Thoát hẳn rồi mở lại",
+    en: "Right-click the Deskby icon next to the clock, choose Quit, then open it again",
+  },
 } as const;
 export type OfficeTextKey = keyof typeof TEXT;
 

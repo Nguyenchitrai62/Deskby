@@ -14,6 +14,8 @@ export function resolveShownVersion(): string | null {
 
 export const deskbyLinks = {
   repository: REPOSITORY,
+  releases: `${REPOSITORY}/releases/latest`,
+  runGuide: `${REPOSITORY}#run-it`,
   newIssue: `${REPOSITORY}/issues/new`,
   changelog: `${REPOSITORY}/blob/main/CHANGELOG.md`,
   changelogSource: "https://raw.githubusercontent.com/Nguyenchitrai62/Deskby/main/CHANGELOG.md",

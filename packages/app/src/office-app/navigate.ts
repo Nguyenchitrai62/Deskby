@@ -64,7 +64,3 @@ export function openOfficeTabRoot(tab: OfficeTab, place: OfficePlace, serverId: 
   if (place.tab === "chat") router.push(route);
   else router.replace(route);
 }
-
-export function openOfficeNews(serverId: string): void {
-  router.push(officeScreenRoute(serverId, "moi"));
-}

@@ -34,9 +34,13 @@ export function openDb(path = ":memory:") {
   // Cột thêm sau: kho dữ liệu đã có từ trước thì bổ sung.
   for (const [table, column, type] of [["members", "guest", "INTEGER NOT NULL DEFAULT 0"], ["jobs", "tier", "TEXT"], ["jobs", "plan", "INTEGER NOT NULL DEFAULT 0"], ["jobs", "build", "INTEGER NOT NULL DEFAULT 0"],
     ["invites", "max_uses", "INTEGER NOT NULL DEFAULT 30"], ["room_members", "can_invite", "INTEGER NOT NULL DEFAULT 0"], ["room_members", "only_called", "INTEGER NOT NULL DEFAULT 0"],
-    ["rooms", "visibility", "TEXT NOT NULL DEFAULT 'hidden'"], ["rooms", "network", "TEXT"], ["sessions", "seen", "INTEGER"], ["members", "blocked", "INTEGER NOT NULL DEFAULT 0"]]) {
+    ["rooms", "visibility", "TEXT NOT NULL DEFAULT 'hidden'"], ["rooms", "network", "TEXT"], ["sessions", "seen", "INTEGER"], ["members", "blocked", "INTEGER NOT NULL DEFAULT 0"],
+    ["members", "password_hash", "TEXT"], ["members", "external_id", "TEXT"],
+    ["rooms", "deleted_at", "INTEGER"], ["rooms", "deleted_by", "TEXT"], ["rooms", "stale_warned_at", "INTEGER"],
+    ["messages", "pinned", "INTEGER NOT NULL DEFAULT 0"], ["messages", "pinned_by", "TEXT"], ["messages", "pinned_at", "INTEGER"], ["messages", "attachments", "TEXT"]]) {
     if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   }
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS members_external_id ON members (external_id) WHERE external_id IS NOT NULL");
   const cache = new Map();
   const prepare = (sql) => cache.get(sql) ?? cache.set(sql, db.prepare(sql)).get(sql);
   return {

@@ -88,7 +88,6 @@ import { supportsTouchHaptics } from "@/constants/touch-timing";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useComposerKeyboardScope } from "@/composer/keyboard-scope";
 import { RenderProfile } from "@/utils/render-profiler";
-import { useSlimComposer, useSlimLabel } from "@/office-app/slim-composer";
 import { ComposerInputPresentation } from "./presentation";
 import { resolveComposerInputMode, type ComposerInputMode } from "@/composer/input-mode";
 import { convertLinkedPasteToMarkdown } from "@/composer/pasted-text";
@@ -1693,17 +1692,6 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
       onFocusChange?.(false);
     }, [onFocusChange, showDictationOverlay]);
 
-    const slimLabel = useSlimLabel(placeholder);
-    const slim = useSlimComposer({
-      blockedBy: [!isCompact, isFullscreen, readOnly, showOverlay, hasEmptyResult],
-      focused: isInputFocused,
-      hasText: hasLiveText,
-      attachmentCount: attachments.length,
-      editor: textInputRef,
-      onLostFocus: handleInputBlur,
-      label: slimLabel,
-    });
-
     useEffect(() => {
       if (isDictating || isDictationProcessing) {
         return;
@@ -2033,22 +2021,20 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
     const attachButtonStyle = useCallback(
       ({ hovered, pressed }: { hovered?: boolean; pressed?: boolean }) => [
         styles.attachButton,
-        slim.disc,
         Boolean(hovered || pressed) && styles.iconButtonHovered,
         (!isConnected || disabled) && styles.buttonDisabled,
       ],
-      [isConnected, disabled, slim],
+      [isConnected, disabled],
     );
 
     const voiceButtonStyle = useCallback(
       ({ hovered, pressed }: { hovered?: boolean; pressed?: boolean }) => [
         styles.voiceButton,
-        slim.disc,
         Boolean(hovered || pressed) && !isDictating && styles.iconButtonHovered,
         Boolean(pressed) && isDictating && styles.discPressed,
         !isDictationStartEnabled && styles.buttonDisabled,
       ],
-      [isDictating, isDictationStartEnabled, slim],
+      [isDictating, isDictationStartEnabled],
     );
 
     const handleRealtimeVoiceStop = useCallback(() => {
@@ -2063,7 +2049,6 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         readOnly && styles.inputWrapperReadOnly,
         showFocusBorder && styles.inputWrapperFocused,
         inputWrapperStyle,
-        slim.wrapper,
         hasEmptyResult && { display: "none" as const },
         { opacity: surfacePresentation.input.opacity },
       ],
@@ -2073,7 +2058,6 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         isFullscreen,
         readOnly,
         showFocusBorder,
-        slim,
         hasEmptyResult,
         surfacePresentation.input.opacity,
       ],
@@ -2279,9 +2263,8 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
           marginLeft: -composerToolbarOverhang(leadingEdge, controlSizing),
           marginRight: -composerToolbarOverhang(trailingEdge, controlSizing),
         },
-        slim.row,
       ],
-      [controlSizing, leadingEdge, slim, trailingEdge],
+      [controlSizing, leadingEdge, trailingEdge],
     );
     const toolbar = useMemo(
       () => (
@@ -2305,13 +2288,13 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
                   addAttachmentLabel={t("composer.input.addAttachment")}
                 />
               )}
-              <View style={slim.extras}>{leftContent}</View>
+              {leftContent}
             </View>
 
             {/* Right: dictation, then the trailing action (voice mode, send or stop) */}
             {!isFullscreen && (
               <View style={styles.rightButtonGroup}>
-                <View style={slim.extras}>{beforeVoiceContent}</View>
+                {beforeVoiceContent}
                 <VoiceButtonTooltip
                   visible={mode.showVoice}
                   onVoicePress={handleVoicePress}
@@ -2355,7 +2338,6 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
         voiceMuteToggleKeys,
         dictationToggleKeys,
         sendButton,
-        slim,
       ],
     );
     const voiceOverlay = useMemo(
@@ -2436,8 +2418,6 @@ export const MessageInput = forwardRef<MessageInputRef, MessageInputProps>(
           inputWrapperStyle={inputWrapperCombinedStyle}
           inputPointerEvents={surfacePresentation.input.pointerEvents}
           attachmentSlot={attachmentSlot}
-          surfaceStyle={slim.surface}
-          cover={slim.cover}
           showFullscreenButton={shouldShowFullscreenControl(
             isCompact,
             readOnly,

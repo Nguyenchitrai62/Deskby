@@ -136,6 +136,7 @@ import {
 import { useNewWorkspaceForm } from "./new-workspace/form";
 import { ImportSessionButton } from "./new-workspace/import-session-button";
 import { isOfficeApp } from "@/office-app";
+import { ConnectPhoneButton } from "@/office-app/connect-phone";
 import { OfficeGreeting, OfficeHomeActions } from "@/office-app/home";
 import { useImportSession } from "@/hooks/use-import-session";
 import {
@@ -1853,6 +1854,7 @@ function NewWorkspaceLayout({
           <>
             {children}
             {isCompact || fullscreen ? null : importSessionButton}
+            {isCompact || fullscreen ? null : <ConnectPhoneButton />}
           </>
         </ComposerDock>
       </View>

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { SCHEMA, buildFixPrompt, buildPrompt, fixSchema, toResult } from "./prompt.mjs";
@@ -79,6 +80,37 @@ export function readCodex(text) {
   try { return toResult(JSON.parse(last.item.text)); } catch { return { kind: "error", reason: "Codex không trả lời", detail: text.slice(-500) }; }
 }
 
+/** Đọc JSON của `agy -p --output-format json`. */
+export function readAntigravity(text) {
+  const raw = String(text ?? "").trim();
+  if (!raw) return { kind: "error", reason: "Antigravity không trả lời" };
+  let data;
+  try { data = JSON.parse(raw); } catch {
+    if (QUOTA.test(raw)) return { kind: "error", error: "quota", reason: "Hết quota Antigravity" };
+    if (AUTH.test(raw)) return { kind: "error", error: "auth", reason: "Antigravity trên máy chưa đăng nhập" };
+    return { kind: "error", reason: "Antigravity lỗi khi chạy", detail: raw.slice(0, 500) };
+  }
+  const failed = data.is_error || (data.status && data.status !== "SUCCESS") || data.error;
+  if (failed) {
+    const message = String(data.error?.message ?? data.error ?? data.response ?? data.status ?? "");
+    if (QUOTA.test(message)) return { kind: "error", error: "quota", reason: "Hết quota Antigravity" };
+    if (AUTH.test(message)) return { kind: "error", error: "auth", reason: "Antigravity trên máy chưa đăng nhập" };
+    return { kind: "error", reason: "Antigravity lỗi khi chạy", detail: message.slice(0, 500) };
+  }
+  let out = data.structured_output;
+  if (!out && typeof data.response === "string") {
+    const start = data.response.indexOf("{");
+    const end = data.response.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      try { out = JSON.parse(data.response.slice(start, end + 1)); } catch { /* toResult báo sai khuôn */ }
+    }
+  }
+  if (!out && Array.isArray(data.denied_actions) && data.denied_actions.length) {
+    return { kind: "error", reason: "Antigravity bị chặn quyền khi chạy", detail: data.denied_actions.map((a) => a.display_name ?? a.action).join(", ") };
+  }
+  return toResult(out);
+}
+
 /** Trạm chạy bên trong một phiên Claude khác thì bỏ các biến của phiên đó. */
 const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDE(CODE|_CODE)/.test(k)));
 
@@ -90,6 +122,27 @@ async function runClaude({ rules, task, tools, schema, extra, cwd, model, signal
   if (model) args.push("--model", model);
   const r = await run("claude", args, { cwd, input: task, signal, env: cleanEnv() });
   return r.out.trim() ? readClaude(r.out) : { kind: "error", reason: "Claude không chạy được", detail: r.err };
+}
+
+async function runAntigravity({ rules, task, schema, mode, extra = [], cwd, model, signal }) {
+  const schemaFile = join(tmpdir(), `deskby-agy-${randomUUID()}.json`);
+  writeFileSync(schemaFile, JSON.stringify(schema));
+  try {
+    const toolNote = mode === "accept-edits"
+      ? "\n- Không chạy lệnh shell hay terminal; chỉ dùng công cụ đọc, tìm và sửa file trong thư mục hiện tại."
+      : "\n- Không chạy lệnh shell hay terminal; chỉ dùng công cụ đọc và tìm file trong thư mục hiện tại.";
+    const prompt = `${rules}${toolNote}\n\n${task}`;
+    const args = ["-p", prompt, "--output-format", "json", "--json-schema", schemaFile, "--mode", mode, "--sandbox", ...extra];
+    if (model) args.push("--model", model);
+    const r = await run("agy", args, { cwd, input: "", signal });
+    const out = r.out.trim();
+    if (out) return readAntigravity(out);
+    if (QUOTA.test(r.err)) return { kind: "error", error: "quota", reason: "Hết quota Antigravity" };
+    if (AUTH.test(r.err)) return { kind: "error", error: "auth", reason: "Antigravity trên máy chưa đăng nhập" };
+    return { kind: "error", reason: "Antigravity không chạy được", detail: r.err };
+  } finally {
+    rmSync(schemaFile, { force: true });
+  }
 }
 
 const ENGINES = {
@@ -104,6 +157,19 @@ const ENGINES = {
     fix(plan, { cwd, model, signal }) {
       const { rules, task } = buildFixPrompt(plan);
       return runClaude({ rules, task, tools: "Read,Grep,Glob,Edit,Write", schema: SCHEMA, extra: ["--permission-mode", "acceptEdits"], cwd, model, signal });
+    },
+  },
+  // Antigravity CLI: chạy trong sandbox, chế độ plan để điều tra và accept-edits khi sửa trong worktree riêng.
+  antigravity: {
+    label: "Antigravity",
+    run(job, { cwd, folders = [], model, signal, whole = false, repos = [] }) {
+      const { rules, task } = buildPrompt(job, { whole, repos });
+      const extra = folders.flatMap((dir) => ["--add-dir", dir]);
+      return runAntigravity({ rules, task, schema: repos.length ? fixSchema(repos) : SCHEMA, mode: "plan", extra, cwd, model, signal });
+    },
+    fix(plan, { cwd, model, signal }) {
+      const { rules, task } = buildFixPrompt(plan);
+      return runAntigravity({ rules, task, schema: SCHEMA, mode: "accept-edits", cwd, model, signal });
     },
   },
   // Codex ở chế độ chỉ đọc vẫn đọc được mọi file trên máy, nên phải bật rõ trong cấu hình.

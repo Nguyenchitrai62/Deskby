@@ -20,7 +20,7 @@ flowchart LR
 | Daemon                 | `packages/server`                               | From Paseo. Runs agents and stores chats                                         |
 | Rooms, schedules, news | `plugins/paseo-office`                          | A built-in of the daemon, listed in `packages/server/src/server/plugins/builtin` |
 | Room server            | `deskby`                                        | Plain Node with SQLite, no dependencies                                          |
-| Desktop window         | `office-desktop`                                | Connects to a daemon that is already running                                     |
+| Desktop window         | `office-desktop`                                | Bundles the daemon (`nen.cjs`) and starts it unless one is already listening     |
 
 ## One message in a room
 
@@ -40,9 +40,12 @@ Deskby's version is in `packages/app/src/office-app/version.json`. The version i
 
 ```bash
 git remote add paseo https://github.com/getpaseo/paseo.git
-git fetch paseo tag <version>
-git merge <version>
+git fetch paseo tag <current version> tag <new version>
+git replace --graft <commit that took in the current version> [its parent] <current version>
+git merge --squash <new version>
 ```
+
+This repository does not carry Paseo's own history. `git replace` tells only your local copy where the two meet, so Git merges just what changed since. `--squash` keeps the result a normal commit. For the first update, that commit is the first one of this repository and has no parent.
 
 Then rebuild, run the tests, and update the version named in `README.md`, `NOTICE` and `CHANGELOG.md`.
 

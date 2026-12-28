@@ -1,21 +1,21 @@
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FIRST_SERVER } from "../shared/server.ts";
-import type { AgentMode, DirectoryRoom, InboxItem, Lesson, LocalAgent, OfficeState, Room, View, Work } from "../shared/office";
+import type { AgentEngine, AgentMode, DirectoryRoom, InboxItem, Lesson, LocalAgent, Message, OfficeState, Room, View, Work } from "../shared/office";
 import { Builder } from "./builder.mjs";
 import { readJson, writeJson } from "./json-file.ts";
 import { readEvents } from "./sse.mjs";
 import { runStation, shareKnowledge } from "./station.mjs";
 import { tr, trText } from "../shared/text.ts";
 
-type Config = { url: string; token: string; stationKey: string; agent: { on: boolean; repo: string; hidden: string[]; mode: AgentMode; repos: string[] }; muted: number[]; lessons: Lesson[]; ask?: { url: string; token: string; room: string } | null };
+type Config = { url: string; token: string; stationKey: string; agent: { on: boolean; engine: AgentEngine; repo: string; hidden: string[]; mode: AgentMode; repos: string[] }; muted: number[]; lessons: Lesson[]; ask?: { url: string; token: string; room: string } | null };
 export type Notice = { title: string; body: string; key: string; roomId: number; room: string };
 type Options = { dataDir: string; notify?: (notice: Notice) => void; log?: (text: string) => void; engine?: string; askMs?: number };
 
 type Plan = { repo: string; plan: string; situation: string; approved: boolean };
 /** Cách sửa đã đề xuất, lời đồng ý và các bản sửa. Giữ trên máy này, không gửi server. */
 type Code = { plans: Record<string, Plan>; works: Work[] };
-const EMPTY: Config = { url: "", token: "", stationKey: "", agent: { on: false, repo: "", hidden: [], mode: "read", repos: [] }, muted: [], lessons: [] };
+const EMPTY: Config = { url: "", token: "", stationKey: "", agent: { on: false, engine: "claude", repo: "", hidden: [], mode: "read", repos: [] }, muted: [], lessons: [] };
 const MAX_LESSONS = 200;
 const MOVE_RETRY = 5 * 60_000;
 const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((done) => {
@@ -101,6 +101,18 @@ export class OfficeLink {
 
   room(roomId: number): Promise<Room> {
     return this.request<Room>(`/api/rooms/${roomId}`);
+  }
+
+  searchRoom(roomId: number, q: string): Promise<{ messages: Message[] }> {
+    return this.request<{ messages: Message[] }>(`/api/rooms/${roomId}/search?q=${encodeURIComponent(q)}`);
+  }
+
+  async readFile(roomId: number, fileId: string): Promise<string> {
+    const res = await this.raw(`/api/rooms/${roomId}/files/${encodeURIComponent(fileId)}`);
+    if (!res.ok) throw new Error("Không thấy ảnh này");
+    const mime = res.headers.get("content-type")?.split(";")[0]?.trim() || "image/png";
+    const buf = Buffer.from(await res.arrayBuffer());
+    return `data:${mime};base64,${buf.toString("base64")}`;
   }
 
   /** Phòng thấy được mà chưa ở trong. Chưa vào Office lần nào thì hỏi server mặc định. */
@@ -335,7 +347,7 @@ export class OfficeLink {
     this.station = stop;
     this.stationStatus = "offline";
     // Agent chỉ thấy bản chép đã bỏ phần giấu và khoá. Sửa mã thì theo chế độ chủ chọn, luôn trên nhánh riêng.
-    const config = { office: url, key: stationKey, engine: this.options.engine ?? "claude", repo: agent.repo, share: ["."], hidden: agent.hidden, folders: [], whole: true, timeoutSec: 300, mode: agent.mode, repos: agent.repos,
+    const config = { office: url, key: stationKey, engine: this.options.engine ?? agent.engine ?? "claude", repo: agent.repo, share: ["."], hidden: agent.hidden, folders: [], whole: true, timeoutSec: 300, mode: agent.mode, repos: agent.repos,
       code: {
         propose: (jobId: number, plan: Omit<Plan, "approved">) => { this.code.plans[jobId] = { ...plan, approved: false }; this.saveCode(); },
         approved: (jobId: number) => (this.code.plans[jobId]?.approved ? this.code.plans[jobId] : null),

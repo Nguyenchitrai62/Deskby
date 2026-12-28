@@ -3,9 +3,8 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import Download from "lucide-react-native/icons/download";
 import Monitor from "lucide-react-native/icons/monitor";
+import SquareTerminal from "lucide-react-native/icons/square-terminal";
 import { StyleSheet } from "react-native-unistyles";
-import { DockerIcon } from "@/components/icons/docker-icon";
-import { NpmIcon } from "@/components/icons/npm-icon";
 import { Button } from "@/components/ui/button";
 import { ExternalLink } from "@/components/ui/external-link";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -14,36 +13,38 @@ import { getAddHostCapabilities } from "@/hosts/add-host";
 import { openExternalUrl } from "@/utils/open-external-url";
 import { CommandBlock } from "./command-block";
 import {
-  DOWNLOAD_URL,
-  INSTALL_METHODS,
-  installSteps,
-  type InstallMethod,
-  type InstallStep,
-} from "./model";
+  DESKBY_INSTALL_METHODS as INSTALL_METHODS,
+  deskbyInstallSteps as installSteps,
+  type DeskbyInstallMethod as InstallMethod,
+} from "@/office-app/install-steps";
+import { useOfficeText } from "@/office-app/text";
+import { deskbyLinks } from "@/office-app/version";
+import type { InstallStep } from "./model";
 
 function MonitorIcon({ color, size }: { color: string; size: number }) {
   return <Monitor color={color} size={size} />;
 }
 
-const METHOD_ICONS = { npm: NpmIcon, docker: DockerIcon, desktop: MonitorIcon };
+function TerminalIcon({ color, size }: { color: string; size: number }) {
+  return <SquareTerminal color={color} size={size} />;
+}
 
-/** How to get Paseo running on a computer: one tab per way to install it. */
+const METHOD_ICONS = { windows: MonitorIcon, source: TerminalIcon };
+const METHOD_LABELS = { windows: "Windows", source: "Mac, Linux" };
+
+/** How to get Deskby running on a computer: one tab per way to install it. */
 export function InstallGuide() {
-  const { t } = useTranslation();
-  const [selected, setSelected] = useState<InstallMethod>("npm");
-  const options = useMemo(() => {
-    const labels: Record<InstallMethod, string> = {
-      npm: "npm",
-      docker: "Docker",
-      desktop: t("onboarding.install.desktop.label"),
-    };
-    return INSTALL_METHODS.map((method) => ({
-      value: method,
-      label: labels[method],
-      icon: METHOD_ICONS[method],
-      testID: `welcome-install-${method}`,
-    }));
-  }, [t]);
+  const [selected, setSelected] = useState<InstallMethod>("windows");
+  const options = useMemo(
+    () =>
+      INSTALL_METHODS.map((method) => ({
+        value: method,
+        label: METHOD_LABELS[method],
+        icon: METHOD_ICONS[method],
+        testID: `welcome-install-${method}`,
+      })),
+    [],
+  );
   return (
     <View style={styles.guide}>
       <SegmentedControl
@@ -102,16 +103,22 @@ function InstallPanel({
 function Step({ step, number, testID }: { step: InstallStep; number: number; testID: string }) {
   const { t } = useTranslation();
   const { detail } = step;
+  const officeText = useOfficeText();
   const label = step.mentionsKey ? t(step.mentionsKey) : undefined;
+  let guide: string | undefined;
+  if (detail?.kind === "guide") guide = detail.href;
+  if (detail?.kind === "copy") guide = detail.guide;
   return (
     <View style={styles.step}>
       <Text style={styles.stepNumber}>{number}</Text>
       <View style={styles.stepBody}>
         <View style={styles.stepLine}>
-          <Text style={styles.stepText}>{t(step.textKey, { label })}</Text>
-          {detail?.kind === "guide" ? (
+          <Text style={styles.stepText}>
+            {step.office ? officeText(step.office) : t(step.textKey, { label })}
+          </Text>
+          {guide ? (
             <ExternalLink
-              href={detail.href}
+              href={guide}
               label={t("onboarding.install.docker.guide")}
               testID={`${testID}-guide`}
             />
@@ -129,7 +136,7 @@ function Step({ step, number, testID }: { step: InstallStep; number: number; tes
 function DownloadButton() {
   const { t } = useTranslation();
   const open = useCallback(() => {
-    void openExternalUrl(DOWNLOAD_URL);
+    void openExternalUrl(deskbyLinks.releases);
   }, []);
   return (
     <Button

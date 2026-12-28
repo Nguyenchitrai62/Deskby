@@ -10,7 +10,7 @@ import { AppUpdates } from "./server/app-update";
 import { pairLink } from "./server/pair";
 import { Startup } from "./server/startup";
 import { getPairLink, getUpdate, getUpdatePart, getLook, getWork, lookChanges, saveLook, useLocale, workAct, workChanges, type Look, type Place } from "./shared/work";
-import { act, changes, connect, getDirectory, getRoom, getView, saveAgent } from "./shared/office";
+import { act, changes, connect, getDirectory, getRoom, getRoomFile, getView, saveAgent, searchRoom, type Attachment } from "./shared/office";
 
 export default function contribute(server: PluginServerContext) {
   const link = new OfficeLink({
@@ -40,12 +40,19 @@ export default function contribute(server: PluginServerContext) {
 
   server.handle(getView, () => link.view());
   server.handle(getRoom, ({ roomId }) => link.room(roomId));
+  server.handle(searchRoom, ({ roomId, q }) => link.searchRoom(roomId, q));
+  server.handle(getRoomFile, async ({ roomId, fileId }) => ({ dataUrl: await link.readFile(roomId, fileId) }));
   server.handle(getDirectory, () => link.directory());
   server.handle(connect, async ({ link: text, name }) => ({ roomId: await link.connect(text, name) }));
   server.handle(saveAgent, async (agent) => { await link.saveAgent(agent); return { ok: true as const }; });
   server.handle(act, async (a) => {
     switch (a.type) {
-      case "post": return link.request<{ id: number }>(`/api/rooms/${a.roomId}/messages`, { text: a.text });
+      case "post": return link.request<{ id: number }>(`/api/rooms/${a.roomId}/messages`, { text: a.text, ...(a.attachments?.length ? { attachments: a.attachments } : {}) });
+      case "uploadImage": {
+        const file = await link.request<Attachment>(`/api/rooms/${a.roomId}/files`, { data: a.data, name: a.name });
+        return { file };
+      }
+      case "pin": await link.request(`/api/rooms/${a.roomId}/messages/${a.messageId}/pin`, { pinned: a.pinned }); return {};
       case "share": return link.request<{ id: number }>(`/api/rooms/${a.roomId}/messages`, { text: maskSecrets(a.text) });
       case "createRoom": return link.request<{ id: number }>("/api/rooms", { name: a.name, visibility: a.visibility });
       case "visibility": await link.request(`/api/rooms/${a.roomId}/visibility`, { visibility: a.visibility }); return {};
@@ -54,6 +61,12 @@ export default function contribute(server: PluginServerContext) {
       case "answerAsk": await link.request(`/api/asks/${a.askId}`, { accept: a.accept }); return {};
       case "endSessions": await link.request("/api/sessions/end", {}); return {};
       case "block": await link.request(`/api/members/${a.memberId}/block`, { blocked: true }); return {};
+      case "deleteMember": await link.request(`/api/members/${a.memberId}/delete`, {}); return {};
+      case "resetPassword": {
+        const res = await link.request<{ code: string }>(`/api/members/${a.memberId}/reset-password`, {});
+        return { link: `${link.url}/#vao-${res.code}` };
+      }
+      case "deleteRoom": await link.request(`/api/rooms/${a.roomId}/delete`, {}); return {};
       case "agentJoined": await link.request(`/api/rooms/${a.roomId}/agent`, { joined: a.joined }); return {};
       case "invite": {
         const made = await link.request<{ token: string; link?: string }>(`/api/rooms/${a.roomId}/invites`, { once: a.once });
@@ -64,6 +77,7 @@ export default function contribute(server: PluginServerContext) {
       case "canInvite": await link.request(`/api/rooms/${a.roomId}/can-invite`, { memberId: a.memberId, allowed: a.allowed }); return {};
       case "remove": await link.request(`/api/rooms/${a.roomId}/remove`, { memberId: a.memberId }); return {};
       case "rename": await link.request(`/api/rooms/${a.roomId}/name`, { name: a.name }); return {};
+      case "renameMe": await link.request("/api/me/name", { name: a.name }); return {};
       case "closed": await link.request(`/api/rooms/${a.roomId}/closed`, { closed: a.closed }); return {};
       case "read": await link.request(`/api/rooms/${a.roomId}/read`, { messageId: a.messageId }); return {};
       case "mute": link.mute(a.roomId, a.muted); return {};

@@ -158,3 +158,201 @@ test("qua HTTP: tên miền lạ bị từ chối, sai khoá nhiều thì chặn
   for (let i = 0; i < 6; i++) await call("/api/ask", { ...from("203.0.113.7"), body: { roomId: open, name: `Ai Đó ${i}` } });
   assert.equal((await call("/api/ask", { ...from("203.0.113.7"), body: { roomId: open, name: "Ai Nữa" } })).status, 429);
 });
+
+test("web: đăng ký mật khẩu lưu hash ở server + HttpOnly cookie, chặn tạo phòng trên web, tự xoá & quản trị reset/xoá", async (t) => {
+  const o = office(t);
+  o.publicUrl = "https://office.vi-du.vn";
+  const server = createApp(o);
+  await new Promise((ok) => { server.listen(0, "127.0.0.1", ok); });
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const { port } = server.address();
+  const call = (path, { body, headers = {} } = {}) => new Promise((ok, fail) => {
+    const r = request({ port, path, method: body === undefined ? "GET" : "POST", headers: { host: "office.vi-du.vn", "cf-connecting-ip": "198.51.100.20", ...(body !== undefined && { "content-type": "application/json" }), ...headers } }, (res) => {
+      let text = "";
+      res.on("data", (d) => { text += d; }).on("end", () => ok({ status: res.statusCode, headers: res.headers, body: text.startsWith("{") ? JSON.parse(text) : text }));
+    });
+    r.on("error", fail);
+    if (body !== undefined) r.end(JSON.stringify(body));
+    else r.end();
+  });
+
+  // Đăng ký web lần đầu -> nhận HttpOnly cookie, mật khẩu băm bằng scrypt trong DB.
+  assert.equal((await call("/api/register", { body: { name: "Minh Web", password: "123" } })).status, 400);
+  const reg = await call("/api/register", { body: { name: "Minh Web", password: "matkhau123" } });
+  assert.equal(reg.status, 200);
+  const setCookie = String(reg.headers["set-cookie"] ?? "");
+  assert.match(setCookie, /deskby_session=phien_/);
+  assert.match(setCookie, /HttpOnly/);
+  assert.match(setCookie, /Secure/);
+  const cookie = setCookie.split(";")[0];
+  const savedHash = o.db.get("SELECT password_hash FROM members WHERE id = 'minh_web'").password_hash;
+  assert.ok(savedHash.startsWith("scrypt$") && !savedHash.includes("matkhau123"));
+
+  // Cookie hoạt động cho /api/state; web bị chặn tạo phòng.
+  const st = await call("/api/state", { headers: { cookie } });
+  assert.equal(st.status, 200);
+  assert.equal(st.body.me.name, "Minh Web");
+  assert.equal(st.body.me.hasPassword, true);
+  assert.equal((await call("/api/rooms", { body: { name: "Phòng rác" }, headers: { cookie, "x-deskby-client": "web" } })).status, 403);
+
+  // Đăng xuất rồi đăng nhập lại bằng tên + mật khẩu (không cần xin lại).
+  assert.equal((await call("/api/logout", { body: {}, headers: { cookie } })).status, 200);
+  assert.equal((await call("/api/state", { headers: { cookie } })).status, 401);
+  assert.equal((await call("/api/login", { body: { name: "Minh Web", password: "sai" } })).status, 401);
+  const back = await call("/api/login", { body: { name: "minh web", password: "matkhau123" } });
+  assert.equal(back.status, 200);
+  const cookie2 = String(back.headers["set-cookie"]).split(";")[0];
+
+  // Đổi mật khẩu đòi đúng mật khẩu cũ.
+  assert.equal((await call("/api/me/password", { body: { currentPassword: "sai", newPassword: "matkhaumoi" }, headers: { cookie: cookie2 } })).status, 401);
+  assert.equal((await call("/api/me/password", { body: { currentPassword: "matkhau123", newPassword: "matkhaumoi" }, headers: { cookie: cookie2 } })).status, 200);
+  assert.equal((await call("/api/login", { body: { name: "Minh Web", password: "matkhaumoi" } })).status, 200);
+
+  // Tài khoản Desktop/Admin không tự xoá được; tài khoản web chính chủ tự xoá được.
+  const adminToken = o.openSession("an");
+  assert.equal((await call("/api/me/delete", { body: {}, headers: { authorization: `Bearer ${adminToken}` } })).status, 403);
+  assert.equal((await call("/api/me/delete", { body: {}, headers: { cookie: cookie2 } })).status, 200);
+  assert.equal(o.db.get("SELECT 1 FROM members WHERE id = 'minh_web'"), undefined);
+
+  // Admin đặt lại mật khẩu và xoá tài khoản thành viên thường.
+  o.registerWeb({ name: "Tú Web", password: "password123" });
+  const reset = await call("/api/members/tu_web/reset-password", { body: {}, headers: { authorization: `Bearer ${adminToken}` } });
+  assert.equal(reset.status, 200);
+  assert.ok(reset.body.code.startsWith("nguoi_"));
+  assert.equal((await call("/api/login", { body: { name: "Tú Web", password: "password123" } })).status, 401);
+  assert.equal((await call("/api/login", { body: { code: reset.body.code } })).status, 200);
+  assert.equal((await call("/api/members/tu_web/delete", { body: {}, headers: { authorization: `Bearer ${adminToken}` } })).status, 200);
+  assert.equal(o.db.get("SELECT 1 FROM members WHERE id = 'tu_web'"), undefined);
+
+  // Tài khoản web được duyệt vào phòng KHÔNG tự gắn agent Gemini chung và không bật được agent cá nhân.
+  o.assistant = { answer: async () => ({ kind: "answer", text: "ok" }) };
+  const pubRoom = o.createRoom("an", "Phòng Chung", [], { visibility: "public" });
+  const webUser = o.registerWeb({ name: "Lan Web", password: "password123" });
+  const lanMember = o.memberBySession(webUser.token);
+  o.ask({ roomId: pubRoom, member: lanMember, note: "cho vào" });
+  o.decideAsk("an", o.view("an").asks[0].id, true);
+  const rv = o.viewRoom("an", pubRoom);
+  assert.equal(rv.members.find((m) => m.id === "lan_web").agentJoined, false);
+  assert.ok(!rv.messages.some((m) => m.text.includes("Lan Web và trợ lí")));
+  assert.throws(() => o.setAgentJoined("lan_web", pubRoom, true), /không có agent cá nhân/);
+});
+
+test("xoá mềm phòng 7 ngày cho chủ phòng/admin, khôi phục đặc biệt, và quét phòng ngủ đông 30 ngày", (t) => {
+  let now = Date.UTC(2026, 0, 1);
+  const o = new Office({ db: openDb(), slack: createSlack(), now: () => now });
+  t.after(() => o.close());
+  o.addMember({ id: "an", name: "An", admin: true });
+  o.addMember({ id: "binh", name: "Bình" });
+  o.addMember({ id: "cuong", name: "Cường" });
+
+  // Admin xoá được phòng của người khác dù không ở trong phòng; người thường không xoá được.
+  const roomBinh = o.createRoom("binh", "Phòng Bình", [], { visibility: "public" });
+  assert.throws(() => o.deleteRoom("cuong", roomBinh), /Chỉ quản trị hoặc người tạo phòng/);
+  o.deleteRoom("an", roomBinh);
+  assert.equal(o.canSee("binh", roomBinh), false);
+  assert.equal(o.directory(null, "lan").length, 0);
+  assert.equal(o.deletedRooms().length, 1);
+
+  // Chủ host khôi phục trước hạn 7 ngày -> phòng sống lại bình thường.
+  now += 3 * 864e5;
+  assert.equal(o.sweepRooms().purged, 0);
+  o.restoreRoom(roomBinh);
+  assert.equal(o.canSee("binh", roomBinh), true);
+  assert.equal(o.deletedRooms().length, 0);
+
+  // Xoá lại rồi để quá 7 ngày -> xoá vĩnh viễn khỏi DB.
+  o.deleteRoom("binh", roomBinh);
+  now += 7 * 864e5;
+  assert.equal(o.sweepRooms().purged, 1);
+  assert.equal(o.db.get("SELECT 1 FROM rooms WHERE id = ?", roomBinh), undefined);
+
+  // Quét phòng ngủ đông: 30 ngày không có tin -> gửi cảnh báo; có người trả lời thì giữ, không ai trả lời sau 7 ngày -> xoá mềm -> 7 ngày sau xoá hẳn.
+  const keepRoom = o.createRoom("an", "Phòng Sống", ["binh"]);
+  const deadRoom = o.createRoom("an", "Phòng Ngủ Đông", ["binh"]);
+  now += 29 * 864e5;
+  assert.deepEqual(o.sweepRooms(), { purged: 0, warned: 0, softDeleted: 0 });
+  now += 2 * 864e5; // > 30 ngày
+  assert.deepEqual(o.sweepRooms(), { purged: 0, warned: 2, softDeleted: 0 });
+  assert.ok(o.viewRoom("an", deadRoom).messages.some((m) => m.role === "system" && m.text.includes("30 ngày")));
+
+  // Có người phản hồi trong keepRoom -> giữ lại; deadRoom im lặng.
+  now += 3 * 864e5;
+  o.post("binh", keepRoom, "Phòng này vẫn đang dùng nhé");
+  now += 5 * 864e5; // tổng 8 ngày từ lúc cảnh báo
+  assert.deepEqual(o.sweepRooms(), { purged: 0, warned: 0, softDeleted: 1 });
+  assert.equal(o.canSee("an", keepRoom), true);
+  assert.equal(o.canSee("an", deadRoom), false);
+  // deadRoom đang ở trạng thái xoá mềm, vẫn khôi phục được trong 7 ngày!
+  assert.equal(o.deletedRooms().some((r) => r.id === deadRoom), true);
+
+  // 7 ngày sau khi xoá mềm -> xoá vĩnh viễn khỏi DB.
+  now += 7 * 864e5;
+  assert.equal(o.sweepRooms().purged, 1);
+  assert.equal(o.db.get("SELECT 1 FROM rooms WHERE id = ?", deadRoom), undefined);
+  assert.ok(o.db.get("SELECT 1 FROM rooms WHERE id = ?", keepRoom));
+});
+
+test("trạng thái online, ghim tin nhắn, tìm kiếm lịch sử và gửi ảnh an toàn trong phòng", () => {
+  const o = new Office({ db: openDb(":memory:") });
+  o.addMember({ id: "an", name: "An" });
+  o.addMember({ id: "binh", name: "Bình" });
+  o.addMember({ id: "cuong", name: "Cường" });
+  const roomId = o.createRoom("an", "Phòng Ảnh & Ghim", ["binh"]);
+
+  // 1. Trạng thái online thực tế theo SSE presence.
+  assert.equal(o.isOnline("an"), false);
+  o.setPresence("an", 1);
+  assert.equal(o.isOnline("an"), true);
+  assert.equal(o.view("an").members.find((m) => m.id === "an").online, true);
+  assert.equal(o.view("an").members.find((m) => m.id === "binh").online, false);
+  o.setPresence("an", 1); // mở tab thứ 2
+  o.setPresence("an", -1); // đóng 1 tab vẫn online
+  assert.equal(o.isOnline("an"), true);
+  o.setPresence("an", -1); // đóng tab cuối -> offline
+  assert.equal(o.isOnline("an"), false);
+
+  // 2. Ghim và bỏ ghim tin nhắn.
+  const m1 = o.post("an", roomId, "Quy ước deploy: chạy build trước khi đẩy bản mới").message.id;
+  o.post("binh", roomId, "Ok đã rõ quy ước");
+  assert.equal(o.viewRoom("an", roomId).pinned.length, 0);
+  o.pinMessage("binh", roomId, m1, true);
+  let vr = o.viewRoom("an", roomId);
+  assert.equal(vr.pinned.length, 1);
+  assert.equal(vr.pinned[0].id, m1);
+  assert.equal(vr.messages.find((m) => m.id === m1).pinned, true);
+  // Không cho ghim tin hệ thống.
+  const sysMsg = vr.messages.find((m) => m.role === "system");
+  assert.throws(() => o.pinMessage("an", roomId, sysMsg.id, true), /Không có tin nhắn này/);
+  // Bỏ ghim.
+  o.pinMessage("an", roomId, m1, false);
+  assert.equal(o.viewRoom("an", roomId).pinned.length, 0);
+
+  // 3. Tìm kiếm tin nhắn trong phòng (kể cả tin cũ, chỉ thành viên phòng mới tìm được).
+  assert.equal(o.searchMessages("binh", roomId, "deploy").length, 1);
+  assert.equal(o.searchMessages("binh", roomId, "quy ước").length, 2);
+  assert.equal(o.searchMessages("binh", roomId, "không tồn tại").length, 0);
+  assert.throws(() => o.searchMessages("cuong", roomId, "deploy"), /Không có phòng này/);
+
+  // 4. Đính kèm ảnh (PNG hợp lệ, chặn định dạng lạ, chặn vượt dung lượng, chặn người ngoài phòng).
+  const png1x1 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  const saved = o.saveAttachment("an", roomId, { data: png1x1, name: "bug.png" });
+  assert.equal(saved.mime, "image/png");
+  assert.match(saved.id, /^anh_/);
+
+  // Gửi tin chỉ có ảnh (text rỗng vẫn hợp lệ).
+  const mImg = o.post("an", roomId, "", [saved]).message.id;
+  vr = o.viewRoom("binh", roomId);
+  const postedImg = vr.messages.find((m) => m.id === mImg);
+  assert.equal(postedImg.attachments.length, 1);
+  assert.equal(postedImg.attachments[0].id, saved.id);
+
+  // Thành viên trong phòng đọc được ảnh, người ngoài phòng bị chặn 404.
+  const got = o.readAttachment("binh", roomId, saved.id);
+  assert.equal(got.mime, "image/png");
+  assert.ok(got.buffer.length > 10);
+  assert.throws(() => o.readAttachment("cuong", roomId, saved.id), /Không có phòng này/);
+
+  // Chặn file giả mạo (không đúng magic bytes).
+  const fake = "data:image/png;base64," + Buffer.from("<script>alert(1)</script>").toString("base64");
+  assert.throws(() => o.saveAttachment("an", roomId, { data: fake, name: "xss.png" }), /PNG, JPG, WEBP/);
+});

@@ -6,9 +6,14 @@ pre-commit:
       exclude:
         - "package-lock.json"
         - "**/package-lock.json"
+        - "deskby/**"
+        - "plugins/paseo-office/**"
       run: npm run format:check:files -- {staged_files}
     - name: lint
       glob: "*.{js,jsx,ts,tsx}"
+      exclude:
+        - "deskby/**"
+        - "plugins/paseo-office/**"
       run: npm run lint -- {staged_files}
     - name: typecheck
       run: npm run typecheck

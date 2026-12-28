@@ -59,6 +59,7 @@ export function RoomInfo({ theme, room, state, send, open, onClose, muted, agent
   const [confirm, setConfirm] = useState<string | null>(null);
   const me = room.members.find((m) => m.id === state.me.id);
   const creator = room.createdBy === state.me.id;
+  const canDelete = creator || !!state.me.admin;
   const personOf = (id: string) => state.members.find((m) => m.id === id);
   // Việc khó quay lại thì bấm hai lần.
   const twice = (key: string, work: () => Promise<unknown>) => () => { if (confirm === key) { setConfirm(null); void run(work); } else setConfirm(key); };
@@ -84,11 +85,11 @@ export function RoomInfo({ theme, room, state, send, open, onClose, muted, agent
         {room.members.map((m) => {
           const person = personOf(m.id);
           const isMe = m.id === state.me.id;
-          const roles = [m.id === room.createdBy ? tr`Người tạo phòng` : m.canInvite ? tr`Được mời người` : "", m.agentJoined ? (person?.agent.state === "dead" || person?.agent.state === "off" ? tr`agent đang nghỉ` : tr`có agent`) : ""].filter(Boolean);
+          const roles = [person?.online ? tr`Đang trực tuyến` : "", m.id === room.createdBy ? tr`Người tạo phòng` : m.canInvite ? tr`Được mời người` : "", person?.webOnly ? tr`Thành viên web` : m.agentJoined ? (person?.agent.state === "dead" || person?.agent.state === "off" ? tr`agent đang nghỉ` : tr`có agent`) : ""].filter(Boolean);
           return (
             <View key={m.id} style={{ gap: 6 }}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 }}>
-                <Avatar theme={theme} id={m.id} name={person?.name ?? m.id} />
+                <Avatar theme={theme} id={m.id} name={person?.name ?? m.id} online={person?.online} />
                 <View style={{ flex: 1 }}>
                   <T theme={theme} numberOfLines={1}>{person?.name ?? m.id}{isMe ? tr` (bạn)` : ""}</T>
                   {roles.length ? <T theme={theme} tone="muted" size={12}>{roles.join(", ")}</T> : null}
@@ -97,6 +98,7 @@ export function RoomInfo({ theme, room, state, send, open, onClose, muted, agent
                 {creator && !isMe ? <IconButton theme={theme} icon="UserMinus" label={tr`Đưa ${person?.name} ra khỏi phòng`} disabled={busy} onPress={() => setConfirm(`out-${m.id}`)} /> : null}
               </View>
               {state.me.admin && confirm === `out-${m.id}` ? <Button theme={theme} kind="danger" icon="Ban" label={tr`Chặn khỏi cả Deskby`} onPress={() => { setConfirm(null); void run(() => send({ type: "block", memberId: m.id })); }} /> : null}
+              {state.me.admin && confirm === `out-${m.id}` ? <Button theme={theme} kind="danger" icon="Trash2" label={tr`Xoá tài khoản này`} onPress={() => { setConfirm(null); void run(() => send({ type: "deleteMember", memberId: m.id })); }} /> : null}
               {confirm === `out-${m.id}` ? <Button theme={theme} kind="danger" label={tr`Bấm lần nữa để đưa ${person?.name} ra`} onPress={twice(`out-${m.id}`, () => send({ type: "remove", roomId: room.id, memberId: m.id }))} /> : null}
             </View>
           );
@@ -112,6 +114,12 @@ export function RoomInfo({ theme, room, state, send, open, onClose, muted, agent
               : <Button theme={theme} kind="danger" icon="Lock" label={confirm === "close" ? tr`Bấm lần nữa để đóng phòng` : tr`Đóng phòng`} disabled={busy} onPress={twice("close", () => send({ type: "closed", roomId: room.id, closed: true }))} />}
           </View>
         ) : <Button theme={theme} kind="danger" icon="LogOut" label={confirm === "leave" ? tr`Bấm lần nữa để rời phòng` : tr`Rời phòng`} disabled={busy} onPress={twice("leave", async () => { await send({ type: "remove", roomId: room.id, memberId: state.me.id }); onLeft(); })} />}
+        {canDelete ? (
+          <View style={{ gap: 6 }}>
+            <Button theme={theme} kind="danger" icon="Trash2" label={confirm === "delete" ? tr`Bấm lần nữa để xoá phòng` : tr`Xoá phòng`} disabled={busy} onPress={twice("delete", async () => { await send({ type: "deleteRoom", roomId: room.id }); onClose(); onLeft(); })} />
+            <T theme={theme} tone="muted" size={12}>{tr`Ẩn ngay khỏi mọi người, giữ trong hệ thống 7 ngày trước khi xoá hẳn.`}</T>
+          </View>
+        ) : null}
       </Modal.Content>
     </Modal>
   );

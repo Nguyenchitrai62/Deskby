@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/Nguyenchitrai62/Deskby/actions/workflows/ci.yml"><img src="https://github.com/Nguyenchitrai62/Deskby/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.0.1-20744A" alt="Version 0.0.1"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.0.2-20744A" alt="Version 0.0.2"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License Apache 2.0"></a>
   <img src="https://img.shields.io/badge/Android%20%C2%B7%20Windows%20%C2%B7%20Web-555" alt="Android, Windows and web">
 </p>
@@ -52,9 +52,13 @@
 
 App Android và app Windows ở mục [Releases](https://github.com/Nguyenchitrai62/Deskby/releases/latest).
 
-App nối vào máy đang chạy agent. Máy đó cần có Paseo, hoặc phần nền của Deskby ở mục dưới (có sẵn phòng).
+**Trên Windows, cài một app là đủ.** App mang sẵn phần nền, tự bật và tự nối vào. Bạn chỉ cần có agent dòng lệnh (Claude Code, Codex, ...) đã đăng nhập trên máy đó. Lần mở đầu có thể mất một hai phút.
 
-**Đang dùng Paseo?** Cứ để Paseo chạy trên máy tính: chat và dự án nằm ở đó, nên ghép xong là Deskby thấy đủ. Mở màn ghép thiết bị trên máy tính rồi quét mã bằng Deskby.
+**Nối điện thoại.** Trên máy tính, ở màn chính bấm **Kết nối điện thoại bằng mã QR**, rồi quét mã bằng Deskby trên điện thoại.
+
+**Mac và Linux** chưa có bộ cài: chạy phần nền từ mã nguồn như mục dưới.
+
+**Đang dùng Paseo?** Thoát Paseo rồi mở Deskby. Hai app dùng chung thư mục dữ liệu nên chat và dự án có sẵn.
 
 ## Chạy thử
 
@@ -70,7 +74,7 @@ npm --prefix deskby start                   # server phòng, ở máy này hoặ
 
 Mở `http://127.0.0.1:8790`, tạo phòng rồi gửi link mời. Muốn xem thử mà chưa có khoá nào thì chạy `npm --prefix deskby run demo`.
 
-Deskby dùng chung thư mục dữ liệu và cổng với Paseo. Máy đang chạy Paseo thì tắt nó trước.
+Deskby dùng chung thư mục dữ liệu và cổng với Paseo. Máy đang chạy Paseo hoặc app Deskby thì tắt trước.
 Đặt server phòng ở máy khác hoặc mở ra Internet: [deskby/README.md](deskby/README.md) và [deskby/BAO-MAT.md](deskby/BAO-MAT.md).
 
 **App** (Android, Windows, web)
@@ -93,13 +97,14 @@ Vài tên trong mã vẫn là `office`, tên đầu tiên của dự án, để 
 
 ## Tài liệu
 
-|                                                                               |                                                                 |
-| ----------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| [Cấu trúc](docs/deskby/architecture.md)                                       | Các phần, một tin trong phòng đi như thế nào, lấy bản Paseo mới |
-| [Hướng dẫn dùng phòng](deskby/README.md), [mở ra Internet](deskby/BAO-MAT.md) | Bằng tiếng Việt                                                 |
-| [Bảo mật](SECURITY.md)                                                        | Bảo vệ được gì, chưa bảo vệ được gì, báo lỗi ở đâu              |
-| [Đóng góp](CONTRIBUTING.md)                                                   | Dựng môi trường, thử, gửi thay đổi                              |
-| [Nhật ký thay đổi](CHANGELOG.md)                                              | Từng bản có gì mới                                              |
+|                                                                               |                                                                  |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| [Cấu trúc](docs/deskby/architecture.md)                                       | Các phần, một tin trong phòng đi như thế nào, lấy bản Paseo mới  |
+| [Kho tri thức mẫu](docs/deskby/knowledge-template/)                           | Bộ file mẫu để dựng nhanh thư mục tri thức cho agent trong phòng |
+| [Hướng dẫn dùng phòng](deskby/README.md), [mở ra Internet](deskby/BAO-MAT.md) | Bằng tiếng Việt                                                  |
+| [Bảo mật](SECURITY.md)                                                        | Bảo vệ được gì, chưa bảo vệ được gì, báo lỗi ở đâu               |
+| [Đóng góp](CONTRIBUTING.md)                                                   | Dựng môi trường, thử, gửi thay đổi                               |
+| [Nhật ký thay đổi](CHANGELOG.md)                                              | Từng bản có gì mới                                               |
 
 ## Giấy phép
 

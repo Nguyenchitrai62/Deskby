@@ -10,7 +10,7 @@ const { SCENES, SCENE_IDS } = await import(`${APP}src/office-app/scenes/catalog.
 const frame = process.argv[2] ?? "doc", t = Number(process.argv[3] ?? 12), ids = process.argv[4] ? process.argv[4].split(",") : SCENE_IDS, calm = Number(process.argv[5] ?? 0);
 const [w, h] = frame === "doc" ? [390, 844] : [960, 540], cols = frame === "doc" ? ids.length : Math.min(2, ids.length);
 const puppeteer = createRequire(join(LAB, "x.js"))("puppeteer-core");
-const b = await puppeteer.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true, args: ["--ignore-gpu-blocklist"], defaultViewport: { width: w * cols + 6 * (cols - 1), height: (h + 6) * Math.ceil(ids.length / cols) } });
+const b = await puppeteer.launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true, userDataDir: join(LAB, "chrome-canh"), args: ["--ignore-gpu-blocklist"], defaultViewport: { width: w * cols + 6 * (cols - 1), height: (h + 6) * Math.ceil(ids.length / cols) } });
 try {
   const p = await b.newPage(); p.on("console", (m) => console.log(m.text().slice(0, 900)));
   await p.setContent(`<body style="margin:0;display:grid;gap:6px;grid-template-columns:repeat(${cols},${w}px)">${ids.map((n) => `<canvas id=${n} width=${w} height=${h}></canvas>`).join("")}`);

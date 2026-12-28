@@ -16,6 +16,8 @@ import { ToolbarButton } from "@/components/ui/pane-content-toolbar";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { formatVersionWithPrefix } from "@/desktop/updates/desktop-updates";
 import type { Theme } from "@/styles/theme";
+import { StartingBackend } from "@/office-app/starting-backend";
+import { useThisComputerStore } from "@/office-app/this-computer";
 import { resolveShownVersion } from "@/office-app/version";
 import { WindowChromeRegion, WindowChromeSafeArea } from "@/utils/desktop-window";
 import { buildNewWorkspaceRoute } from "@/utils/host-routes";
@@ -38,6 +40,7 @@ export function WelcomeScreen() {
   const { height } = useWindowDimensions();
   const logoSize = isCompact && height < SHORT_WINDOW_HEIGHT ? SHORT_LOGO_SIZE : LOGO_SIZE;
   const onlineServerId = useFirstOnlineHost();
+  const bringsBackend = useThisComputerStore((state) => state.status !== "none");
 
   useEffect(() => {
     if (!onlineServerId) return;
@@ -79,7 +82,7 @@ export function WelcomeScreen() {
               <Text style={styles.title}>{t("onboarding.title")}</Text>
               <Text style={styles.subtitle}>{t("onboarding.subtitle")}</Text>
             </View>
-            <InstallGuide />
+            {bringsBackend ? <StartingBackend /> : <InstallGuide />}
             <View style={styles.divider}>
               <View style={styles.dividerLine} />
               <Text style={styles.dividerText}>{t("onboarding.alreadyRunning")}</Text>

@@ -50,7 +50,8 @@ import {
 import { resolvePluginPlatform } from "./platform";
 import { isOfficeApp } from "@/office-app";
 import { OfficeHomeActions } from "@/office-app/home";
-import { OFFICE_PLUGIN_ID, OFFICE_TAB_SCREENS } from "@/office-app/tabs";
+import { OFFICE_PLUGIN_ID, OFFICE_TAB_SCREENS, officeFallbackTitle } from "@/office-app/tabs";
+import { useOfficeLanguage } from "@/office-app/text";
 
 const EMPTY_SHORTCUT_KEYS: ShortcutKey[] = [];
 const mutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
@@ -224,14 +225,15 @@ export function PluginSurfaceScreenView({
     const serverIds = getPluginSurfaceContributionServerIds(installations, pluginId, identity);
     return hosts.filter((candidate) => serverIds.includes(candidate.serverId));
   }, [hosts, identity, installations, pluginId]);
+  const officeLanguage = useOfficeLanguage();
   const title = useMemo(() => {
     if (surface && plugin)
       return resolvePluginScreenTitle(surface, sidebarItem, params, (text) =>
         plugin.i18n.resolve(text, plugin.locale),
       );
     if (sidebarItem && plugin) return plugin.i18n.resolve(sidebarItem.title, plugin.locale);
-    return pluginId || "Plugin";
-  }, [params, plugin, pluginId, sidebarItem, surface]);
+    return officeFallbackTitle(pluginId, identity?.id, officeLanguage) ?? (pluginId || "Plugin");
+  }, [identity?.id, officeLanguage, params, plugin, pluginId, sidebarItem, surface]);
   const icon = sidebarItem?.icon ?? null;
   const layout = useMemo(() => ({ compact, platform: resolvePluginPlatform() }), [compact]);
   const host = useMemo(() => ({ id: serverId, label: hostLabel }), [hostLabel, serverId]);

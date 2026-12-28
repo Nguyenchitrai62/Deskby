@@ -78,6 +78,7 @@ const VI: Record<string, string> = {
   "No tabs are available yet. Use New tab to create an agent or terminal.":
     "Chưa có tab nào. Bấm Tab mới để tạo agent hoặc terminal.",
   "Terminal input": "Ô gõ lệnh",
+  ended: "xong lúc",
 };
 
 export function say(english: string): string {

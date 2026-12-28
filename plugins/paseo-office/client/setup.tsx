@@ -3,7 +3,7 @@ import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { connect, saveAgent, type AgentMode, type LocalAgent, type OfficeState, type Work } from "../shared/office";
+import { connect, saveAgent, type AgentEngine, type AgentMode, type LocalAgent, type OfficeState, type Work } from "../shared/office";
 import type { Send } from "./data";
 import { Button, Card, Field, IconButton, T, Toggle, messageOf, shortTime, type Theme } from "./ui";
 import { useWork } from "./work-data";
@@ -26,6 +26,11 @@ export function ConnectForm({ theme, first, onDone }: { theme: Theme; first: boo
 
 export const AGENT_STATUS: Record<LocalAgent["status"], string> = {
   get off() { return tr`Đang tắt`; }, get ready() { return tr`Đang trực`; }, get working() { return tr`Đang làm một việc`; }, get offline() { return tr`Chờ nối server Deskby`; }, get stopped() { return tr`Đã dừng vì agent này vừa được nối từ máy khác`; },
+};
+
+export const ENGINES: Record<AgentEngine, string> = {
+  claude: "Claude Code",
+  antigravity: "Antigravity",
 };
 
 export const MODES: Record<AgentMode, { short: string; label: string; hint: string }> = {
@@ -55,6 +60,7 @@ function WorkCard({ theme, work, send, openChat }: { theme: Theme; work: Work; s
 }
 
 export function AgentForm({ theme, agent, state, host, openChat, send, onSaved }: { theme: Theme; agent: LocalAgent; state: OfficeState; host: { id: string; label: string }; openChat?: (agentId: string) => void; send: Send; onSaved(): void }) {
+  const [engine, setEngine] = useState<AgentEngine>(agent.engine ?? "claude");
   const [mode, setMode] = useState(agent.mode);
   const [repos, setRepos] = useState(agent.repos);
   const [extra, setExtra] = useState("");
@@ -67,20 +73,47 @@ export function AgentForm({ theme, agent, state, host, openChat, send, onSaved }
   const [saved, setSaved] = useState(false);
   const call = useRpc(saveAgent);
   const save = useMutation({
-    mutationFn: (next: boolean) => call({ on: next, repo, hidden: hidden.split("\n").map((x) => x.trim()).filter(Boolean), mode, repos: allRepos }),
+    mutationFn: (next: boolean) => call({ on: next, engine, repo, hidden: hidden.split("\n").map((x) => x.trim()).filter(Boolean), mode, repos: allRepos }),
     onSuccess: () => { setSaved(true); setRepos(allRepos); setExtra(""); onSaved(); }, onError: () => setOn(agent.on),
   });
-  const changed = repo !== agent.repo || hidden !== agent.hidden.join("\n") || mode !== agent.mode || allRepos.join("|") !== agent.repos.join("|");
+  const changed = engine !== (agent.engine ?? "claude") || repo !== agent.repo || hidden !== agent.hidden.join("\n") || mode !== agent.mode || allRepos.join("|") !== agent.repos.join("|");
   const { me } = state;
+  const [myName, setMyName] = useState(me.name);
+  const rename = useMutation({
+    mutationFn: () => send({ type: "renameMe", name: myName }),
+    onSuccess: () => onSaved(),
+  });
+  const nameChanged = myName.trim() !== me.name && myName.trim().length > 0;
   const dead = agent.on && me.agent.state === "dead";
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16, maxWidth: 680, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+      <Card theme={theme}>
+        <Field theme={theme} label={tr`Tên hiển thị`} autoCapitalize="words" value={myName} onChangeText={setMyName} />
+        {rename.error ? <T theme={theme} tone="danger" size={13} accessibilityRole="alert">{messageOf(rename.error)}</T> : null}
+        <View style={{ flexDirection: "row" }}>
+          <Button theme={theme} label={rename.isPending ? tr`Đang lưu` : tr`Đổi tên`} disabled={rename.isPending || !nameChanged} onPress={() => rename.mutate()} />
+        </View>
+      </Card>
       <Card theme={theme} accent={agent.on && !dead}>
         <Toggle theme={theme} label={tr`Agent của tôi`} hint={dead ? tr`Đang nghỉ: ${trText(me.agent.reason ?? "")}` : AGENT_STATUS[agent.status]} value={on} disabled={save.isPending} onChange={(next) => { setOn(next); setSaved(false); save.mutate(next); }} />
         {agent.on ? <T theme={theme} tone="muted" size={13}>{tr`Hôm nay làm xong `}{me.doneToday}{tr` việc. Đã chạy `}{me.runsToday}{tr` trên `}{me.dailyLimit}{tr` lượt cho phép mỗi ngày.`}</T> : <T theme={theme} tone="muted" size={13}>{tr`Bật lên thì agent trả lời thay bạn những việc nhỏ, việc khó mới hỏi bạn.`}</T>}
         {dead ? <Button theme={theme} icon="RotateCcw" label={tr`Gọi agent dậy`} onPress={() => { void send({ type: "wake" }); }} /> : null}
       </Card>
       {agent.works.length ? <View style={{ gap: 8 }}><T theme={theme} bold>{tr`Bản sửa chờ bạn kiểm tra`}</T>{agent.works.map((w) => <WorkCard key={w.jobId} theme={theme} work={w} send={send} openChat={openChat} />)}</View> : null}
+      <View style={{ gap: 8 }}>
+        <T theme={theme} bold size={14}>{tr`Agent chạy trên máy`}</T>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {(Object.keys(ENGINES) as AgentEngine[]).map((id) => {
+            const active = engine === id;
+            return (
+              <Pressable key={id} accessibilityRole="radio" accessibilityLabel={ENGINES[id]} accessibilityState={{ checked: active }} onPress={() => { setEngine(id); setSaved(false); }}
+                style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: active ? theme.colors.accent : theme.colors.border, backgroundColor: active ? theme.colors.accent : theme.colors.surface1 }}>
+                <T theme={theme} size={13} style={active ? { color: theme.colors.accentForeground } : undefined}>{ENGINES[id]}</T>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
       <View style={{ gap: 8 }}>
         <T theme={theme} bold size={14}>{tr`Agent được làm tới đâu`}</T>
         {(Object.keys(MODES) as AgentMode[]).map((m) => (

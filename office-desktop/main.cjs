@@ -1,4 +1,4 @@
-// Office trên máy tính: một cửa sổ cho giao diện Office, nối vào Paseo đang chạy sẵn. Không cài, không dừng, không cập nhật Paseo.
+// Deskby trên máy tính: một cửa sổ cho giao diện, và phần nền đi kèm (nen.cjs). Máy đang chạy Paseo thì nối vào đó, không dừng hay cập nhật nó.
 const {
   app,
   BrowserWindow,
@@ -19,11 +19,13 @@ const { homedir } = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { NewVersion } = require("./ban-moi.cjs");
+const { ensureBackend, inviteWindow, waitForBackend } = require("./nen.cjs");
 
 const ORIGIN = "paseo://app"; // Paseo chỉ nhận cửa sổ mang đúng nguồn này.
 const ICON = path.join(__dirname, "icon.png");
 app.setName("Deskby");
-app.setAppUserModelId("vn.trainc.office");
+const APP_ID = "vn.trainc.office"; // Cũng là tên mục khởi động trong registry; installer.nsh xoá theo tên này.
+app.setAppUserModelId(APP_ID);
 if (process.env.OFFICE_DESKTOP_DATA) app.setPath("userData", process.env.OFFICE_DESKTOP_DATA);
 protocol.registerSchemesAsPrivileged([
   {
@@ -63,6 +65,19 @@ let tray = null;
 let quitting = false;
 const stateFile = () => path.join(app.getPath("userData"), "cua-so.json");
 
+/** Mục khởi động luôn còn trong Task Manager; tắt chỉ là chuyển sang Disabled, bật lại được ở cả hai nơi. */
+const setStartup = (enabled) =>
+  app.setLoginItemSettings({ openAtLogin: true, enabled, args: ["--an"] });
+const startsWithWindows = () => app.getLoginItemSettings().executableWillLaunchAtLogin;
+
+/** Chưa có mục nào thì mới đăng ký. Mục đã tắt trong Task Manager vẫn còn đó, nên không bị bật lại. */
+function registerStartup() {
+  // Bản chạy thử có thư mục dữ liệu riêng, không được giành mục này của bản đã cài.
+  if (!app.isPackaged || process.env.OFFICE_DESKTOP_DATA || process.platform !== "win32") return;
+  if (!app.getLoginItemSettings().launchItems.some((item) => item.name === APP_ID))
+    setStartup(true);
+}
+
 function show() {
   if (!window) return createWindow();
   if (window.isMinimized()) window.restore();
@@ -88,8 +103,8 @@ function offerInstall(install) {
       title: "Deskby",
       message: say("Cài bản mới và mở lại Deskby?", "Install the update and reopen Deskby?"),
       detail: say(
-        "Mất khoảng nửa phút. Agent đang chạy trong Paseo không bị dừng.",
-        "Takes about half a minute. Agents running in Paseo keep going.",
+        "Mất khoảng một phút. Agent đang chạy sẽ dừng, mở lại chat rồi nhắn là làm tiếp.",
+        "Takes about a minute. Running agents stop; open the chat and send a message to continue.",
       ),
       buttons: [say("Cài ngay", "Install now"), say("Để sau", "Later")],
       defaultId: 0,
@@ -111,7 +126,7 @@ function setUpUpdates() {
         say("File cài bị lệch, thử lại nhé", "The install file doesn't match, please try again"),
       );
     }
-    // Bộ cài tự chờ cửa sổ này đóng, cài đè rồi mở lại Office. Paseo là chương trình khác nên không bị đụng tới.
+    // Bộ cài tự đóng cửa sổ này và phần nền, cài đè rồi mở lại; lúc mở lại app tự bật phần nền.
     const setup = spawn(file, ["--updated", "/S", "--force-run"], {
       cwd: path.dirname(file),
       detached: true,
@@ -137,11 +152,42 @@ function setUpUpdates() {
     pause: (ms) => new Promise((done) => setTimeout(done, Math.min(Number(ms) || 0, 60_000))),
     install,
   };
-  ipcMain.handle("ban-moi", (event, name, ...args) => {
+  handle("ban-moi", actions);
+}
+
+/** Chỉ khung chính của giao diện Deskby được gọi, trang nhúng bên trong thì không. */
+function handle(channel, actions) {
+  ipcMain.handle(channel, (event, name, ...args) => {
     const frame = event.senderFrame;
     const ours = frame && frame === event.sender.mainFrame && frame.url.startsWith(`${ORIGIN}/`);
     if (!ours || !Object.hasOwn(actions, name)) throw new Error("Không được phép");
     return actions[name](...args);
+  });
+}
+
+/** Bật phần nền đi kèm, và cho giao diện biết địa chỉ để tự nối vào. */
+function setUpBackend() {
+  const bundled = app.isPackaged && !process.env.OFFICE_DESKTOP_NO_BACKEND;
+  const place = {
+    root: path.join(process.resourcesPath, "nen"),
+    execPath: process.execPath,
+    home: path.join(homedir(), ".paseo"),
+  };
+  const started = bundled
+    ? ensureBackend(place).catch((error) => {
+        dialog.showErrorBox("Deskby", error.message);
+        return "missing";
+      })
+    : Promise.resolve("missing");
+  // Giao diện chỉ cần mã mời lúc vừa mở; sau đó thì khoá lại, để plugin chạy trong trang không xin được.
+  let invited = false;
+  handle("may-nay", {
+    address: async () => ((await started) === "missing" ? null : waitForBackend(place.home)),
+    invite: () => {
+      if (!bundled || invited) throw new Error("Không được phép");
+      invited = true;
+      return inviteWindow(place);
+    },
   });
 }
 
@@ -272,24 +318,23 @@ async function start() {
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
   tray.setToolTip("Deskby");
   tray.on("click", show);
-  const startup = () => app.getLoginItemSettings({ args: ["--an"] }).openAtLogin;
   const menu = () =>
     Menu.buildFromTemplate([
       { label: say("Mở Deskby", "Open Deskby"), click: show },
       {
         label: say("Mở cùng Windows", "Start with Windows"),
         type: "checkbox",
-        checked: startup(),
+        checked: startsWithWindows(),
         enabled: app.isPackaged,
-        click: (item) => {
-          app.setLoginItemSettings({ openAtLogin: item.checked, args: ["--an"] });
-          tray.setContextMenu(menu());
-        },
+        click: (item) => setStartup(item.checked),
       },
       { type: "separator" },
       { label: say("Thoát hẳn", "Quit"), click: () => app.quit() },
     ]);
-  tray.setContextMenu(menu());
+  // Dựng menu lúc bấm, để dấu tích đúng cả khi vừa đổi trong Task Manager.
+  tray.on("right-click", () => tray.popUpContextMenu(menu()));
+  registerStartup();
+  setUpBackend();
   createWindow();
 }
 

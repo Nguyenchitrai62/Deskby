@@ -5,7 +5,7 @@ Server chạy trong mạng nội bộ thì ai cùng mạng cũng vào được t
 ## Các bước (ví dụ với Cloudflare Tunnel)
 
 1. Tạo public hostname, trỏ về `http://<máy chủ>:8790`.
-2. Trên máy chủ, sửa trong `~/src/office/.env`: `OFFICE_URL=https://ten-mien-cua-ban`. Chưa sửa dòng này thì server từ chối tên miền mới (lỗi 421), nên không sợ mở nhầm.
+2. Trên máy chủ, sửa trong `~/src/deskby/.env`: `OFFICE_URL=https://ten-mien-cua-ban`. Chưa sửa dòng này thì server từ chối tên miền mới (lỗi 421), nên không sợ mở nhầm.
 3. Chạy `docker compose up -d --force-recreate` ở thư mục đó.
 4. Kiểm: `node tools/thu-bao-mat.mjs http://<máy chủ>:8790` (từ trong mạng), rồi mở tên miền bằng 4G. Phải thấy trang Deskby, và chỉ thấy phòng công khai.
 

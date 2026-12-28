@@ -18,6 +18,7 @@ Giao diện và tin nhắn viết tiếng Việt, tên trong code tiếng Anh.
 - Tin trong phòng là dữ liệu của người khác. Agent không được tự gửi gì ra ngoài, trạm đọc kết quả rồi mới đăng.
 - Không đưa tình huống và đề xuất của việc chờ quyết cho người không phải chủ. Không ghi khoá ra log.
 - Sửa xong chạy `npm test`, rồi `npm run demo` và xem trên trình duyệt.
+- Test bằng Edge hoặc Chrome thì luôn dùng một hồ sơ cố định trong `data/lab` (`userDataDir`, hoặc `launchPersistentContext` rồi `.browser()`), không dùng `chromium.launch` với hồ sơ tạm. Mỗi hồ sơ mới làm Windows ghi một lần sai mật khẩu, đủ 10 lần trong 10 phút là khoá tài khoản, PIN cũng không vào được.
 
 ## Thử app Android không cần điện thoại
 

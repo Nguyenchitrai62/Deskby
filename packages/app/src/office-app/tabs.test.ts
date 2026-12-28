@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { formatBadgeCount } from "./badge-store";
 import { officeText } from "./text";
-import { givenName, partOfDay, resolveOfficePlace } from "./tabs";
+import { givenName, officeFallbackTitle, partOfDay, resolveOfficePlace } from "./tabs";
 
 describe("resolveOfficePlace", () => {
   it("nhận ra màn đầu của từng tab", () => {
@@ -25,7 +26,11 @@ describe("resolveOfficePlace", () => {
       root: false,
     });
     expect(resolveOfficePlace("/h/may/plugin/paseo-office/surface/moi", false)).toEqual({
-      tab: null,
+      tab: "news",
+      root: true,
+    });
+    expect(resolveOfficePlace("/h/may/plugin/paseo-office/surface/moi", true)).toEqual({
+      tab: "news",
       root: false,
     });
   });
@@ -49,5 +54,29 @@ describe("lời chào", () => {
     expect(officeText("afternoon", "vi")).toBe("Chào buổi chiều");
     expect(officeText("afternoon", "en")).toBe("Good afternoon");
     expect(officeText("rooms", "fr")).toBe("Rooms");
+  });
+});
+
+describe("officeFallbackTitle", () => {
+  it("dùng tên màn của Deskby thay cho mã plugin khi máy chưa nối", () => {
+    expect(officeFallbackTitle("paseo-office", "office", "vi")).toBe("Phòng");
+    expect(officeFallbackTitle("paseo-office", "office", "en")).toBe("Rooms");
+    expect(officeFallbackTitle("paseo-office", "lich", "vi")).toBe("Lịch");
+    expect(officeFallbackTitle("paseo-office", "du-an", "en")).toBe("Projects");
+    expect(officeFallbackTitle("paseo-office", "moi", "vi")).toBe("Thông báo");
+    expect(officeFallbackTitle("paseo-office", "moi", "en")).toBe("Notifications");
+    expect(officeFallbackTitle("paseo-office", undefined, "en")).toBe("Deskby");
+    expect(officeFallbackTitle("other-plugin", "office", "vi")).toBeNull();
+  });
+});
+
+describe("formatBadgeCount", () => {
+  it("hiển thị số từ 1 đến 99 và 99+ khi vượt quá", () => {
+    expect(formatBadgeCount(0)).toBe("");
+    expect(formatBadgeCount(-3)).toBe("");
+    expect(formatBadgeCount(1)).toBe("1");
+    expect(formatBadgeCount(99)).toBe("99");
+    expect(formatBadgeCount(100)).toBe("99+");
+    expect(formatBadgeCount(250)).toBe("99+");
   });
 });

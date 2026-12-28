@@ -1,3 +1,4 @@
+import { say } from "@/office-app/say";
 import { usePromptLanguage } from "@/agent-commands";
 import { AppearanceText } from "@/appearance/text";
 import { useDisclosureHold } from "@/agent-stream/disclosure";
@@ -686,7 +687,9 @@ export const AssistantTurnFooter = memo(function AssistantTurnFooter({
           onHoverIn={handleHoverIn}
           onHoverOut={handleHoverOut}
           accessibilityRole={canSwap ? "button" : undefined}
-          accessibilityLabel={canSwap ? `${durationLabel}, ended ${timestampLabel}` : primaryLabel}
+          accessibilityLabel={
+            canSwap ? `${durationLabel}, ${say("ended")} ${timestampLabel}` : primaryLabel
+          }
         >
           {/* Both labels participate in layout at the available width. Overlapping their
               columns reserves the taller wrapped height without measuring text or characters. */}

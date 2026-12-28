@@ -44,9 +44,9 @@ const room = office.createRoom("mai", "Release 2.4", ["an", "binh"]);
 office.setAgentJoined("an", room, true); office.setAgentJoined("binh", room, true);
 office.post("mai", room, "@agent-an the sign-in button jumps when the password is wrong. Whose part is that?"); await sleep(1800);
 office.post("mai", room, "@agent-binh which build is live right now?"); await sleep(1800);
-const browser = await createRequire(join(LAB, "x.js"))("puppeteer-core").launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true, args: ["--lang=en"], defaultViewport: { width: 1180, height: 680, deviceScaleFactor: 2 } });
+const browser = await createRequire(join(LAB, "x.js"))("puppeteer-core").launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true, userDataDir: join(LAB, "chrome-phong"), args: ["--lang=en"], defaultViewport: { width: 1180, height: 680, deviceScaleFactor: 2 } });
 try {
-  const web = await browser.newPage();
+  const web = await (await browser.createBrowserContext()).newPage();
   await web.goto(`http://127.0.0.1:8796/#vao-${login}`); await sleep(2000);
   await web.evaluate(() => [...document.querySelectorAll("button,a")].find((e) => e.innerText.includes("Release 2.4"))?.click()); await sleep(1500);
   await web.screenshot({ path: join(OUT, "room.png") });

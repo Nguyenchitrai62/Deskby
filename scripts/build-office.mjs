@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import {
   copyFileSync,
   cpSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -97,10 +98,21 @@ function buildApk() {
 /** Bộ cài cho Windows. Số bản lấy từ giao diện đóng bên trong, vì dựng riêng phần này thì giao diện vẫn là bản cũ. */
 function buildDesktop() {
   const builder = path.join(root, "node_modules/.bin/electron-builder");
+  const backend = path.join(artifacts, `nen-${build}`);
+  run("npm run build:server", root);
+  run(`node scripts/dung-nen.mjs "${backend}"`, root);
   run(
     `"${builder}" --win --x64 --config electron-builder.yml --publish never`,
     path.join(root, "office-desktop"),
+    // electron-builder luôn ghép `from` vào thư mục dự án, nên phải là đường dẫn tương đối.
+    { ...base, DESKBY_NEN: `../artifacts/nen-${build}` },
   );
+  // Thiếu thư mục nguồn thì electron-builder chỉ ghi một dòng rồi dựng tiếp.
+  const packed = "win-unpacked/resources/nen/node_modules/@getpaseo/cli/bin/paseo";
+  if (!existsSync(path.join(artifacts, "desktop", packed))) {
+    console.error("Bộ cài thiếu phần nền, không phát bản này");
+    process.exit(1);
+  }
   const file = path.join(latest, "Deskby-Setup.exe");
   copyFileSync(path.join(artifacts, "desktop", "Deskby-Setup.exe"), file);
   const body = readFileSync(file);

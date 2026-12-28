@@ -1,7 +1,7 @@
 export type Reply = { label: string; text: string };
 
 const clean = (s: string) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
-const plain = (s: string) => s.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
+const plain = (s: string) => s.replace(/^[ \t]*[-*+][ \t]+/gm, "• ").replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
 const OPTION = /^\s*(?:[-*]\s+)?(?:\*\*)?\s*(?:(?:cách|hướng|phương án|option|lựa chọn)\s+)?(\d|[A-D])\s*[.):]\s*(.+)$/i;
 
 /** Agent hỏi lại ở cuối câu trả lời thì gợi ý vài câu đáp bấm là gửi. Không chắc là đang hỏi xin làm thì không gợi ý. */

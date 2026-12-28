@@ -57,7 +57,7 @@ writeFileSync(
 | Android | \`Deskby-${version}.apk\` |
 | Windows | \`Deskby-Setup-${version}.exe\` |
 
-Deskby connects to Paseo or to a Deskby daemon running on your computer. The Windows installer is not code-signed yet, so Windows may warn you: choose **More info**, then **Run anyway**.
+The Windows app includes everything your computer needs, Paseo is not required. The Android app connects to that computer: scan the QR code from **Connect your phone with a QR code**. The Windows installer is not code-signed yet, so Windows may warn you: choose **More info**, then **Run anyway**.
 
 ${changes.split("\n").slice(1).join("\n").trim()}
 `,

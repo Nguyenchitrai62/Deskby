@@ -1,7 +1,7 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { officeApp } from "./app-update";
 import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import type { RoomRow, View as OfficeView, Visibility } from "../shared/office";
 import { Chat } from "./chat";
@@ -65,7 +65,7 @@ function Row({ theme, room, waiting, active, muted, onPress, meId }: { theme: Th
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <T theme={theme} tone={waiting || room.unread ? undefined : "muted"} bold={waiting > 0} size={13} numberOfLines={1} style={{ flex: 1, ...(waiting > 0 && { color: theme.colors.statusWarning }) }}>
-            {waiting ? tr`${waiting} việc chờ bạn trả lời` : room.closed ? tr`Đã đóng` : last ? `${who}${last.text.replace(/^>.*\n?/gm, "").replace(/[*_`#]/g, "").trim()}` : tr`Chưa có tin`}
+            {waiting ? tr`${waiting} việc chờ bạn trả lời` : room.closed ? tr`Đã đóng` : last ? `${who}${last.text.replace(/^>.*\n?/gm, "").replace(/[*_`#]/g, "").trim() || tr`[Ảnh]`}` : tr`Chưa có tin`}
           </T>
           <Badge theme={theme} count={room.unread} />
         </View>
@@ -117,6 +117,14 @@ export function OfficeScreen({ theme, host, layout, params, openScreen, navigati
   const go: Go = (next) => openScreen({ screenId: "office", params: next });
   const view = office.view.data;
   const page = { flex: 1, backgroundColor: pageColor(theme.colors.surface0) } as const;
+
+  // Nếu phòng đang mở vừa bị xoá hoặc mình không còn trong phòng, tự quay ra danh sách phòng ngay.
+  useEffect(() => {
+    if (roomId !== null && view?.state && !view.state.rooms.some((r) => r.id === roomId)) {
+      setDialog(null);
+      openScreen({ screenId: "office", params: {} });
+    }
+  }, [roomId, view?.state, openScreen]);
 
   if (!view) return <View style={{ ...page, padding: 20 }}><T theme={theme} tone={office.view.error ? "danger" : "muted"}>{office.view.error ? messageOf(office.view.error) : tr`Đang mở...`}</T></View>;
   if (!view.state || view.status === "denied") {

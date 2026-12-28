@@ -414,9 +414,14 @@ function ChatJumpButtons({
 }) {
   const { t } = useTranslation();
   const isNearBottom = useIsNearBottom(nearBottom);
+  const isCompact = useIsCompactFormFactor();
   const containerStyle = useMemo(
-    () => [stylesheet.scrollToBottomContainer, { bottom: bottomOffset }],
-    [bottomOffset],
+    () => [
+      stylesheet.scrollToBottomContainer,
+      isCompact && stylesheet.jumpButtonsAside,
+      { bottom: bottomOffset },
+    ],
+    [bottomOffset, isCompact],
   );
   const showDown = !isNearBottom || isTimelineDetached;
   // Chat ngắn nằm gọn trên màn hình thì không cần nút. Đo lại sau mỗi lần nội dung đổi.
@@ -2017,6 +2022,11 @@ const stylesheet = StyleSheet.create((theme) => ({
     left: 0,
     right: 0,
     alignItems: "center",
+  },
+  // Màn hẹp: nép sang phải, vì chân mỗi lượt (thời gian, chép, tách) nằm bên trái và dài tới giữa màn.
+  jumpButtonsAside: {
+    alignItems: "flex-end",
+    paddingRight: theme.spacing[3],
   },
   jumpButtons: {
     flexDirection: "row",

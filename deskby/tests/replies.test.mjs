@@ -23,7 +23,7 @@ test("không phải câu xin làm thì không gợi ý", () => {
 test("ý chính: bỏ tiêu đề, bảng, mã; câu mở đầu quá ngắn thì lấy thêm đoạn sau", () => {
   assert.equal(gist("## Kết quả\n\nĐã sửa xong **lỗi gộp nét** ở `merge.py`, 3 trang thử đều đúng, không trang nào lệch.\n\n| a | b |"), "Đã sửa xong lỗi gộp nét ở merge.py, 3 trang thử đều đúng, không trang nào lệch.");
   assert.equal(gist("Xong rồi.\n\n```\ncode\n```\n\nTest đạt."), "Xong rồi. Test đạt.");
-  assert.equal(gist("Mình đã xem.\n\nKết quả:\n\n- Lỗi ở bước gộp nét\n- Đã thử 3 trang"), "Mình đã xem. Kết quả: - Lỗi ở bước gộp nét - Đã thử 3 trang");
+  assert.equal(gist("Mình đã xem.\n\nKết quả:\n\n- Lỗi ở bước gộp nét\n- Đã thử 3 trang"), "Mình đã xem. Kết quả: • Lỗi ở bước gộp nét • Đã thử 3 trang");
   assert.ok(gist("từ ".repeat(300)).length <= 261);
   assert.equal(gist(""), "");
 });

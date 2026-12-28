@@ -1,4 +1,5 @@
 import { useGlobalSearchParams, usePathname } from "expo-router";
+import Bell from "lucide-react-native/icons/bell";
 import CalendarClock from "lucide-react-native/icons/calendar-clock";
 import FolderClosed from "lucide-react-native/icons/folder-closed";
 import MessageCircle from "lucide-react-native/icons/message-circle";
@@ -27,6 +28,7 @@ const TABS = [
   { id: "projects", Icon: withUnistyles(FolderClosed) },
   { id: "rooms", Icon: withUnistyles(UsersRound) },
   { id: "schedule", Icon: withUnistyles(CalendarClock) },
+  { id: "news", Icon: withUnistyles(Bell) },
 ] as const;
 
 /**
@@ -77,7 +79,7 @@ export function OfficeTabLayout({ enabled, children }: { enabled: boolean; child
               Icon={Icon}
               place={place}
               serverId={home.serverId}
-              fresh={hasNew(id, place, home)}
+              count={badgeCount(id, place, home)}
             />
           ))}
         </View>
@@ -86,11 +88,11 @@ export function OfficeTabLayout({ enabled, children }: { enabled: boolean; child
   );
 }
 
-function hasNew(id: OfficeTab, place: OfficePlace, home: OfficeHome): boolean {
-  if (id === "projects") return false;
+function badgeCount(id: OfficeTab, place: OfficePlace, home: OfficeHome): number {
+  if (id === "projects") return 0;
   // Màn chính đã liệt kê sẵn các chat có gì mới.
-  if (id === "chat") return home.chats > 0 && !(place.tab === "chat" && place.root);
-  return home[id] > 0;
+  if (id === "chat") return place.tab === "chat" && place.root ? 0 : home.chats;
+  return home[id];
 }
 
 function TabButton({
@@ -98,13 +100,13 @@ function TabButton({
   Icon,
   place,
   serverId,
-  fresh,
+  count,
 }: {
   id: OfficeTab;
   Icon: (typeof TABS)[number]["Icon"];
   place: OfficePlace;
   serverId: string;
-  fresh: boolean;
+  count: number;
 }) {
   const text = useOfficeText();
   const label = text(id);
@@ -114,7 +116,7 @@ function TabButton({
   return (
     <PressHighlight
       accessibilityRole="tab"
-      accessibilityLabel={fresh ? `${label}, ${text("hasNew")}` : label}
+      accessibilityLabel={count > 0 ? `${label} (${count})` : label}
       accessibilityState={accessibilityState}
       onPress={open}
       style={styles.tab}
@@ -125,7 +127,7 @@ function TabButton({
         {active ? <View style={styles.pillFill} /> : null}
         <View>
           <Icon size={23} uniProps={active ? foregroundIconColorMapping : mutedIconColorMapping} />
-          {fresh ? <RedDot /> : null}
+          {count > 0 ? <RedDot count={count} /> : null}
         </View>
       </View>
     </PressHighlight>
@@ -164,7 +166,7 @@ const styles = StyleSheet.create((theme) => ({
   bar: {
     flexDirection: "row",
     backgroundColor: theme.colors.surfacePage,
-    paddingHorizontal: theme.spacing[4],
+    paddingHorizontal: theme.spacing[2],
   },
   tab: {
     flex: 1,
@@ -176,7 +178,7 @@ const styles = StyleSheet.create((theme) => ({
     opacity: 0.6,
   },
   pill: {
-    width: 74,
+    width: 60,
     height: 44,
     alignItems: "center",
     justifyContent: "center",

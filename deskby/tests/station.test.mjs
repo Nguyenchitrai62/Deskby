@@ -7,7 +7,7 @@ import { createCoordinator } from "../lib/coordinator.mjs";
 import { maskSecrets } from "../../plugins/paseo-office/server/mask.mjs";
 import { checkKey, createAssistant } from "../lib/assistant.mjs";
 import { createSlack } from "../lib/slack.mjs";
-import { getEngine, readClaude, readCodex } from "../../plugins/paseo-office/server/engines.mjs";
+import { getEngine, readAntigravity, readClaude, readCodex } from "../../plugins/paseo-office/server/engines.mjs";
 import { toResult } from "../../plugins/paseo-office/server/prompt.mjs";
 import { runStation, shareKnowledge } from "../../plugins/paseo-office/server/station.mjs";
 import { start } from "../server.mjs";
@@ -33,6 +33,21 @@ test("đọc kết quả Claude: hết quota, hết đăng nhập, trả lời �
   assert.equal(readClaude(lines({ type: "result", structured_output: good })).text, "ok");
   assert.equal(readClaude(lines({ type: "result", result: "chữ tự do" })).kind, "error");
   assert.equal(readClaude("").kind, "error");
+});
+
+test("đọc kết quả Antigravity: đúng khuôn, bọc chữ, hết quota, hết đăng nhập, rỗng", () => {
+  const good = { kind: "answer", text: "bản 1.2.3", situation: "", suggestion: "", call_agent: "", call_text: "" };
+  assert.equal(readAntigravity(JSON.stringify({ status: "SUCCESS", structured_output: good })).text, "bản 1.2.3");
+  assert.equal(readAntigravity(JSON.stringify({ status: "SUCCESS", response: "```json\n" + JSON.stringify({ kind: "ask", text: "file nào?" }) + "\n```" })).kind, "ask");
+  assert.equal(readAntigravity(JSON.stringify({ status: "ERROR", error: "Rate limit exceeded" })).error, "quota");
+  assert.equal(readAntigravity(JSON.stringify({ is_error: true, error: { message: "Not logged in, please run /login" } })).error, "auth");
+  assert.equal(readAntigravity("Failed to authenticate").error, "auth");
+  assert.match(readAntigravity(JSON.stringify({ status: "SUCCESS", response: "", denied_actions: [{ action: "command", display_name: "Bash" }] })).reason, /chặn quyền/);
+  assert.equal(readAntigravity("").kind, "error");
+  const agy = getEngine("antigravity");
+  assert.equal(agy.label, "Antigravity");
+  assert.equal(typeof agy.run, "function");
+  assert.equal(typeof agy.fix, "function");
 });
 
 test("đọc kết quả Codex", () => {

@@ -1,5 +1,6 @@
 import { createInstance, type BackendModule } from "i18next";
 import { initReactI18next } from "react-i18next";
+import { deskbyName } from "@/office-app/brand";
 import { observeI18nInit } from "./init";
 import type { SupportedLocale } from "./locales";
 import { mergeResources } from "./merge-resources";
@@ -43,7 +44,9 @@ observeI18nInit(
   i18n
     .use(bundledTranslations)
     .use(initReactI18next)
+    .use(deskbyName)
     .init({
+      postProcess: [deskbyName.name],
       compatibilityJSON: "v4",
       fallbackLng: "en",
       lng: "en",

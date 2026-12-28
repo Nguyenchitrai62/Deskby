@@ -9,10 +9,12 @@ import React, {
 import {
   Platform,
   Text,
+  View,
   type NativeSyntheticEvent,
   type TextInputSelectionChangeEventData,
   type TextLayoutEvent,
   type TextStyle,
+  type ViewStyle,
 } from "react-native";
 import { EditingTextInput, type EditingTextInputHandle } from "@/components/ui/text-input";
 import type {
@@ -26,6 +28,15 @@ import { useKeyPress, useResetKey } from "./plain-input";
 
 // Plain implementation: the platform text input. It ignores `prompt` and cannot measure
 // character offsets. Caret and selection keep the platform's colors.
+
+const LINE_MEASUREMENT_WRAPPER: ViewStyle = {
+  position: "absolute",
+  top: 0,
+  left: 0,
+  right: 0,
+  bottom: 0,
+  overflow: "hidden",
+};
 
 const LINE_MEASUREMENT_STYLE: TextStyle = {
   position: "absolute",
@@ -183,16 +194,17 @@ function DocumentEditor(props: PromptEditorProps): ReactElement {
   return (
     <>
       {fullscreen || !onRenderedLinesChange ? null : (
-        <Text
-          // A retained node with the same layout emits no new event for the next draft.
-          key={resetKey}
-          accessible={false}
-          pointerEvents="none"
-          style={[textStyle, LINE_MEASUREMENT_STYLE]}
-          onTextLayout={handleTextLayout}
-        >
-          {`${measuredText}​`}
-        </Text>
+        <View pointerEvents="none" style={LINE_MEASUREMENT_WRAPPER}>
+          <Text
+            // A retained node with the same layout emits no new event for the next draft.
+            key={resetKey}
+            accessible={false}
+            style={[textStyle, LINE_MEASUREMENT_STYLE]}
+            onTextLayout={handleTextLayout}
+          >
+            {`${measuredText}​`}
+          </Text>
+        </View>
       )}
       <EditingTextInput
         ref={inputRef}

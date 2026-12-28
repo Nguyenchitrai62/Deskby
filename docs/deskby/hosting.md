@@ -26,11 +26,11 @@ The server needs Docker and SSH access.
 
 2. Run `node deskby/tools/dua-server.mjs`. Run it again to update.
 
-On the server, everything is in `~/src/office`. The database is `data/office.db`, mounted from the host, so recreating the container keeps it. A daily copy goes to `data/sao-luu` and the last seven are kept.
+On the server, everything is in `~/src/deskby`. The database is `data/office.db`, mounted from the host, so recreating the container keeps it. A daily copy goes to `data/sao-luu` and the last seven are kept.
 
 ## Settings
 
-Put these in `~/src/office/.env` on the server, or `deskby/.env` on your computer.
+Put these in `~/src/deskby/.env` on the server, or `deskby/.env` on your computer.
 
 | Variable                        | Meaning                                                         |
 | ------------------------------- | --------------------------------------------------------------- |

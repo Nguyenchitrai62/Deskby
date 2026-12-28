@@ -14,12 +14,15 @@ const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const FILES = { "/": ["index.html", "text/html"], "/app.js": ["app.js", "text/javascript"], "/chu.js": ["chu.js", "text/javascript"], "/style.css": ["style.css", "text/css"] };
 const PING_MS = 20000;
 const MAX_BODY = 1024 * 1024;
+const MAX_FILE_BODY = 8 * 1024 * 1024;
 const MINUTE = 60000;
 const LIMITS = {
   // Cả công ty có thể ra Internet bằng một địa chỉ, nên mức theo địa chỉ để rộng, mức theo người mới chặt.
   perIp: [1500, MINUTE], perMember: [300, MINUTE], stranger: [120, MINUTE],
-  badKey: [15, 10 * MINUTE], ask: [6, 60 * MINUTE], join: [30, 60 * MINUTE],
+  badKey: [15, 10 * MINUTE], badPass: [10, 10 * MINUTE], register: [6, 60 * MINUTE], ask: [6, 60 * MINUTE], join: [30, 60 * MINUTE],
 };
+const SESSION_COOKIE = "deskby_session";
+const SWEEP_MS = 6 * 36e5; // Quét phòng ngủ đông và phòng xoá mềm mỗi 6 giờ.
 const STREAMS_PER_MEMBER = 12;
 const STREAMS = 2000;
 const KEEP_BACKUPS = 7;
@@ -31,12 +34,12 @@ const APPS = {
 };
 const KEY_FILE = join(ROOT, "data", "gemini.key");
 
-async function readJson(req) {
+async function readJson(req, limit = MAX_BODY) {
   if (!req.headers["content-type"]?.startsWith("application/json")) throw new OfficeError(415, "Chỉ nhận JSON");
   let size = 0;
   const chunks = [];
   for await (const chunk of req) {
-    if ((size += chunk.length) > MAX_BODY) throw new OfficeError(413, "Nội dung quá lớn");
+    if ((size += chunk.length) > limit) throw new OfficeError(413, "Nội dung quá lớn");
     chunks.push(chunk);
   }
   try {
@@ -60,14 +63,36 @@ export function createApp(office, { demo = false, connectGemini, appDir = APP_DI
   const streams = new Map();
   const secure = !!office.publicUrl?.startsWith("https:");
   const bearer = (req) => /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1];
+  const cookieToken = (req) => {
+    const raw = req.headers.cookie;
+    if (!raw) return null;
+    for (const part of raw.split(";")) {
+      const i = part.indexOf("=");
+      if (i > 0 && part.slice(0, i).trim() === SESSION_COOKIE) return part.slice(i + 1).trim() || null;
+    }
+    return null;
+  };
+  const sessionToken = (req) => bearer(req) ?? cookieToken(req);
+  const fromWeb = (req) => req.headers["x-deskby-client"] === "web" || (!bearer(req) && !!cookieToken(req));
+  const setCookie = (res, token) => res.setHeader("set-cookie", `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 86400}${secure ? "; Secure" : ""}`);
+  const clearCookie = (res) => res.setHeader("set-cookie", `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`);
   const routes = [
-    ["POST", /^\/api\/rooms$/, (me, _, b, req, who) => ({ id: office.createRoom(me.id, b.name, b.memberIds, { visibility: b.visibility, network: who.network }) })],
+    ["POST", /^\/api\/rooms$/, (me, _, b, req, who) => {
+      if (fromWeb(req) || (me.guest && me.password_hash)) throw new OfficeError(403, "Chỉ tạo được phòng trên app Deskby");
+      return { id: office.createRoom(me.id, b.name, b.memberIds, { visibility: b.visibility, network: who.network }) };
+    }],
     ["POST", /^\/api\/rooms\/(\d+)\/visibility$/, (me, [id], b, req, who) => office.setVisibility(me.id, id, b.visibility, who.network)],
+    ["POST", /^\/api\/rooms\/(\d+)\/delete$/, (me, [id]) => office.deleteRoom(me.id, id)],
     ["POST", /^\/api\/asks\/(\d+)$/, (me, [id], b) => office.decideAsk(me.id, id, !!b.accept)],
-    ["POST", /^\/api\/sessions\/end$/, (me, _, b, req) => ({ ended: office.endOtherSessions(me.id, bearer(req)) })],
+    ["POST", /^\/api\/sessions\/end$/, (me, _, b, req) => ({ ended: office.endOtherSessions(me.id, sessionToken(req)) })],
     ["POST", /^\/api\/members\/([a-z0-9_]+)\/block$/, (me, [id], b) => office.setBlocked(me.id, id, !!b.blocked)],
+    ["POST", /^\/api\/members\/([a-z0-9_]+)\/delete$/, (me, [id]) => office.adminDeleteMember(me.id, id)],
+    ["POST", /^\/api\/members\/([a-z0-9_]+)\/reset-password$/, (me, [id]) => office.adminResetPassword(me.id, id)],
     ["GET", /^\/api\/rooms\/(\d+)$/, (me, [id]) => office.viewRoom(me.id, id)],
-    ["POST", /^\/api\/rooms\/(\d+)\/messages$/, (me, [id], b) => ({ id: office.post(me.id, id, b.text).message.id })],
+    ["GET", /^\/api\/rooms\/(\d+)\/search$/, (me, [id], _, req) => ({ results: office.searchMessages(me.id, id, new URL(req.url, "http://office").searchParams.get("q") ?? "") })],
+    ["POST", /^\/api\/rooms\/(\d+)\/messages$/, (me, [id], b) => ({ id: office.post(me.id, id, b.text, b.attachments).message.id })],
+    ["POST", /^\/api\/rooms\/(\d+)\/messages\/(\d+)\/pin$/, (me, [id, msgId], b) => office.pinMessage(me.id, id, msgId, !!b.pinned)],
+    ["POST", /^\/api\/rooms\/(\d+)\/files$/, (me, [id], b) => office.saveAttachment(me.id, id, b)],
     ["POST", /^\/api\/rooms\/(\d+)\/members$/, (me, [id], b) => office.invite(me.id, id, b.memberId)],
     ["POST", /^\/api\/rooms\/(\d+)\/agent$/, (me, [id], b) => office.setAgentJoined(me.id, id, !!b.joined)],
     ["POST", /^\/api\/rooms\/(\d+)\/closed$/, (me, [id], b) => office.setClosed(me.id, id, !!b.closed)],
@@ -81,6 +106,9 @@ export function createApp(office, { demo = false, connectGemini, appDir = APP_DI
     ["POST", /^\/api\/rooms\/(\d+)\/name$/, (me, [id], b) => office.renameRoom(me.id, id, b.name)],
     ["POST", /^\/api\/rooms\/(\d+)\/only-called$/, (me, [id], b) => office.setOnlyCalled(me.id, id, !!b.onlyCalled)],
     ["POST", /^\/api\/rooms\/(\d+)\/read$/, (me, [id], b) => office.markRead(me.id, id, b.messageId)],
+    ["POST", /^\/api\/me\/name$/, (me, _, b) => office.renameMe(me.id, b.name)],
+    ["POST", /^\/api\/me\/password$/, (me, _, b) => office.setPassword(me.id, { currentPassword: b.currentPassword, newPassword: b.newPassword })],
+    ["POST", /^\/api\/me\/delete$/, (me, _, b, req, who, res) => { office.deleteOwnWebAccount(me.id); clearCookie(res); }],
     ["POST", /^\/api\/code$/, (me) => ({ code: office.newCode(me.id) })],
     ["POST", /^\/api\/jobs\/(\d+)\/decide$/, (me, [id], b) => office.decide(me.id, id, b.action, b.text)],
     ["GET", /^\/api\/state$/, (me) => office.view(me.id)],
@@ -172,12 +200,40 @@ export function createApp(office, { demo = false, connectGemini, appDir = APP_DI
     }
     if (pathname === "/robots.txt") { res.writeHead(200, { "content-type": "text/plain" }); return res.end("User-agent: *\nDisallow: /\n"); }
     if (pathname === "/api/login" && req.method === "GET") return json(200, { demo: demo ? office.db.all("SELECT id, name FROM members ORDER BY rowid") : null });
+    if (pathname === "/api/register" && req.method === "POST") {
+      if (!guard.allow(`reg:${who.ip}`, ...LIMITS.register)) throw new OfficeError(429, "Bạn tạo nhiều tài khoản quá, chờ một giờ nhé");
+      const body = await readJson(req);
+      const result = office.registerWeb({ name: body.name, password: body.password });
+      setCookie(res, result.token);
+      return json(200, result);
+    }
     if (pathname === "/api/login" && req.method === "POST") {
       const body = await readJson(req);
-      if (demo && body.demo) return json(200, { token: office.openSession(body.demo) });
+      if (demo && body.demo) {
+        const token = office.openSession(body.demo);
+        return json(200, { token });
+      }
+      if (body.name !== undefined || body.password !== undefined) {
+        const key = `${who.ip}:${String(body.name ?? "").trim().toLowerCase().slice(0, 40)}`;
+        let token = null;
+        try { token = office.loginPassword(body.name, body.password); } catch (error) { if (error.status !== 401) throw error; }
+        if (!token) {
+          if (!guard.allow(`pass:${key}`, ...LIMITS.badPass)) throw new OfficeError(429, "Sai mật khẩu quá nhiều lần, chờ 10 phút rồi thử lại");
+          throw new OfficeError(401, "Tên hoặc mật khẩu không đúng");
+        }
+        setCookie(res, token);
+        return json(200, { token });
+      }
       let token = null;
       try { token = office.login(body.code); } catch (error) { if (error.status !== 401) throw error; }
-      return json(200, { token: check(who, token, 401, "Mã không đúng") });
+      const ok = check(who, token, 401, "Mã không đúng");
+      setCookie(res, ok);
+      return json(200, { token: ok });
+    }
+    if (pathname === "/api/logout" && req.method === "POST") {
+      office.logoutSession(sessionToken(req));
+      clearCookie(res);
+      return json(200, { ok: true });
     }
 
     if (pathname === "/api/invite" && req.method === "POST") {
@@ -186,19 +242,21 @@ export function createApp(office, { demo = false, connectGemini, appDir = APP_DI
       try { look = office.lookInvite(body.token); } catch (error) { if (error.status !== 410) throw error; }
       check(who, look, 410, "Link mời đã hết hạn hoặc bị huỷ. Xin người mời link mới nhé.");
       if (!body.join) return json(200, look);
-      const member = office.memberBySession(bearer(req));
+      const member = office.memberBySession(sessionToken(req));
       if (!member && !guard.allow(`vao:${who.ip}`, ...LIMITS.join)) throw slow();
-      return json(200, office.joinInvite(body.token, member, body.name));
+      const joined = office.joinInvite(body.token, member, body.name);
+      if (joined.token) setCookie(res, joined.token);
+      return json(200, joined);
     }
 
     // Ba đường dưới đây mở cho cả người chưa có tài khoản.
     if (pathname === "/api/directory" && req.method === "GET") {
       if (!guard.allow(`la:${who.ip}`, ...LIMITS.stranger)) throw slow();
-      return json(200, { rooms: office.directory(office.memberBySession(bearer(req)), who.network), url: office.publicUrl });
+      return json(200, { rooms: office.directory(office.memberBySession(sessionToken(req)), who.network), url: office.publicUrl });
     }
     if (pathname === "/api/ask" && req.method === "POST") {
       const body = await readJson(req);
-      const member = office.memberBySession(bearer(req));
+      const member = office.memberBySession(sessionToken(req));
       if (!guard.allow(`xin:${member?.id ?? who.ip}`, ...LIMITS.ask)) throw new OfficeError(429, "Bạn xin vào nhiều phòng quá, chờ một giờ nhé");
       return json(200, office.ask({ roomId: Number(body.roomId), member, name: body.name, note: body.note, network: who.network, ip: who.ip }));
     }
@@ -207,7 +265,9 @@ export function createApp(office, { demo = false, connectGemini, appDir = APP_DI
       const { token } = await readJson(req);
       let found = null;
       try { found = office.askStatus(token); } catch (error) { if (error.status !== 410) throw error; }
-      return json(200, check(who, found, 410, "Lời xin này đã hết hạn"));
+      const ok = check(who, found, 410, "Lời xin này đã hết hạn");
+      if (ok.token) setCookie(res, ok.token);
+      return json(200, ok);
     }
 
     if (pathname.startsWith("/station/")) {
@@ -232,18 +292,29 @@ export function createApp(office, { demo = false, connectGemini, appDir = APP_DI
 
     if (pathname.startsWith("/api/")) {
       // Phiên hết hạn là chuyện thường, không tính là dò khoá; chỉ tính khi có gửi khoá lên.
-      const me = office.memberBySession(bearer(req));
-      if (!me) { if (bearer(req)) check(who, null, 401, "Bạn cần đăng nhập lại"); throw new OfficeError(401, "Bạn cần đăng nhập lại"); }
+      const key = sessionToken(req);
+      const me = office.memberBySession(key);
+      if (!me) {
+        if (cookieToken(req)) clearCookie(res);
+        if (bearer(req)) check(who, null, 401, "Bạn cần đăng nhập lại");
+        throw new OfficeError(401, "Bạn cần đăng nhập lại");
+      }
       if (!guard.allow(`nguoi:${me.id}`, ...LIMITS.perMember)) throw slow();
       if (pathname === "/api/events" && req.method === "GET") {
         const onChange = (roomId) => { if (office.canSee(me.id, roomId)) stream.send({ roomId }); };
         // Đọc trên điện thoại thì số chưa đọc trên máy tính cũng về 0.
         const onRead = (memberId) => { if (memberId === me.id) stream.send({ roomId: null }); };
-        const key = bearer(req);
-        const stream = limitedStream(req, res, me.id, () => office.memberBySession(key), () => { office.off("changed", onChange); office.off("read", onRead); });
+        office.setPresence(me.id, 1);
+        const stream = limitedStream(req, res, me.id, () => office.memberBySession(key), () => { office.off("changed", onChange); office.off("read", onRead); office.setPresence(me.id, -1); });
         office.on("changed", onChange);
         office.on("read", onRead);
         return;
+      }
+      const fileMatch = /^\/api\/rooms\/(\d+)\/files\/(anh_[\w-]+)$/.exec(pathname);
+      if (fileMatch && req.method === "GET") {
+        const { buffer, mime } = office.readAttachment(me.id, Number(fileMatch[1]), fileMatch[2]);
+        res.writeHead(200, { "content-type": mime, "content-length": buffer.length, "cache-control": "private, max-age=86400" });
+        return res.end(buffer);
       }
       // Máy của từng người lấy bản mới về rồi phát cho điện thoại và app máy tính của họ.
       const app = /^\/api\/app(\/windows)?(?:\/(\d+))?$/.exec(pathname);
@@ -256,7 +327,10 @@ export function createApp(office, { demo = false, connectGemini, appDir = APP_DI
       }
       for (const [method, pattern, run] of routes) {
         const match = method === req.method && pattern.exec(pathname);
-        if (match) return json(200, await run(me, match.slice(1).map((x) => (/^\d+$/.test(x) ? Number(x) : x)), method === "POST" ? await readJson(req) : {}, req, who));
+        if (match) {
+          const limit = /^\/api\/rooms\/\d+\/files$/.test(pathname) ? MAX_FILE_BODY : MAX_BODY;
+          return json(200, await run(me, match.slice(1).map((x) => (/^\d+$/.test(x) ? Number(x) : x)), method === "POST" ? await readJson(req, limit) : {}, req, who, res));
+        }
       }
     }
     throw new OfficeError(404, "Không có đường dẫn này");
@@ -286,7 +360,7 @@ export function start({ dbPath = join(ROOT, "data", "office.db"), demo = false, 
   const publicUrl = env.OFFICE_URL ? new URL(env.OFFICE_URL).origin : null;
   const baseUrl = publicUrl ?? `http://127.0.0.1:${port}`;
   const office = new Office({
-    db: openDb(dbPath), slack: createSlack({ token: demo ? "" : env.SLACK_BOT_TOKEN }), baseUrl, publicUrl, ...options,
+    db: openDb(dbPath), uploadDir: dbPath === ":memory:" ? null : join(ROOT, "data", "uploads"), slack: createSlack({ token: demo ? "" : env.SLACK_BOT_TOKEN }), baseUrl, publicUrl, ...options,
   });
   const connectGemini = (apiKey, save = false) => {
     if (save) writeFileSync(KEY_FILE, apiKey, { mode: 0o600 });
@@ -301,6 +375,16 @@ export function start({ dbPath = join(ROOT, "data", "office.db"), demo = false, 
   const list = (text) => (text ?? "").split(",").map((x) => x.trim()).filter(Boolean);
   const guard = createGuard({ publicUrl, gateway: defaultGateway(), proxies: list(env.OFFICE_PROXY), lanIps: list(env.OFFICE_LAN_IP) });
   const server = createApp(office, { demo, connectGemini: demo ? null : connectGemini, guard });
+  const sweep = () => {
+    try {
+      const r = office.sweepRooms();
+      if (r.warned || r.softDeleted || r.purged) console.log(`Dọn phòng: báo ${r.warned}, ẩn ${r.softDeleted}, xoá hẳn ${r.purged}`);
+    } catch (error) { console.error("Lỗi quét phòng:", error.message); }
+  };
+  sweep();
+  const sweepTimer = setInterval(sweep, SWEEP_MS);
+  sweepTimer.unref?.();
+  server.once("close", () => clearInterval(sweepTimer));
   if (env.OFFICE_BACKUP) {
     const dir = env.OFFICE_BACKUP;
     const backup = () => {

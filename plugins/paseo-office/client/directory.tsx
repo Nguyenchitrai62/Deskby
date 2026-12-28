@@ -65,7 +65,7 @@ export function FindRooms({ theme, hostId, first, waiting, send }: { theme: Them
   const rooms = found.data?.rooms ?? [];
   const ask = async (room: DirectoryRoom) => {
     setState({ busy: true, error: "" });
-    try { await send({ type: "askIn", roomId: room.id, room: room.name, name, note }); setPicked(null); setNote(""); setState({ busy: false, error: "" }); } catch (e) { setState({ busy: false, error: messageOf(e) }); }
+    try { await send({ type: "askIn", roomId: room.id, room: room.name, name, note }); setPicked(null); setNote(""); setState({ busy: false, error: "" }); void found.refetch(); } catch (e) { setState({ busy: false, error: messageOf(e) }); }
   };
   if (waiting) {
     return (

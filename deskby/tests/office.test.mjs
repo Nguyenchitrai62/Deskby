@@ -258,6 +258,16 @@ test("link mời: người mới khai tên là vào, trùng tên bị chặn, ch
   assert.ok(office.login(code));
 });
 
+test("đổi tên hiển thị: giữ nguyên mã, đổi chữ hoa/dấu của chính mình được, trùng tên người khác bị chặn", (t) => {
+  const { office } = setup(t);
+  assert.deepEqual(office.renameMe("an", "An Nguyễn"), { name: "An Nguyễn" });
+  assert.equal(office.view("an").me.name, "An Nguyễn");
+  assert.equal(office.view("an").me.id, "an");
+  assert.deepEqual(office.renameMe("an", "AN NGUYỄN"), { name: "AN NGUYỄN" });
+  assert.throws(() => office.renameMe("an", "Bình"), /Đã có người tên này/);
+  assert.throws(() => office.renameMe("an", "a"), /điền tên/);
+});
+
 test("phiên trong app: ngắt kết nối lúc làm việc không bị coi là chết, xong thì nhận việc kế tiếp, im lặng quá hạn thì chết", async (t) => {
   const { office, jobs, room, say, slackSent } = setup(t, { appTimeoutMs: 120 });
   const wait = () => {

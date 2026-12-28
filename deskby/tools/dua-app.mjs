@@ -25,7 +25,7 @@ for (const [kind, { note, name }] of Object.entries(APPS)) {
   const body = readFileSync(file);
   const text = JSON.stringify({ ...latest, size: body.length, sha256: createHash("sha256").update(body).digest("hex") });
   // Chép xong mới thay file rồi thay giấy báo. Máy nào lấy đúng lúc đang thay sẽ thấy mã băm không khớp và tự lấy lại.
-  ssh(`mkdir -p ~/src/office/data/app && cd ~/src/office/data/app && cat > ${name}.moi && mv ${name}.moi ${name}`, body);
-  ssh(`cd ~/src/office/data/app && cat > ${note}.moi && mv ${note}.moi ${note}`, text);
+  ssh(`mkdir -p ~/src/deskby/data/app && cd ~/src/deskby/data/app && cat > ${name}.moi && mv ${name}.moi ${name}`, body);
+  ssh(`cd ~/src/deskby/data/app && cat > ${note}.moi && mv ${note}.moi ${note}`, text);
   console.log(`Server đang có bản ${latest.build} cho ${kind}`);
 }

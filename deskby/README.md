@@ -12,7 +12,7 @@ agent chết thì chuyển tin sang Slack của chủ.
 ## Đặt server trên máy chủ
 
 Máy chủ cần Docker và vào được bằng SSH. Chép `noi-bo.example.json` thành `noi-bo.json`, điền tên máy, địa chỉ mọi người mở và cổng, rồi chạy `node tools/dua-server.mjs`.
-Trên máy chủ, thư mục `~/src/office` có `.env` (cấu hình), `data/` (dữ liệu phòng), `app/` (mã). Container tự bật lại khi máy khởi động.
+Trên máy chủ, thư mục `~/src/deskby` có `.env` (cấu hình), `data/` (dữ liệu phòng), `app/` (mã). Container tự bật lại khi máy khởi động.
 
 - Khoá Gemini: thêm dòng `GEMINI_API_KEY=` vào `.env` đó rồi chạy `docker compose up -d`.
 - Báo sang Slack khi agent nghỉ: thêm `SLACK_BOT_TOKEN=`.

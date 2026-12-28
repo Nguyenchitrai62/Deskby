@@ -22,6 +22,13 @@ interface UpdateModule {
 interface DesktopShell {
   /** Bản đã cài, có thể cũ hơn giao diện đang chạy. */
   build: number;
+  /** Phần nền trên chính máy này; bản app cũ hơn 0.0.2 chưa có. */
+  backend?: {
+    /** Chờ phần nền sẵn sàng rồi trả địa chỉ, `null` là máy này không có. */
+    address(): Promise<string | null>;
+    /** Mã mời dùng một lần, mỗi lần mở app chỉ xin được một lần. */
+    invite(): Promise<string>;
+  };
   update: Omit<UpdateModule, "metered"> & { verify(sha256: string): Promise<boolean> };
 }
 

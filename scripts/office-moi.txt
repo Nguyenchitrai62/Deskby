@@ -1,11 +1,7 @@
-Office đổi tên thành Deskby, bản 0.0.1. Dữ liệu và kết nối giữ nguyên
-Dùng ảnh của bạn làm nền: Cài đặt, mục Giao diện, ô "Ảnh của bạn"
-Bảy cảnh động để chọn thêm; mặc định vẫn là nền trơn
-Phòng và lịch là tính năng có sẵn của Deskby
-Sửa: bấm gửi thi thoảng không ăn; lùi từ Cài đặt lại mở thanh bên
+App Windows mở lên là tự nối vào phần nền trên máy, kể cả khi có đặt mật khẩu
+Nút "Kết nối điện thoại bằng mã QR" ở màn chính của app Windows
+Màn chào chỉ cách cài Deskby, không còn bảo cài Paseo
 ---
-Office is now called Deskby, version 0.0.1. Your data and connections stay
-Use your own photo as the background: Settings, Appearance, "Your photo"
-Seven living scenes to choose from; the plain look stays the default
-Rooms and schedules are now part of Deskby itself
-Fixed: send sometimes not responding; going back from Settings opening the side panel
+The Windows app now connects to the backend on its own computer by itself, even with a password set
+A "Connect your phone with a QR code" button on the home screen of the Windows app
+The welcome screen shows how to install Deskby and no longer asks for Paseo

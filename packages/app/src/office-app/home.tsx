@@ -1,4 +1,3 @@
-import Bell from "lucide-react-native/icons/bell";
 import Search from "lucide-react-native/icons/search";
 import { useCallback, useState } from "react";
 import { Text, View, type LayoutChangeEvent } from "react-native";
@@ -12,8 +11,6 @@ import { useKeyboardShortcutsStore } from "@/stores/keyboard-shortcuts-store";
 import type { ShortcutKey } from "@/utils/format-shortcut";
 import { navigateToAgent } from "@/utils/navigate-to-agent";
 import type { RecentChat } from "./home-store";
-import { openOfficeNews } from "./navigate";
-import { RedDot } from "./red-dot";
 import { givenName, partOfDay } from "./tabs";
 import { useOfficeText } from "./text";
 import { useOfficeHome } from "./use-office-home";
@@ -22,51 +19,26 @@ const NO_KEYS: ShortcutKey[] = [];
 /** Thấp hơn mức này (bàn phím đang mở) thì chỉ còn lời chào. */
 const ROOM_FOR_RECENT = 300;
 
-const ThemedBell = withUnistyles(Bell);
 const ThemedSearch = withUnistyles(Search);
 const ThemedSpinner = withUnistyles(LoadingSpinner);
 
-/** Tìm và chuông ở góc trên, dùng chung cho màn gốc của mọi tab. */
+/** Nút tìm ở góc trên, dùng chung cho màn gốc của mọi tab (chuông thông báo nằm sẵn ở thanh đáy). */
 export function OfficeHomeActions() {
-  const home = useOfficeHome();
   const setCommandCenterOpen = useKeyboardShortcutsStore((state) => state.setCommandCenterOpen);
   const search = useCallback(() => setCommandCenterOpen(true), [setCommandCenterOpen]);
-  const serverId = home?.serverId;
-  const openNews = useCallback(() => {
-    if (serverId) openOfficeNews(serverId);
-  }, [serverId]);
-  const news = home?.news ?? 0;
   const text = useOfficeText();
   const searchLabel = text("search");
-  const newsLabel = news > 0 ? `${text("news")} (${news})` : text("news");
   return (
-    <>
-      <HeaderToggleButton
-        accessibilityLabel={searchLabel}
-        tooltipLabel={searchLabel}
-        tooltipKeys={NO_KEYS}
-        tooltipSide="bottom"
-        onPress={search}
-        testID="office-search"
-      >
-        <ThemedSearch size={20} uniProps={foregroundIconColorMapping} />
-      </HeaderToggleButton>
-      {home ? (
-        <HeaderToggleButton
-          accessibilityLabel={newsLabel}
-          tooltipLabel={newsLabel}
-          tooltipKeys={NO_KEYS}
-          tooltipSide="bottom"
-          onPress={openNews}
-          testID="office-news"
-        >
-          <View>
-            <ThemedBell size={20} uniProps={foregroundIconColorMapping} />
-            {news > 0 ? <RedDot /> : null}
-          </View>
-        </HeaderToggleButton>
-      ) : null}
-    </>
+    <HeaderToggleButton
+      accessibilityLabel={searchLabel}
+      tooltipLabel={searchLabel}
+      tooltipKeys={NO_KEYS}
+      tooltipSide="bottom"
+      onPress={search}
+      testID="office-search"
+    >
+      <ThemedSearch size={20} uniProps={foregroundIconColorMapping} />
+    </HeaderToggleButton>
   );
 }
 

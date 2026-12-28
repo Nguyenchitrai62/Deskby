@@ -1,4 +1,5 @@
 import type { AddHostCapabilities, AddHostMethod } from "@/hosts/add-host";
+import type { OfficeTextKey } from "@/office-app/text";
 
 /** `manual` opens the methods the user types or pastes, behind the QR scanner. */
 export type ConnectAction = AddHostMethod | "manual";
@@ -50,12 +51,14 @@ const DOCKER_COMMAND = `docker run -d --name paseo \\
 
 export type InstallStepDetail =
   /** Text to copy. `copies` is what lands on the clipboard when it is more than what is shown. */
-  | { kind: "copy"; text: string; copies?: string }
+  | { kind: "copy"; text: string; copies?: string; guide?: string }
   | { kind: "download" }
   | { kind: "guide"; href: string };
 
 export interface InstallStep {
   textKey: string;
+  /** Deskby wording, shown instead of `textKey`. */
+  office?: OfficeTextKey;
   /** The label of the control the step names, so the step always matches what the user will see. */
   mentionsKey?: string;
   detail?: InstallStepDetail;
