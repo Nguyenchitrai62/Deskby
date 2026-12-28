@@ -2527,11 +2527,13 @@ const styles = StyleSheet.create((theme) => ({
     justifyContent: "center",
     paddingHorizontal: theme.spacing[6],
     gap: theme.spacing[3],
+    backgroundColor: theme.colors.surfaceContent,
   },
   errorContainer: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: theme.colors.surfaceContent,
   },
   errorText: {
     fontSize: theme.fontSize.base,

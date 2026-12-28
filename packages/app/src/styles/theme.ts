@@ -306,6 +306,10 @@ export function buildLightSemanticColors(tint: LightThemeConfig) {
     surfaceHeader: tint.surface0,
     // Nền của cả một màn. Bộ giao diện có cảnh thì để trong suốt cho thấy cảnh phía sau.
     surfacePage: tint.surface0,
+    /** Tấm nền cho vùng nội dung chính: đặc ở nền phẳng, đục cao trên cảnh để chữ không lẫn. */
+    surfaceContent: tint.surface0,
+    /** Viền mảnh quanh khung nội dung khi đứng trên cảnh; nền phẳng để trong suốt. */
+    borderContent: "transparent",
     /** Menu và bảng nổi: luôn đặc, để chữ bên dưới không xuyên qua. */
     surfacePopover: tint.surface1,
     /** Nút đứng thẳng trên nền màn: chỉ cần nền riêng khi phía sau là cảnh. */
@@ -458,6 +462,10 @@ export function buildDarkSemanticColors(tint: DarkThemeConfig) {
     surfaceWorkspace: tint.surface1,
     surfaceHeader: tint.surface1,
     surfacePage: tint.surface0,
+    /** Tấm nền cho vùng nội dung chính: đặc ở nền phẳng, đục cao trên cảnh để chữ không lẫn. */
+    surfaceContent: tint.surface0,
+    /** Viền mảnh quanh khung nội dung khi đứng trên cảnh; nền phẳng để trong suốt. */
+    borderContent: "transparent",
     /** Menu và bảng nổi: luôn đặc, để chữ bên dưới không xuyên qua. */
     surfacePopover: tint.surface1,
     /** Nút đứng thẳng trên nền màn: chỉ cần nền riêng khi phía sau là cảnh. */
@@ -859,21 +867,29 @@ export const lightTheme = buildLightTheme(lightSemanticColors);
 /** Đầu chat đục tới đâu trên cảnh; dải mờ ngay dưới nó bắt đầu từ đúng mức này. */
 export const HEADER_VEIL = 0.97;
 
-/** Mặt trang trong suốt cho thấy cảnh, thẻ và thanh bên trong như kính, menu và hộp thoại vẫn đặc. */
-function overScene<Colors extends { surfaceHover: string }>(colors: Colors, id: SceneId): Colors {
+/** Vùng nội dung chính đục tới đâu trên cảnh để chữ luôn tương phản cao kể cả khi cảnh rõ nhất. */
+export const CONTENT_VEIL = { dark: 0.9, light: 0.92 } as const;
+
+/** Mặt trang trong suốt cho thấy cảnh, vùng nội dung và thẻ đủ đục để chữ không lẫn, menu vẫn đặc. */
+function overScene<Colors extends { surfaceHover: string; border: string }>(
+  colors: Colors,
+  id: SceneId,
+): Colors {
   const { base, raised, raised2, raised3, scheme } = SCENES[id];
   const dark = scheme === "dark";
   return {
     ...colors,
     surfacePage: "transparent",
+    surfaceContent: glass(base, dark ? CONTENT_VEIL.dark : CONTENT_VEIL.light),
+    borderContent: colors.border,
     surfacePopover: raised,
-    surfaceFloating: glass(base, dark ? 0.62 : 0.7),
+    surfaceFloating: glass(base, dark ? 0.86 : 0.9),
     surfaceWorkspace: "transparent",
     surfaceHeader: glass(base, HEADER_VEIL),
-    surface1: glass(raised, dark ? 0.66 : 0.72),
-    surface2: glass(raised2, dark ? 0.74 : 0.8),
-    surfaceHover: glass(raised2, 0.6),
-    surfaceSelected: glass(raised3, dark ? 0.6 : 0.7),
+    surface1: glass(raised, dark ? 0.86 : 0.92),
+    surface2: glass(raised2, dark ? 0.92 : 0.95),
+    surfaceHover: glass(raised2, 0.68),
+    surfaceSelected: glass(raised3, dark ? 0.68 : 0.76),
     surfaceSidebar: glass(base, 0.985),
     surfaceSidebarHover: glass(raised2, 0.6),
     surfaceSidebarSelected: glass(raised3, 0.6),

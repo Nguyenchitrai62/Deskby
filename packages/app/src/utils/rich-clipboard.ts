@@ -92,8 +92,8 @@ export function createCodeClipboardContent(
 export async function writeMarkdownToRichClipboard(
   markdown: string,
   environment: MarkdownClipboardEnvironment,
-): Promise<void> {
-  await writeClipboardContent(createMarkdownClipboardContent(markdown), environment);
+): Promise<boolean> {
+  return writeClipboardContent(createMarkdownClipboardContent(markdown), environment);
 }
 
 /**

@@ -7,12 +7,12 @@ import { ActivityIndicator, Pressable, View } from "react-native";
 import { WORKDAYS, describeRule, parseRule } from "../shared/rule";
 import type { Job, Place, Rule, Run } from "../shared/work";
 import { useKeyboardSpace } from "./keyboard";
-import { Button, Card, Chip, Field, IconButton, T, Toggle, clock, dayName, messageOf, shortTime, type Theme } from "./ui";
+import { Button, Card, Chip, ContentSheet, Field, IconButton, T, Toggle, clock, dayName, messageOf, paneFrame, shortTime, type Theme } from "./ui";
 import { FolderBrowser, nameOf } from "./folder-picker";
 import { StartupToggle } from "./settings";
 import { useWork } from "./work-data";
 import { tr, trText } from "../shared/text.ts";
-import { pageColor } from "./look";
+import { contentSurface, pageColor } from "./look";
 
 type Act = ReturnType<typeof useWork>["act"];
 const MORNING: Rule = { type: "at", hour: 8, minute: 30, days: [] };
@@ -158,12 +158,12 @@ export function ScheduleScreen({ theme, host, layout, params, openScreen, naviga
   // Màn rộng thì mở sẵn lịch sắp chạy nhất, khỏi để nửa màn trống.
   const next = narrow || params.job ? undefined : view?.jobs.reduce<Job | undefined>((best, j) => (!best || Number(j.enabled) > Number(best.enabled) || (j.enabled === best.enabled && (j.nextAt ?? Infinity) < (best.nextAt ?? Infinity)) ? j : best), undefined);
   useEffect(() => { if (next) go({ job: next.id, name: next.title }); }, [next?.id]);
-  if (!view) return <View style={{ flex: 1, padding: 20, backgroundColor: pageColor(theme.colors.surface0) }}><T theme={theme} tone={error ? "danger" : "muted"}>{error ? messageOf(error) : tr`Đang mở...`}</T></View>;
+  if (!view) return <View style={{ flex: 1, padding: 20, backgroundColor: contentSurface(theme.colors.surface0) }}><T theme={theme} tone={error ? "danger" : "muted"}>{error ? messageOf(error) : tr`Đang mở...`}</T></View>;
   const job = view.jobs.find((j) => j.id === params.job);
   const waits = Object.entries(view.resume.waiting);
   const single = !view.jobs.length;
-  const list = (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={single ? { padding: 14, paddingBottom: 32, gap: 14, maxWidth: 760, width: "100%", alignSelf: "center" } : { padding: 8, paddingBottom: 24, gap: 2 }}>
+  const listItems = (
+    <>
       {view.jobs.length ? (
         <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 12, minHeight: 48 }}>
           <T theme={theme} tone="muted" size={13} style={{ flex: 1 }}>{view.jobs.filter((j) => j.enabled).length}{tr` lịch đang bật`}</T>
@@ -197,13 +197,28 @@ export function ScheduleScreen({ theme, host, layout, params, openScreen, naviga
         <Toggle theme={theme} label={tr`Tự chạy tiếp khi hết hạn mức`} hint={tr`Áp dụng cho mọi chat trên máy này`} value={view.resume.enabled} onChange={(enabled) => { void act({ type: "autoResume", enabled }); }} />
         <StartupToggle theme={theme} hostId={host.id} />
       </Card></View>
+    </>
+  );
+  const list = (
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={single ? { padding: 14, paddingBottom: 32, maxWidth: 760, width: "100%", alignSelf: "center" } : { padding: 8, paddingBottom: 24, gap: 2 }}>
+      {single ? <ContentSheet theme={theme} compact={narrow} gap={14}>{listItems}</ContentSheet> : listItems}
     </ScrollView>
   );
   const detail = job ? <JobDetail key={job.id} theme={theme} job={job} act={act} openChat={openChat} onEdit={() => setEditing({ job, key: Date.now() })} onBack={narrow ? () => go({}) : undefined} /> : null;
+  const detailFrame = paneFrame(theme, narrow);
+  const emptyWide = single && !narrow;
   return (
     <View ref={frame} collapsable={false} style={{ flex: 1, flexDirection: "row", backgroundColor: pageColor(theme.colors.surface0), paddingBottom: space }}>
-      {(narrow || single) && detail ? null : <View style={narrow || single ? { flex: 1 } : { width: 300, borderRightWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>{list}</View>}
-      {detail ? <View style={{ flex: 1 }}>{detail}</View> : null}
+      {(narrow || single) && detail ? null : (
+        <View style={narrow || single ? { flex: 1, backgroundColor: emptyWide ? "transparent" : contentSurface(theme.colors.surface0) } : { width: 300, borderRightWidth: 1, borderColor: theme.colors.border, backgroundColor: contentSurface(theme.colors.surface0) }}>
+          {list}
+        </View>
+      )}
+      {detail ? (
+        <View style={detailFrame.outer}>
+          <View style={detailFrame.inner}>{detail}</View>
+        </View>
+      ) : null}
       {editing ? <JobEditor key={editing.key} theme={theme} job={editing.job} places={view.places} open onClose={() => setEditing(null)} act={act} onSaved={(id) => go({ job: id })} /> : null}
     </View>
   );

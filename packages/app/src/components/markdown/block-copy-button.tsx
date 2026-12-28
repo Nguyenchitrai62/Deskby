@@ -45,9 +45,10 @@ export const BlockCopyButton = memo(function BlockCopyButton({
 }: BlockCopyButtonProps) {
   const compact = useIsCompactFormFactor();
   const [focused, setFocused] = useState(false);
+  const [copied, setCopied] = useState(false);
   const focus = useCallback(() => setFocused(true), []);
   const blur = useCallback(() => setFocused(false), []);
-  const shown = visible || focused;
+  const shown = visible || focused || copied;
   return (
     <View style={styles.corner(compact)} dataSet={markdownCopyDataSet.ignore}>
       <CopyIconButton
@@ -55,6 +56,7 @@ export const BlockCopyButton = memo(function BlockCopyButton({
         label={label}
         onFocus={focus}
         onBlur={blur}
+        onCopiedChange={setCopied}
         style={shown ? styles.shown : styles.hidden}
       />
     </View>

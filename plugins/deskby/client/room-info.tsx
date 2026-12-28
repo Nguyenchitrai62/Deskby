@@ -30,7 +30,7 @@ export function InviteModal({ theme, room, send, open, onClose, reach, url }: Pr
   const hidden = room.visibility === "hidden";
   const address = room.link ?? `${url}/#phong-${room.id}`;
   const share = (text: string) => run(async () => {
-    if (Platform.OS === "web") { await copyText(text); toast.show(tr`Đã chép link`); } else await Share.share({ message: tr`Mời bạn vào phòng "${room.name}":\n${text}` });
+    if (Platform.OS === "web") { await copyText(text); toast.show(tr`Đã chép link`, { variant: "success" }); } else await Share.share({ message: tr`Mời bạn vào phòng "${room.name}":\n${text}` });
   });
   const shareButton = (text: string, label: string) => <Button theme={theme} kind="primary" icon={Platform.OS === "web" ? "Copy" : "Share2"} label={label} disabled={busy} onPress={() => { void share(text); }} />;
   const n = Number(count);

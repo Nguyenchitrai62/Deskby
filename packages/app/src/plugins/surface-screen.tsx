@@ -315,7 +315,11 @@ export function PluginSurfaceScreenView({
 
   return (
     <View style={styles.screen}>
-      {compact ? compactHeader : <ScreenHeader left={headerLeft} right={headerRight} />}
+      {compact ? (
+        <View style={styles.compactHeaderBackdrop}>{compactHeader}</View>
+      ) : (
+        <ScreenHeader left={headerLeft} right={headerRight} />
+      )}
       <BottomSafeAreaInset style={styles.body} testID="plugin-surface-body">
         {plugin && surface ? (
           <SurfaceErrorBoundary
@@ -408,6 +412,9 @@ const styles = StyleSheet.create((theme) => ({
   screen: {
     flex: 1,
     backgroundColor: theme.colors.surfacePage,
+  },
+  compactHeaderBackdrop: {
+    backgroundColor: theme.colors.surfaceContent,
   },
   body: {
     flex: 1,

@@ -491,12 +491,11 @@ async function listSessions(
   state: AcpConnectionState,
   signal: AbortSignal,
 ): Promise<void> {
-  const extraScanDeadline = performance.now() + EXTRA_SESSION_SCAN_BUDGET_MS;
   await withRequestRuntime(state, {
     boundarySessionId: "sessions",
     signal,
     async run(runtime) {
-      const query = { cwd: input.cwd, limit: input.limit, extraScanDeadline };
+      const query = { cwd: input.cwd, limit: input.limit };
       const [own, ...others] = await Promise.all([
         runtime.listSessions(query),
         ...availableStores(state).map((store) => listExtraStore(state, store, query, signal)),
@@ -527,7 +526,7 @@ interface StoredSession {
   store: string | undefined;
 }
 
-const EXTRA_STORE_TIMEOUT_MS = 15_000;
+const EXTRA_STORE_TIMEOUT_MS = 30_000;
 
 function availableStores(state: AcpConnectionState): AcpSessionStore[] {
   const { launch, options } = state;
@@ -539,10 +538,12 @@ function availableStores(state: AcpConnectionState): AcpSessionStore[] {
 async function listExtraStore(
   state: AcpConnectionState,
   store: AcpSessionStore,
-  query: { cwd?: string; limit?: number; extraScanDeadline: number },
+  query: { cwd?: string; limit?: number },
   signal: AbortSignal,
 ): Promise<StoredSession[]> {
   let runtime: AcpRuntime | null = null;
+  const closeOnAbort = () => void runtime?.close().catch(() => undefined);
+  signal.addEventListener("abort", closeOnAbort, { once: true });
   try {
     runtime = await AcpRuntime.start({
       options: state.options,
@@ -563,6 +564,7 @@ async function listExtraStore(
     if (!signal.aborted) console.error(`Failed to list sessions in ${store.id}`, error);
     return [];
   } finally {
+    signal.removeEventListener("abort", closeOnAbort);
     await runtime?.close().catch(() => undefined);
   }
 }
@@ -1458,23 +1460,20 @@ class AcpRuntime {
   }
 
   /** Selects the most recent sessions from a bounded scan of the provider's pages. */
-  async listSessions({
-    cwd,
-    limit,
-    extraScanDeadline,
-  }: {
-    cwd?: string;
-    limit?: number;
-    extraScanDeadline: number;
-  }): Promise<SessionInfo[]> {
+  async listSessions({ cwd, limit }: { cwd?: string; limit?: number }): Promise<SessionInfo[]> {
     const wanted = Math.min(limit ?? SESSION_SCAN_LIMIT, SESSION_SCAN_LIMIT);
     const sessions: SessionInfo[] = [];
     let cursor: string | undefined;
+    // Start the extra-page scan budget only after the first page returns so process startup
+    // (and cold extra-store launches) do not exhaust the budget before page 2 is requested.
+    let extraScanDeadline: number | undefined;
     // ACP does not guarantee that sessions arrive in recency order.
     for (let pages = 0; pages < SESSION_SCAN_LIMIT; pages += 1) {
-      // Once we have enough rows, pages can improve the order only within the original budget.
+      // Once we have enough rows, pages can improve the order only within the extra-page budget.
       const remainingMs =
-        cursor && sessions.length >= wanted ? extraScanDeadline - performance.now() : undefined;
+        cursor && sessions.length >= wanted && extraScanDeadline !== undefined
+          ? extraScanDeadline - performance.now()
+          : undefined;
       if (remainingMs !== undefined && remainingMs <= 0) break;
       const request = this.call(this.connection.listSessions({ cwd, cursor }));
       const page =
@@ -1487,6 +1486,7 @@ class AcpRuntime {
       sessions.push(...page.sessions.slice(0, SESSION_SCAN_LIMIT - sessions.length));
       cursor = page.nextCursor ?? undefined;
       if (!cursor || sessions.length === SESSION_SCAN_LIMIT) break;
+      extraScanDeadline ??= performance.now() + EXTRA_SESSION_SCAN_BUDGET_MS;
     }
     return sessions.sort((a, b) => sessionUpdatedAt(b) - sessionUpdatedAt(a)).slice(0, wanted);
   }

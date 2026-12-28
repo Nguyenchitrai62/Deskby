@@ -4,6 +4,7 @@ import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Platform, Pressable, Switch, Text, View, type TextProps } from "react-native";
 import { tr, trText } from "../shared/text.ts";
 import { useReveal } from "./keyboard";
+import { contentSurface, hasScene, pageColor } from "./look";
 
 export type Theme = PluginScreenProps["theme"];
 
@@ -101,6 +102,31 @@ export function Toggle({ theme, label, hint, value, onChange, disabled }: { them
 /** `flush`: thẻ chứa các dòng bấm được, dòng tự có lề riêng. */
 export function Card({ theme, children, accent, flush }: { theme: Theme; children: ReactNode; accent?: boolean; flush?: boolean }) {
   return <View style={{ backgroundColor: theme.colors.surface1, borderColor: accent ? theme.colors.accent : theme.colors.border, borderWidth: 1, borderRadius: 16, padding: flush ? 6 : 14, gap: flush ? 2 : 10 }}>{children}</View>;
+}
+
+/** Nền của màn cuộn: trên điện thoại phủ tấm nền tương phản, trên máy tính giữ trong suốt quanh khung giữa. */
+export const scrollPageBackground = (theme: Theme, compact: boolean) =>
+  compact ? contentSurface(theme.colors.surface0) : pageColor(theme.colors.surface0);
+
+/** Khung nội dung ở giữa trên màn rộng khi có cảnh nền; nền phẳng và điện thoại giữ gọn không thêm khung thừa. */
+export function ContentSheet({ theme, compact, gap = 16, children }: { theme: Theme; compact: boolean; gap?: number; children: ReactNode }) {
+  if (compact || !hasScene()) return <View style={{ gap }}>{children}</View>;
+  return (
+    <View style={{ backgroundColor: contentSurface(theme.colors.surface0), borderColor: theme.colors.border, borderWidth: 1, borderRadius: 20, padding: 18, gap }}>
+      {children}
+    </View>
+  );
+}
+
+/** Khung cho nửa chi tiết của màn hai cột (phòng, lịch): nổi bo góc trên cảnh máy tính, phủ gọn trên điện thoại. */
+export function paneFrame(theme: Theme, narrow: boolean) {
+  const sheet = contentSurface(theme.colors.surface0);
+  if (narrow) return { outer: { flex: 1, backgroundColor: sheet }, inner: { flex: 1 } } as const;
+  const framed = hasScene();
+  return {
+    outer: { flex: 1, padding: framed ? 10 : 0 },
+    inner: { flex: 1, backgroundColor: sheet, ...(framed && { borderRadius: 18, borderWidth: 1, borderColor: theme.colors.border, overflow: "hidden" as const }) },
+  } as const;
 }
 
 /** Màu cố định theo tên, để nhìn lướt là biết ai. */

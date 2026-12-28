@@ -55,8 +55,10 @@ export function DeskbyGreeting() {
   const recent = home && height >= ROOM_FOR_RECENT ? home.recent : [];
   return (
     <View style={styles.space} onLayout={measure} pointerEvents="box-none">
-      <PaseoLogo size={52} />
-      <Text style={styles.greeting}>{hello}</Text>
+      <View style={styles.hero} pointerEvents="none">
+        <PaseoLogo size={52} />
+        <Text style={styles.greeting}>{hello}</Text>
+      </View>
       {home && recent.length > 0 ? (
         <View style={styles.recent} testID="deskby-recent">
           {recent.map((chat) => (
@@ -104,6 +106,20 @@ const styles = StyleSheet.create((theme) => ({
     gap: theme.spacing[4],
     paddingHorizontal: theme.spacing[4],
   },
+  hero: {
+    alignItems: "center",
+    gap: theme.spacing[3],
+    ...(theme.scene
+      ? {
+          backgroundColor: theme.colors.surfaceFloating,
+          borderWidth: theme.borderWidth[1],
+          borderColor: theme.colors.borderContent,
+          borderRadius: theme.borderRadius["2xl"],
+          paddingHorizontal: theme.spacing[6],
+          paddingVertical: theme.spacing[4],
+        }
+      : {}),
+  },
   greeting: {
     fontSize: 27,
     lineHeight: 36,
@@ -123,6 +139,12 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.spacing[4],
     borderRadius: 23,
     backgroundColor: theme.colors.surface1,
+    ...(theme.scene
+      ? {
+          borderWidth: theme.borderWidth[1],
+          borderColor: theme.colors.borderContent,
+        }
+      : {}),
   },
   rowPressed: {
     backgroundColor: theme.colors.surface2,

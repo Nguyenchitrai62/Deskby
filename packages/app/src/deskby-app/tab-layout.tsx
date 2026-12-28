@@ -165,7 +165,9 @@ const styles = StyleSheet.create((theme) => ({
   },
   bar: {
     flexDirection: "row",
-    backgroundColor: theme.colors.surfacePage,
+    backgroundColor: theme.colors.surfaceContent,
+    borderTopWidth: theme.scene ? theme.borderWidth[1] : 0,
+    borderTopColor: theme.colors.borderContent,
     paddingHorizontal: theme.spacing[2],
   },
   tab: {

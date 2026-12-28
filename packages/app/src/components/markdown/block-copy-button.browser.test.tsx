@@ -1,6 +1,7 @@
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { within } from "@testing-library/dom";
+import { UnistylesRuntime } from "react-native-unistyles";
 import { userEvent } from "vitest/browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nextProvider } from "react-i18next";
@@ -12,9 +13,10 @@ import { BlockCopyButton } from "./block-copy-button";
 const LABEL = "Copy quote";
 
 let errors: string[] = [];
+let copiedToasts: Array<string | undefined> = [];
 const toast: ToastApi = {
   show: () => () => {},
-  copied: () => {},
+  copied: (label) => copiedToasts.push(label),
   error: (message) => errors.push(message),
 };
 
@@ -25,14 +27,16 @@ describe("BlockCopyButton", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("en");
     errors = [];
+    copiedToasts = [];
     host = document.createElement("div");
     document.body.append(host);
     root = createRoot(host);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     flushSync(() => root.unmount());
     host.remove();
+    await i18n.changeLanguage("en");
   });
 
   function render(onCopy: () => Promise<boolean>, visible = true) {
@@ -51,7 +55,7 @@ describe("BlockCopyButton", () => {
     return within(host).getByRole("button", { name });
   }
 
-  it("shows Copied after a write and returns to its label", async () => {
+  it("shows a visible Copied pill, success check icon, and toast after a write, then resets", async () => {
     let calls = 0;
     render(async () => {
       calls += 1;
@@ -59,10 +63,37 @@ describe("BlockCopyButton", () => {
     });
 
     await userEvent.click(button());
-    await vi.waitFor(() => expect(button("Copied")).toBeTruthy());
+    await vi.waitFor(() => {
+      const copiedButton = button("Copied");
+      expect(copiedButton.textContent).toContain("Copied");
+      const checkIcon = copiedButton.querySelector('[data-icon="Check"]');
+      expect(checkIcon).not.toBeNull();
+      expect(checkIcon?.getAttribute("color")).toBe(
+        UnistylesRuntime.getTheme().colors.statusSuccess,
+      );
+    });
+    expect(copiedToasts).toEqual([undefined]);
+
+    // Stays visible while the confirmation pill is shown, even after hover ends.
+    render(async () => true, false);
+    expect(getComputedStyle(button("Copied")).opacity).toBe("1");
+
     await vi.waitFor(() => expect(button()).toBeTruthy(), { timeout: 2500 });
+    expect(button().textContent).toBe("");
     expect(calls).toBe(1);
     expect(errors).toEqual([]);
+  });
+
+  it("shows the Vietnamese Copied pill label when Vietnamese is active", async () => {
+    await i18n.changeLanguage("vi");
+    render(async () => true);
+
+    await userEvent.click(button());
+    await vi.waitFor(() => {
+      const copiedButton = button("Đã chép");
+      expect(copiedButton.textContent).toContain("Đã chép");
+    });
+    expect(copiedToasts).toEqual([undefined]);
   });
 
   it.each([
@@ -82,10 +113,12 @@ describe("BlockCopyButton", () => {
 
     await userEvent.click(button());
     await vi.waitFor(() => expect(errors).toEqual(["Unable to copy"]));
+    expect(copiedToasts).toEqual([]);
     expect(within(host).queryByRole("button", { name: "Copied" })).toBeNull();
 
     await userEvent.click(button());
     await vi.waitFor(() => expect(button("Copied")).toBeTruthy());
+    expect(copiedToasts).toEqual([undefined]);
     expect(calls).toBe(2);
   });
 
@@ -105,6 +138,7 @@ describe("BlockCopyButton", () => {
 
     finish(true);
     await vi.waitFor(() => expect(button("Copied")).toBeTruthy());
+    expect(copiedToasts).toEqual([undefined]);
     expect(calls).toBe(1);
   });
 

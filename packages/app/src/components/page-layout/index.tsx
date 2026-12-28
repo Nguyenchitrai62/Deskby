@@ -77,7 +77,7 @@ export function PageLayout({
   }
 
   return (
-    <View style={styles.container}>
+    <View style={isCompact ? styles.containerCompact : styles.container}>
       {isCompact ? (
         <BackHeader title={title} onBack={onBack} rightContent={actions} />
       ) : (
@@ -90,7 +90,12 @@ export function PageLayout({
         contentContainerStyle={scrollContentStyle}
         testID={testID}
       >
-        <View style={width === "wide" ? styles.contentWide : styles.content}>
+        <View
+          style={[
+            width === "wide" ? styles.contentWide : styles.content,
+            !isCompact && styles.contentFramed,
+          ]}
+        >
           {pageHeader}
           <PageTitleContext.Provider value={title}>{children}</PageTitleContext.Provider>
         </View>
@@ -187,6 +192,10 @@ const styles = StyleSheet.create((theme) => ({
     flex: 1,
     backgroundColor: theme.colors.surfacePage,
   },
+  containerCompact: {
+    flex: 1,
+    backgroundColor: theme.colors.surfaceContent,
+  },
   scroll: {
     flex: 1,
   },
@@ -204,6 +213,17 @@ const styles = StyleSheet.create((theme) => ({
     maxWidth: PAGE_LAYOUT_WIDE_MAX_WIDTH,
     alignSelf: "center",
   },
+  contentFramed: theme.scene
+    ? {
+        backgroundColor: theme.colors.surfaceContent,
+        borderWidth: theme.borderWidth[1],
+        borderColor: theme.colors.borderContent,
+        borderRadius: theme.borderRadius["2xl"],
+        marginTop: theme.spacing[2],
+        marginBottom: theme.spacing[6],
+        padding: theme.spacing[6],
+      }
+    : {},
   titleBlock: {
     marginBottom: theme.spacing[6],
   },

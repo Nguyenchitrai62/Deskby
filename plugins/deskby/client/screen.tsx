@@ -14,9 +14,9 @@ import { AskCard, FindRooms, VISIBILITY, VisibilityPicker } from "./directory";
 import { JoinServer } from "./join-server";
 import { InviteModal, RoomInfo } from "./room-info";
 import { AGENT_STATUS, MODES, AgentForm } from "./setup";
-import { Avatar, Badge, Button, Card, Field, IconButton, T, messageOf, shortTime, type Theme } from "./ui";
+import { Avatar, Badge, Button, Card, ContentSheet, Field, IconButton, T, messageOf, paneFrame, scrollPageBackground, shortTime, type Theme } from "./ui";
 import { tr, trText } from "../shared/text.ts";
-import { pageColor } from "./look";
+import { contentSurface, pageColor } from "./look";
 
 const STATUS = { unset: "", get connecting() { return tr`Đang nối server Deskby...`; }, online: "", get offline() { return tr`Mất kết nối server Deskby, đang thử lại...`; }, get denied() { return tr`Máy này không còn trong tài khoản phòng, có thể vừa bị gỡ từ máy khác. Vào lại bằng mã thêm thiết bị hoặc tên mới.`; } };
 type Go = (next: Record<string, string>) => void;
@@ -117,15 +117,17 @@ function Rooms({ theme, wide, view, hostId, send, roomId, tab, go, onAdd }: { th
   );
   // Chưa ở phòng nào: một cột, nói rõ làm gì tiếp, không chia khung trống.
   if (empty) return (
-    <FormScroll contentContainerStyle={{ padding: 16, paddingTop: wide ? 48 : 16, paddingBottom: 32, gap: 20, maxWidth: 560, width: "100%", alignSelf: "center" }}>
-      {cards}
-      <View style={{ gap: 6 }}>
-        <T theme={theme} bold size={22}>{tr`Bạn chưa ở phòng nào`}</T>
-        <T theme={theme} tone="muted">{tr`Tạo phòng cho một việc rồi mời người liên quan, hoặc vào một phòng có sẵn bên dưới.`}</T>
-      </View>
-      <View style={{ flexDirection: "row" }}><Button theme={theme} grow={!wide} kind="primary" icon="Plus" label={tr`Tạo phòng hoặc nhập link mời`} onPress={onAdd} /></View>
-      <FindRooms theme={theme} hostId={hostId} me={state.me} send={send} onRoom={openRoom} card />
-      <Card theme={theme} flush>{mine}</Card>
+    <FormScroll contentContainerStyle={{ padding: 16, paddingTop: wide ? 48 : 16, paddingBottom: 32, maxWidth: 560, width: "100%", alignSelf: "center" }}>
+      <ContentSheet theme={theme} compact={!wide} gap={20}>
+        {cards}
+        <View style={{ gap: 6 }}>
+          <T theme={theme} bold size={22}>{tr`Bạn chưa ở phòng nào`}</T>
+          <T theme={theme} tone="muted">{tr`Tạo phòng cho một việc rồi mời người liên quan, hoặc vào một phòng có sẵn bên dưới.`}</T>
+        </View>
+        <View style={{ flexDirection: "row" }}><Button theme={theme} grow={!wide} kind="primary" icon="Plus" label={tr`Tạo phòng hoặc nhập link mời`} onPress={onAdd} /></View>
+        <FindRooms theme={theme} hostId={hostId} me={state.me} send={send} onRoom={openRoom} card />
+        <Card theme={theme} flush>{mine}</Card>
+      </ContentSheet>
     </FormScroll>
   );
   return (
@@ -183,16 +185,18 @@ export function DeskbyScreen({ theme, host, layout, params, openScreen, navigati
   const latest = narrow || roomId !== null || tab ? undefined : view?.state?.rooms.reduce<RoomRow | undefined>((best, r) => (!best || (r.last?.created ?? r.created) > (best.last?.created ?? best.created) ? r : best), undefined);
   useEffect(() => { if (latest) openScreen({ screenId: "deskby", params: { room: String(latest.id), name: latest.name } }); }, [latest?.id, openScreen]);
 
-  if (!view) return <View style={{ ...page, padding: 20 }}><T theme={theme} tone={deskby.view.error ? "danger" : "muted"}>{deskby.view.error ? messageOf(deskby.view.error) : tr`Đang mở...`}</T></View>;
+  if (!view) return <View style={{ flex: 1, backgroundColor: contentSurface(theme.colors.surface0), padding: 20 }}><T theme={theme} tone={deskby.view.error ? "danger" : "muted"}>{deskby.view.error ? messageOf(deskby.view.error) : tr`Đang mở...`}</T></View>;
   if (!view.state || view.status === "denied") {
     return (
-      <FormScroll style={page} contentContainerStyle={{ padding: 20, gap: 16, maxWidth: 520, width: "100%", alignSelf: "center" }}>
-        <Icon name="MessagesSquare" size={36} color={theme.colors.accent} />
-        <T theme={theme} bold size={20}>{tr`Phòng chung cho người và agent`}</T>
-        <T theme={theme} tone={view.status === "denied" || view.status === "offline" ? "danger" : "muted"}>{STATUS[view.status] || tr`Nhờ một việc trong phòng, agent của người phụ trách xem ngay. Phòng nằm trên một máy chủ riêng, nhập địa chỉ để vào.`}</T>
-        {view.claiming ? <Claiming theme={theme} name={view.claiming.name} send={deskby.send} />
-          : view.status === "unset" || view.status === "denied" ? <JoinServer key={view.status} theme={theme} host={host.label} url={view.url} onDone={(id) => { void deskby.refresh(); go(id ? { room: String(id) } : {}); }} />
-          : <Button theme={theme} label={tr`Đổi máy chủ`} onPress={() => { void deskby.send({ type: "leaveServer" }); }} />}
+      <FormScroll style={{ flex: 1, backgroundColor: scrollPageBackground(theme, narrow) }} contentContainerStyle={{ padding: 20, maxWidth: 520, width: "100%", alignSelf: "center" }}>
+        <ContentSheet theme={theme} compact={narrow} gap={16}>
+          <Icon name="MessagesSquare" size={36} color={theme.colors.accent} />
+          <T theme={theme} bold size={20}>{tr`Phòng chung cho người và agent`}</T>
+          <T theme={theme} tone={view.status === "denied" || view.status === "offline" ? "danger" : "muted"}>{STATUS[view.status] || tr`Nhờ một việc trong phòng, agent của người phụ trách xem ngay. Phòng nằm trên một máy chủ riêng, nhập địa chỉ để vào.`}</T>
+          {view.claiming ? <Claiming theme={theme} name={view.claiming.name} send={deskby.send} />
+            : view.status === "unset" || view.status === "denied" ? <JoinServer key={view.status} theme={theme} host={host.label} url={view.url} onDone={(id) => { void deskby.refresh(); go(id ? { room: String(id) } : {}); }} />
+            : <Button theme={theme} label={tr`Đổi máy chủ`} onPress={() => { void deskby.send({ type: "leaveServer" }); }} />}
+        </ContentSheet>
       </FormScroll>
     );
   }
@@ -241,12 +245,18 @@ export function DeskbyScreen({ theme, host, layout, params, openScreen, navigati
     </View>
   );
 
+  const detailFrame = paneFrame(theme, narrow);
+  const emptyWide = !narrow && !state.rooms.length;
   return (
     <View onLayout={onLayout} style={{ ...page, flexDirection: "row" }}>
-      {single && detail ? null : <View style={single ? { flex: 1 } : { width: 300, borderRightWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>{list}</View>}
+      {single && detail ? null : (
+        <View style={single ? { flex: 1, backgroundColor: emptyWide ? "transparent" : contentSurface(theme.colors.surface0) } : { width: 300, borderRightWidth: 1, borderColor: theme.colors.border, backgroundColor: contentSurface(theme.colors.surface0) }}>
+          {list}
+        </View>
+      )}
       {single && !detail ? null : (
-        <View style={{ flex: 1 }}>
-          {detail}
+        <View style={detailFrame.outer}>
+          <View style={detailFrame.inner}>{detail}</View>
         </View>
       )}
       <AddModal theme={theme} host={host.label} url={view.url} open={dialog === "add"} onClose={() => setDialog(null)} send={deskby.send} me={state.me.name} onRoom={(id, name) => go({ room: String(id), ...(name && { name }) })} />

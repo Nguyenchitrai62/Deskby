@@ -462,4 +462,38 @@ describe("built-in themes", () => {
     expect(paintedOver(pureBlack.surface0, pureBlack.borderAccent)).toBe("#161616");
     expect(paintedOver(pureBlack.surface0, pureBlack.borderFocus)).toBe("#252525");
   });
+
+  it.each(
+    THEME_OPTIONS.flatMap((option) =>
+      "theme" in option ? [{ name: option.name, theme: option.theme as Theme }] : [],
+    ),
+  )(
+    "$name keeps primary and muted text readable on surfaceContent, surface1, and floating surfaces even over worst-case backdrops",
+    ({ theme }) => {
+      const { colors } = theme;
+      const worstBackdrop = theme.colorScheme === "dark" ? "#ffffff" : "#000000";
+      const contentSurface = theme.scene
+        ? paintedOver(worstBackdrop, colors.surfaceContent)
+        : colors.surfaceContent;
+      const cardSurface = theme.scene
+        ? paintedOver(worstBackdrop, colors.surface1)
+        : colors.surface1;
+
+      expect(contrastRatio(colors.foreground, contentSurface)).toBeGreaterThanOrEqual(7);
+      expect(contrastRatio(colors.foregroundMuted, contentSurface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(colors.foreground, cardSurface)).toBeGreaterThanOrEqual(7);
+      expect(contrastRatio(colors.foregroundMuted, cardSurface)).toBeGreaterThanOrEqual(4.5);
+
+      if (theme.scene) {
+        expect(colors.surfaceContent).toMatch(/^rgba\(/);
+        expect(colors.borderContent).toBe(colors.border);
+        const floatingSurface = paintedOver(worstBackdrop, colors.surfaceFloating);
+        expect(contrastRatio(colors.foreground, floatingSurface)).toBeGreaterThanOrEqual(7);
+        expect(contrastRatio(colors.foregroundMuted, floatingSurface)).toBeGreaterThanOrEqual(4.5);
+      } else {
+        expect(colors.surfaceContent).toBe(colors.surface0);
+        expect(colors.borderContent).toBe("transparent");
+      }
+    },
+  );
 });

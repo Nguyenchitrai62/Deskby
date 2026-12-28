@@ -39,6 +39,12 @@ Less typing, and the small annoyances of 0.0.3 fixed. Installs over 0.0.3.
 - The first message of a new user failed with "select a model"; an installed agent is now chosen
 - Limits kept showing the old percentage for minutes after they had reset
 - A chat waiting for its limit to reset could lose its turn when a background task finished
+- Bold, italic, strikethrough and inline code in room messages people write now render properly in both the app and the room website
+- Settings → Notifications no longer shows internal plugin names under the Rooms and schedules switch
+- Copy buttons in chat messages and code blocks now show clear confirmation (green check, "Copied" feedback, and touch haptics on mobile)
+- Content areas over scenes and custom photos now sit on a high-contrast tinted surface so text stays readable on every theme, and floating pills/jump buttons no longer blend into scrolling text
+- Antigravity session import no longer drops app and IDE sessions on Windows when `HOME` differs from `USERPROFILE` or when cold-starting multiple stores
+- Windows desktop in-app updates now stop the bundled daemon cleanly and close processes inside the install folder before installing, preventing silent aborts
 
 ## 0.0.3 - 2026-12-28
 

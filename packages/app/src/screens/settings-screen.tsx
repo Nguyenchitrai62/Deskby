@@ -1808,7 +1808,10 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
   // Mobile root: full-screen sidebar-as-list.
   if (isCompactLayout && view.kind === "root") {
     return (
-      <View style={[styles.container, COMPACT_ROOT_TOUCH_STYLE]} onLayout={onContentLayout}>
+      <View
+        style={[styles.compactRootContainer, COMPACT_ROOT_TOUCH_STYLE]}
+        onLayout={onContentLayout}
+      >
         <BackHeader title={t("settings.title")} onBack={handleBackToWorkspace} />
         <ScrollView
           style={[styles.scrollView, COMPACT_ROOT_TOUCH_STYLE]}
@@ -1870,7 +1873,7 @@ export default function SettingsScreen({ view, onContentLayout }: SettingsScreen
 const styles = StyleSheet.create((theme) => ({
   loadingContainer: {
     flex: 1,
-    backgroundColor: theme.colors.surfacePage,
+    backgroundColor: theme.colors.surfaceContent,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1881,6 +1884,10 @@ const styles = StyleSheet.create((theme) => ({
   container: {
     flex: 1,
     backgroundColor: theme.colors.surfacePage,
+  },
+  compactRootContainer: {
+    flex: 1,
+    backgroundColor: theme.colors.surfaceContent,
   },
   scrollView: {
     flex: 1,

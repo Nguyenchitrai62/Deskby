@@ -1,11 +1,15 @@
+Agent trong phòng có thể xem máy, chạy lệnh chỉ đọc và ssh tới máy bạn chọn, kèm nhật ký từng lượt trên máy
 Chọn folder bằng cách bấm, khỏi gõ đường dẫn; Agent của tôi lưu ngay khi chọn
-Ô soạn chat trên máy tính hiện dáng Markdown ngay lúc gõ
+Ô soạn chat trên máy tính hiện dáng Markdown ngay lúc gõ; tin người viết ở phòng hiện chữ đậm, nghiêng, mã và link
 Bỏ được chat nhập nhầm: bấm chuột phải, hoặc giữ tay trên điện thoại
-Nhập được phiên của app Antigravity và Antigravity IDE
-Bàn phím điện thoại không còn che ô đang gõ; hạn mức cập nhật ngay khi mở lại
+Nhập đủ phiên của app Antigravity, Antigravity IDE và dòng lệnh
+Nút chép trong chat và khối mã báo "Đã chép" rõ ràng; nội dung có khung nền tương phản dễ đọc trên mọi cảnh nền
+Cập nhật app Windows dừng gọn phần nền, không bị hủy giữa chừng; bàn phím điện thoại không còn che ô gõ; hạn mức cập nhật ngay khi mở lại
 ---
+Your room agent can inspect this computer, run read-only commands and ssh to hosts you allow, with a local log of every run
 Choose folders by tapping instead of typing paths; My agent saves as you choose
-The message box on the computer shows Markdown while you type
+The message box on the computer shows Markdown while you type; room messages render bold, italic, code and links
 Remove a chat imported by mistake: right-click it, or hold it on the phone
-Import sessions from the Antigravity app and the Antigravity IDE
-The phone keyboard no longer covers the field you type in; limits update as soon as they reset
+Import all sessions from the Antigravity app, Antigravity IDE and CLI
+Copy buttons in chat and code blocks show clear "Copied" feedback; content areas have a high-contrast surface over every scene and theme
+Windows updates stop the bundled daemon cleanly before installing; the phone keyboard no longer covers the field you type in; limits update as soon as they reset

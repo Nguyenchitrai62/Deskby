@@ -501,28 +501,34 @@ function withMentions(text) {
   });
 }
 
-/** Tin người gõ: giữ nguyên chữ và xuống dòng, chỉ dựng khối mã, mã trong dòng, link và tên agent. */
+/** Tin người gõ: giữ nguyên chữ và xuống dòng, dựng khối mã, mã trong dòng, đậm/nghiêng/gạch, link và tên agent. */
 function humanText(text) {
   return text.split(/```[^\n`]*\n([\s\S]*?)\n?```\n?/g).flatMap((chunk, i) => {
     if (i % 2) return [h("pre", {}, chunk)];
     const plain = chunk.replace(/\n$/, "");
-    return plain ? [h("p", {}, plain.split(/`([^`\n]+)`/g).flatMap((part, j) => (j % 2 ? [h("code", {}, part)] : withMentions(part))))] : [];
+    return plain ? [h("p", {}, ...renderInlineMd(plain))] : [];
   });
 }
 
-/** Định dạng gọn cho tin nhắn của Agent (code, in đậm, danh sách) bằng DOM thuần, không dùng innerHTML. */
-function renderInlineMd(line) {
+const INLINE_MD = /`([^`\n]+)`|(https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}])|(@agent-[a-z0-9_]+)|\*\*(?=\S)((?:[^*\n]|\*(?!\*))+?)(?<=\S)\*\*|(?<![\p{L}\p{N}_])__(?=\S)([^_\n]+?)(?<=\S)__(?![\p{L}\p{N}_])|~~(?=\S)([^~\n]+?)(?<=\S)~~|(?<![\p{L}\p{N}*])\*(?=[^\s*])([^*\n]+?)(?<=\S)\*(?![\p{L}\p{N}*])/giu;
+
+/** Định dạng gọn trong dòng (mã, link, tên agent, đậm, gạch, nghiêng) bằng DOM thuần, không dùng innerHTML. */
+function renderInlineMd(line, depth = 0) {
   const out = [];
-  const re = /(`[^`]+`|\*\*[^*]+\*\*)/g;
   let last = 0;
-  for (const m of line.matchAll(re)) {
-    if (m.index > last) out.push(...withMentions(line.slice(last, m.index)));
-    const tok = m[0];
-    if (tok.startsWith("`")) out.push(h("code", {}, tok.slice(1, -1)));
-    else out.push(h("strong", {}, tok.slice(2, -2)));
-    last = m.index + tok.length;
+  for (const m of line.matchAll(INLINE_MD)) {
+    if (m.index > last) out.push(line.slice(last, m.index));
+    if (m[1] !== undefined) out.push(h("code", {}, m[1]));
+    else if (m[2] !== undefined) out.push(h("a", { cls: "link", href: m[2], target: "_blank", rel: "noopener noreferrer" }, m[2]));
+    else if (m[3] !== undefined) out.push(h("span", { cls: "at" }, m[3]));
+    else if (m[4] !== undefined || m[5] !== undefined) {
+      const inner = m[4] ?? m[5];
+      out.push(h("strong", {}, ...(depth < 2 ? renderInlineMd(inner, depth + 1) : [inner])));
+    } else if (m[6] !== undefined) out.push(h("del", {}, ...(depth < 2 ? renderInlineMd(m[6], depth + 1) : [m[6]])));
+    else if (m[7] !== undefined) out.push(h("em", {}, ...(depth < 2 ? renderInlineMd(m[7], depth + 1) : [m[7]])));
+    last = m.index + m[0].length;
   }
-  if (last < line.length) out.push(...withMentions(line.slice(last)));
+  if (last < line.length) out.push(line.slice(last));
   return out;
 }
 

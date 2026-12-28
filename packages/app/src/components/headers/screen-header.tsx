@@ -59,7 +59,7 @@ export function ScreenHeader({
   const rightCombinedStyle = useMemo(() => [styles.right, rightStyle], [rightStyle]);
 
   return (
-    <ComposerDockBackground style={styles.header} testID={testID}>
+    <ComposerDockBackground style={borderless ? styles.header : styles.headerSolid} testID={testID}>
       <View style={innerStyle}>
         <TitlebarDragSurface style={styles.dragSurface}>
           <WindowChromeSafeArea
@@ -80,6 +80,9 @@ export function ScreenHeader({
 const styles = StyleSheet.create((theme) => ({
   header: {
     backgroundColor: theme.colors.surfacePage,
+  },
+  headerSolid: {
+    backgroundColor: theme.scene ? theme.colors.surfaceHeader : theme.colors.surfacePage,
   },
   inner: {},
   dragSurface: {

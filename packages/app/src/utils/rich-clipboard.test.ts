@@ -167,7 +167,7 @@ describe("writeMarkdownToRichClipboard", () => {
   it("writes plain text and html when a rich clipboard writer is available", async () => {
     const clipboard = createRecordingClipboard();
 
-    await writeMarkdownToRichClipboard("- item", clipboard.environment);
+    await expect(writeMarkdownToRichClipboard("- item", clipboard.environment)).resolves.toBe(true);
 
     const written = clipboard.richWrites[0];
     if (!written) {
@@ -181,10 +181,21 @@ describe("writeMarkdownToRichClipboard", () => {
   it("falls back to plain text when rich clipboard writing fails", async () => {
     const clipboard = createRecordingClipboard({ richWriteFails: true });
 
-    await writeMarkdownToRichClipboard("**bold**", clipboard.environment);
+    await expect(writeMarkdownToRichClipboard("**bold**", clipboard.environment)).resolves.toBe(
+      true,
+    );
 
     expect(clipboard.plainTexts).toEqual(["**bold**"]);
     expect(clipboard.richWrites).toEqual([]);
+  });
+
+  it("returns false when plain text clipboard writing is refused", async () => {
+    await expect(
+      writeMarkdownToRichClipboard("**bold**", {
+        richWriter: null,
+        writePlainText: async () => false,
+      }),
+    ).resolves.toBe(false);
   });
 });
 

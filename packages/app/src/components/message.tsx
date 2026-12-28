@@ -20,6 +20,8 @@ import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { MESSAGE_TEXT_DATASET } from "@/constants/message-text";
 import { isNative, isWeb } from "@/constants/platform";
+import { supportsTouchHaptics } from "@/constants/touch-timing";
+import { useOptionalToast } from "@/contexts/toast-context";
 import { useMeasuredWidth, type MeasuredWidthReader } from "@/hooks/use-measured-width";
 import { useProvidersSnapshot } from "@/hooks/use-providers-snapshot";
 import { usePointerCapabilities } from "@/hooks/pointer-capabilities";
@@ -53,6 +55,7 @@ import type {
 } from "@getpaseo/protocol/agent-types";
 import type { AgentAttachment } from "@getpaseo/protocol/messages";
 import ArrowRightLeft from "lucide-react-native/icons/arrow-right-left";
+import * as Haptics from "expo-haptics";
 import Check from "lucide-react-native/icons/check";
 import CheckSquare from "lucide-react-native/icons/square-check-big";
 import ChevronDown from "lucide-react-native/icons/chevron-down";
@@ -152,11 +155,14 @@ const ThemedChevronDownIcon = withUnistyles(ChevronDown);
 const ThemedNotificationInfo = withUnistyles(Info);
 const ThemedNotificationWarning = withUnistyles(TriangleAlertIcon);
 const ThemedNotificationError = withUnistyles(XCircle);
+const ThemedCopyIcon = withUnistyles(Copy);
+const ThemedCheckIcon = withUnistyles(Check);
 
 const foregroundColorMapping = (theme: Theme) => ({ color: theme.colors.foreground });
 const foregroundMutedColorMapping = (theme: Theme) => ({
   color: theme.colors.foregroundMuted,
 });
+const statusSuccessColorMapping = (theme: Theme) => ({ color: theme.colors.statusSuccess });
 const mutedForegroundColorMapping = (theme: Theme) => ({
   color: theme.colors.mutedForeground,
 });
@@ -837,12 +843,10 @@ const turnCopyButtonStylesheet = StyleSheet.create((theme) => ({
     padding: theme.spacing[2],
     paddingTop: 0,
     marginTop: theme.spacing[2],
+    borderRadius: theme.borderRadius.md,
   },
-  iconColor: {
-    color: theme.colors.foregroundMuted,
-  },
-  iconHoveredColor: {
-    color: theme.colors.foreground,
+  copiedContainer: {
+    backgroundColor: theme.colors.statusSuccessTint,
   },
 }));
 
@@ -860,16 +864,38 @@ export const TurnCopyButton = memo(function TurnCopyButton({
   copiedAccessibilityLabel,
 }: TurnCopyButtonProps) {
   const { t } = useTranslation();
+  const toast = useOptionalToast();
   const [copied, setCopied] = useState(false);
+  const writingRef = useRef(false);
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleCopy = useCallback(async () => {
+    if (writingRef.current) {
+      return;
+    }
     const content = getContent();
     if (!content) {
       return;
     }
 
-    await writeMarkdownToRichClipboard(content, getDefaultMarkdownClipboardEnvironment());
+    writingRef.current = true;
+    const written = await writeMarkdownToRichClipboard(
+      content,
+      getDefaultMarkdownClipboardEnvironment(),
+    )
+      .catch(() => false)
+      .finally(() => {
+        writingRef.current = false;
+      });
+    if (!written) {
+      toast?.error(t("common.errors.unableToCopy"));
+      return;
+    }
+
+    if (supportsTouchHaptics) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    }
+    toast?.copied();
     setCopied(true);
 
     if (copyTimeoutRef.current) {
@@ -880,7 +906,7 @@ export const TurnCopyButton = memo(function TurnCopyButton({
       setCopied(false);
       copyTimeoutRef.current = null;
     }, 1500);
-  }, [getContent]);
+  }, [getContent, t, toast]);
 
   useEffect(() => {
     return () => {
@@ -891,8 +917,12 @@ export const TurnCopyButton = memo(function TurnCopyButton({
   }, []);
 
   const pressableStyle = useMemo(
-    () => [turnCopyButtonStylesheet.container, containerStyle],
-    [containerStyle],
+    () => [
+      turnCopyButtonStylesheet.container,
+      containerStyle,
+      copied ? turnCopyButtonStylesheet.copiedContainer : null,
+    ],
+    [containerStyle, copied],
   );
 
   return (
@@ -906,16 +936,16 @@ export const TurnCopyButton = memo(function TurnCopyButton({
           : (accessibilityLabel ?? t("message.actions.copyTurn"))
       }
     >
-      {({ hovered }) => {
-        const iconColor = hovered
-          ? turnCopyButtonStylesheet.iconHoveredColor.color
-          : turnCopyButtonStylesheet.iconColor.color;
-        return copied ? (
-          <Check size={ICON_SIZE.sm} color={iconColor} />
+      {({ hovered }) =>
+        copied ? (
+          <ThemedCheckIcon size={ICON_SIZE.sm} uniProps={statusSuccessColorMapping} />
         ) : (
-          <Copy size={ICON_SIZE.sm} color={iconColor} />
-        );
-      }}
+          <ThemedCopyIcon
+            size={ICON_SIZE.sm}
+            uniProps={hovered ? foregroundColorMapping : foregroundMutedColorMapping}
+          />
+        )
+      }
     </Pressable>
   );
 });

@@ -7,8 +7,7 @@ import { ActivityIndicator, Pressable, View } from "react-native";
 import { tr } from "../shared/text.ts";
 import { deskbyApp } from "./app-update";
 import { isMain, useChats } from "./news";
-import { Avatar, Button, IconButton, T, shortTime, type Theme } from "./ui";
-import { pageColor } from "./look";
+import { Avatar, Button, ContentSheet, IconButton, T, scrollPageBackground, shortTime, type Theme } from "./ui";
 
 type ProjectRef = PluginProjectSnapshot["ref"];
 type App = { newChat?(input: { serverId: string; projectId: string; directory: string; name: string }): void; addProject?(): void };
@@ -34,7 +33,7 @@ function ProjectCard({ theme, reference, chats, asking, hostId, open }: { theme:
   if (!project) return null;
   const shown = all ? chats : chats.slice(0, SHOWN);
   return (
-    <View style={{ backgroundColor: theme.colors.surface1, borderRadius: 18, padding: 6 }}>
+    <View style={{ backgroundColor: theme.colors.surface1, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 18, padding: 6 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 6, paddingLeft: 8 }}>
         <Avatar theme={theme} id={`phong-${project.displayName}`} name={project.displayName.replace(/[_-]+/g, " ")} size={36} />
         <View style={{ flex: 1 }}>
@@ -54,7 +53,7 @@ function ProjectCard({ theme, reference, chats, asking, hostId, open }: { theme:
 }
 
 /** Mỗi dự án một thẻ: chat gần đây và nút viết chat mới đúng thư mục đó. Dự án vừa làm nằm trên. */
-export function ProjectsScreen({ theme, host, navigation }: PluginScreenProps) {
+export function ProjectsScreen({ theme, host, layout, navigation }: PluginScreenProps) {
   const hosts = [host.id];
   const projects = useProjects({ hosts });
   const byProject = new Map(useWorkspaces({ hosts, groupBy: (w) => w.projectId ?? "" }).flatMap((g) => g.items.map((w) => [w.key, g.key] as const)));
@@ -63,10 +62,12 @@ export function ProjectsScreen({ theme, host, navigation }: PluginScreenProps) {
   const place = (ref: ProjectRef) => { const at = groups.findIndex((g) => g.key === ref.id); return at < 0 ? groups.length : at; };
   const open = navigation ? (agentId: string) => navigation.openAgent({ agentId, serverId: host.id }) : undefined;
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: pageColor(theme.colors.surface0) }} contentContainerStyle={{ padding: 12, paddingBottom: 32, gap: 12, maxWidth: 760, width: "100%", alignSelf: "center" }}>
-      {projects.length ? null : <T theme={theme} tone="muted" style={{ padding: 16, textAlign: "center" }}>{tr`Chưa có dự án nào trên máy này.`}</T>}
-      {[...projects].sort((a, b) => place(a) - place(b)).map((ref) => <ProjectCard key={ref.key} theme={theme} reference={ref} chats={groups.find((g) => g.key === ref.id)?.items ?? []} asking={asking} hostId={host.id} open={open} />)}
-      {app?.addProject ? <Button theme={theme} icon="FolderPlus" label={tr`Thêm dự án`} onPress={() => app.addProject!()} /> : null}
+    <ScrollView style={{ flex: 1, backgroundColor: scrollPageBackground(theme, layout.compact) }} contentContainerStyle={{ padding: 12, paddingBottom: 32, maxWidth: 760, width: "100%", alignSelf: "center" }}>
+      <ContentSheet theme={theme} compact={layout.compact} gap={12}>
+        {projects.length ? null : <T theme={theme} tone="muted" style={{ padding: 16, textAlign: "center" }}>{tr`Chưa có dự án nào trên máy này.`}</T>}
+        {[...projects].sort((a, b) => place(a) - place(b)).map((ref) => <ProjectCard key={ref.key} theme={theme} reference={ref} chats={groups.find((g) => g.key === ref.id)?.items ?? []} asking={asking} hostId={host.id} open={open} />)}
+        {app?.addProject ? <Button theme={theme} icon="FolderPlus" label={tr`Thêm dự án`} onPress={() => app.addProject!()} /> : null}
+      </ContentSheet>
     </ScrollView>
   );
 }

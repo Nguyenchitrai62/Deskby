@@ -8212,6 +8212,72 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     }
   });
 
+  it("does not let slow process startup consume the extra-page scan budget", async () => {
+    const executable = await fakeAcp(`
+const readline = require("node:readline");
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const at = process.argv.indexOf("--store");
+const store = at === -1 ? "own" : process.argv[at + 1];
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  const message = JSON.parse(line);
+  if (message.method === "initialize") {
+    const delayMs = store === "app" ? 2100 : 0;
+    setTimeout(() => {
+      send({
+        jsonrpc: "2.0",
+        id: message.id,
+        result: {
+          protocolVersion: 1,
+          agentCapabilities: { loadSession: true, sessionCapabilities: { list: {} } },
+        },
+      });
+    }, delayMs);
+    return;
+  }
+  if (message.method === "session/list") {
+    const cursor = message.params?.cursor;
+    const result =
+      store === "app"
+        ? cursor === "p2"
+          ? { sessions: [{ sessionId: "app-new", cwd: "/repo", title: "Page 2 newer", updatedAt: "2026-03-01T00:00:00Z" }] }
+          : {
+              sessions: [{ sessionId: "app-old", cwd: "/repo", title: "Page 1 older", updatedAt: "2026-01-01T00:00:00Z" }],
+              nextCursor: "p2",
+            }
+        : { sessions: [{ sessionId: "own-1", cwd: "/repo", title: "Own", updatedAt: "2026-02-01T00:00:00Z" }] };
+    send({ jsonrpc: "2.0", id: message.id, result });
+  }
+});`);
+    const connection = await runAcpProvider({
+      id: "slow-store-pages",
+      label: "Slow store pages",
+      command: ["agent"],
+      acpOptions: {
+        extraSessionStores: [{ id: "app", args: ["--store", "app"], exists: () => true }],
+      },
+    }).connect({
+      versions: [1],
+      capabilities: ["prompt.message", "session.list", "session.persistence"],
+      launch: { command: process.execPath, args: [executable], env: {} },
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      await connection.send({ type: "sessions", requestId: "list", limit: 1 });
+      const listed = await waitForEvent(events, (event) => event.type === "sessions");
+      expect(listed).toMatchObject({
+        sessions: [
+          {
+            title: "Page 2 newer",
+            persistence: { version: 1, data: { sessionId: "app-new", store: "app" } },
+          },
+        ],
+      });
+    } finally {
+      await connection.close();
+    }
+  });
+
   it("resumes the generic ACP adapter's saved Auto Accept toggle in the unattended mode", async () => {
     const harness = connectorHarness({
       configOptions: [

@@ -25,11 +25,13 @@ describe("bộ giao diện có cảnh", () => {
     }
   });
 
-  it("màn trong suốt, menu vẫn đặc", () => {
+  it("màn trong suốt, khung nội dung đủ đục, menu vẫn đặc", () => {
     for (const option of THEME_OPTIONS) {
       if (!isSceneId(option.name) || !("theme" in option)) continue;
       expect(option.theme.scene).toBe(option.name);
       expect(option.theme.colors.surfacePage).toBe("transparent");
+      expect(option.theme.colors.surfaceContent).toMatch(/^rgba\(/);
+      expect(option.theme.colors.borderContent).toBe(option.theme.colors.border);
       expect(option.theme.colors.popover).toMatch(/^#/);
     }
     expect(glass("#1a1730", 0.5)).toBe("rgba(26, 23, 48, 0.5)");

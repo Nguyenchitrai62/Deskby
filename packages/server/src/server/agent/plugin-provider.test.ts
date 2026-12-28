@@ -6023,3 +6023,67 @@ test("cold listing surfaces status() failures and does not block shutdown", asyn
   await expect(hangingListing).rejects.toThrow("Provider runtime is closed");
   expect(hangingConnects).toBe(0);
 });
+
+test("listImportableSessions respects scanLimit and forwards cancellation signal to plugin providers", async () => {
+  const logger = createTestLogger();
+  const received: ProviderInput[] = [];
+  let markListStarted!: () => void;
+  const listStarted = new Promise<void>((resolve) => {
+    markListStarted = resolve;
+  });
+  let emitEvent: ((event: ProviderEvent) => void) | null = null;
+  const registration: ProviderRegistration = {
+    id: "scan-limit-cancel",
+    label: "Scan Limit Cancel",
+    connect: async () => ({
+      version: 1,
+      capabilities: ["session.list", "request.cancel"],
+      onEvent(listener) {
+        emitEvent = listener;
+        return () => {
+          if (emitEvent === listener) emitEvent = null;
+        };
+      },
+      async send(input) {
+        received.push(input);
+        if (input.type === "sessions") {
+          if (input.limit === 500) {
+            emitEvent?.({
+              type: "sessions",
+              requestId: input.requestId,
+              sessions: [
+                {
+                  persistence: { version: 1, data: { sessionId: "s-1" } },
+                  cwd: "/repo",
+                  title: "Matched",
+                  updatedAt: "2026-12-28T00:00:00Z",
+                },
+              ],
+            });
+          } else {
+            markListStarted();
+          }
+        }
+      },
+      async close() {},
+    }),
+  };
+
+  const plugins = new PluginAgentClientRegistry(logger);
+  plugins.replace([registration]);
+  const client = plugins.clients()["scan-limit-cancel"]!;
+  try {
+    const listed = await client.listImportableSessions!({ limit: 15, scanLimit: 500 });
+    expect(listed).toHaveLength(1);
+    expect(received[0]).toMatchObject({ type: "sessions", limit: 500 });
+
+    const abortController = new AbortController();
+    const pending = client.listImportableSessions!({ limit: 15, signal: abortController.signal });
+    await listStarted;
+    abortController.abort(new Error("Listing timed out"));
+    await expect(pending).rejects.toThrow("Listing timed out");
+    await expect.poll(() => received.some((input) => input.type === "request.cancel")).toBe(true);
+  } finally {
+    await plugins.shutdown();
+  }
+});

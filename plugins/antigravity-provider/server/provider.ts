@@ -235,9 +235,19 @@ function siblingStore(id: string): AcpSessionStore {
     args: ["--app-data-dir", id],
     exists({ args, env }) {
       const own = resolveAntigravityAppDataDir({ command: "agy", args: [...args], env });
+      if (!own) return false;
+      const base = path.basename(own);
       // Someone who chose another folder gets that folder only.
-      if (!own || path.basename(own) !== "antigravity-cli") return false;
-      return existsSync(path.join(path.dirname(own), id, "conversations"));
+      const isDefaultCliDir =
+        process.platform === "win32"
+          ? base.toLowerCase() === "antigravity-cli"
+          : base === "antigravity-cli";
+      if (!isDefaultCliDir) return false;
+      const siblingDir = path.join(path.dirname(own), id);
+      return (
+        existsSync(path.join(siblingDir, "conversations")) ||
+        existsSync(path.join(siblingDir, "conversation_summaries.db"))
+      );
     },
   };
 }
@@ -250,6 +260,7 @@ export function createAntigravityProvider(): ProviderRegistration {
     icon: "icon.svg",
     command: ["agy", "acp"],
     acpOptions: {
+      startupTimeoutMs: 20_000,
       extraSessionStores: [siblingStore("antigravity"), siblingStore("antigravity-ide")],
       // agy 1.5.14 lists thinking options for the selected model only, and none for Orchestrator.
       perModelThinkingOptions: true,

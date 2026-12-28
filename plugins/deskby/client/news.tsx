@@ -14,10 +14,9 @@ import { DeviceCard } from "./account";
 import { AskCard } from "./directory";
 import { useLastAnswer } from "./last-answer";
 import { ReplyChips } from "./quick-replies";
-import { Card, T, shortTime, type Theme } from "./ui";
+import { Card, ContentSheet, T, scrollPageBackground, shortTime, type Theme } from "./ui";
 import { useWork } from "./work-data";
 import { tr, trText } from "../shared/text.ts";
-import { pageColor } from "./look";
 
 type Agent = PluginAgentSnapshot;
 export const isMain = (a: Agent) => !a.background && !a.parentAgent;
@@ -80,7 +79,7 @@ function BusyRow({ theme, reference, open }: { theme: Theme; reference: AgentRef
 const Section = ({ theme, title, children }: { theme: Theme; title: string; children: ReactNode }) => <View style={{ gap: 8 }}><T theme={theme} tone="muted" bold size={12}>{title}</T>{children}</View>;
 
 /** Lúc vắng mặt có gì: việc cần mình, chat vừa xong, lịch vừa chạy, phòng có tin. Không tốn lượt AI nào. */
-export function NewsScreen({ theme, host, openScreen, navigation }: PluginScreenProps) {
+export function NewsScreen({ theme, host, layout, openScreen, navigation }: PluginScreenProps) {
   const runs = useRuns(host.id, false);
   const openRun = (jobId: number) => { const run = runs.find((r) => r.id.startsWith(`${jobId}-`)); return run && (() => openScreen({ screenId: "deskby", params: { tab: "agent", run: run.id } })); };
   const { needs, done, busy } = useChats();
@@ -94,29 +93,31 @@ export function NewsScreen({ theme, host, openScreen, navigation }: PluginScreen
   const jobs = (useWork(host.id).view?.jobs ?? []).filter((j) => j.runs[0] && j.runs[0].status !== "quiet" && Date.now() - j.runs[0].at < 864e5);
   const open = navigation ? (agentId: string) => navigation.openAgent({ agentId, serverId: host.id }) : undefined;
   const line = (key: string, icon: string, title: string, text: string, onPress: () => void) => (
-    <Pressable key={key} accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 14, backgroundColor: pressed ? theme.colors.surface2 : theme.colors.surface1 })}>
+    <Pressable key={key} accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: pressed ? theme.colors.surface2 : theme.colors.surface1 })}>
       <Icon name={icon} size={18} color={theme.colors.foregroundMuted} />
       <View style={{ flex: 1 }}><T theme={theme} bold size={14} numberOfLines={1}>{title}</T><T theme={theme} tone="muted" size={13} numberOfLines={2}>{text}</T></View>
     </Pressable>
   );
   const nothing = !needs.length && !links.length && !asks.length && !done.length && !inbox.length && !works.length && !rooms.length && !jobs.length;
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: pageColor(theme.colors.surface0) }} contentContainerStyle={{ padding: 14, paddingBottom: 32, gap: 20, maxWidth: 760, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
-      <UpdateCard theme={theme} hostId={host.id} />
-      {nothing ? <Card theme={theme}><View style={{ alignItems: "center", gap: 10, paddingVertical: 28 }}><Icon name="CircleCheck" size={32} color={theme.colors.statusSuccess} /><T theme={theme} tone="muted">{tr`Bạn đã xem hết. Không có gì đang chờ.`}</T></View></Card> : null}
-      {needs.length || links.length || asks.length || inbox.length || works.length ? (
-        <Section theme={theme} title={tr`Cần bạn`}>
-          {needs.map((ref) => <ChatNews key={ref.key} theme={theme} reference={ref} open={open} />)}
-          {links.map((l) => <DeviceCard key={`may-${l.id}`} theme={theme} request={l} send={send} />)}
-          {asks.map((a) => <AskCard key={`xin-${a.id}`} theme={theme} ask={a} send={send} />)}
-          {inbox.map((i) => <Decision key={i.id} theme={theme} item={i} send={send} onRun={openRun(i.id)} />)}
-          {works.length ? line("sua", "Wrench", tr`${works.length} bản sửa chờ kiểm tra`, works.map((w) => w.name).join(", "), () => openScreen({ screenId: "deskby", params: { tab: "agent" } })) : null}
-        </Section>
-      ) : null}
-      {done.length ? <Section theme={theme} title={tr`Đã xong`}>{done.map((ref) => <ChatNews key={ref.key} theme={theme} reference={ref} open={open} />)}</Section> : null}
-      {jobs.length ? <Section theme={theme} title={tr`Lịch trong 24 giờ qua`}>{jobs.map((j) => line(j.id, j.runs[0].status === "failed" ? "CircleAlert" : "CalendarClock", j.title, `${shortTime(j.runs[0].at)}: ${gist(trText(j.runs[0].text)) || tr`Đang chạy`}`, () => openScreen({ screenId: "lich", params: { job: j.id } })))}</Section> : null}
-      {rooms.length ? <Section theme={theme} title={tr`Phòng có tin mới`}>{rooms.map((r) => line(`phong-${r.id}`, "MessagesSquare", `${r.name} (${r.unread})`, r.last ? `${r.last.name}: ${gist(r.last.text)}` : "", () => openScreen({ screenId: "deskby", params: { room: String(r.id), name: r.name } })))}</Section> : null}
-      {busy.length ? <Section theme={theme} title={tr`Đang chạy`}>{busy.map((ref) => <BusyRow key={ref.key} theme={theme} reference={ref} open={open} />)}</Section> : null}
+    <ScrollView style={{ flex: 1, backgroundColor: scrollPageBackground(theme, layout.compact) }} contentContainerStyle={{ padding: 14, paddingBottom: 32, maxWidth: 760, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+      <ContentSheet theme={theme} compact={layout.compact} gap={20}>
+        <UpdateCard theme={theme} hostId={host.id} />
+        {nothing ? <Card theme={theme}><View style={{ alignItems: "center", gap: 10, paddingVertical: 28 }}><Icon name="CircleCheck" size={32} color={theme.colors.statusSuccess} /><T theme={theme} tone="muted">{tr`Bạn đã xem hết. Không có gì đang chờ.`}</T></View></Card> : null}
+        {needs.length || links.length || asks.length || inbox.length || works.length ? (
+          <Section theme={theme} title={tr`Cần bạn`}>
+            {needs.map((ref) => <ChatNews key={ref.key} theme={theme} reference={ref} open={open} />)}
+            {links.map((l) => <DeviceCard key={`may-${l.id}`} theme={theme} request={l} send={send} />)}
+            {asks.map((a) => <AskCard key={`xin-${a.id}`} theme={theme} ask={a} send={send} />)}
+            {inbox.map((i) => <Decision key={i.id} theme={theme} item={i} send={send} onRun={openRun(i.id)} />)}
+            {works.length ? line("sua", "Wrench", tr`${works.length} bản sửa chờ kiểm tra`, works.map((w) => w.name).join(", "), () => openScreen({ screenId: "deskby", params: { tab: "agent" } })) : null}
+          </Section>
+        ) : null}
+        {done.length ? <Section theme={theme} title={tr`Đã xong`}>{done.map((ref) => <ChatNews key={ref.key} theme={theme} reference={ref} open={open} />)}</Section> : null}
+        {jobs.length ? <Section theme={theme} title={tr`Lịch trong 24 giờ qua`}>{jobs.map((j) => line(j.id, j.runs[0].status === "failed" ? "CircleAlert" : "CalendarClock", j.title, `${shortTime(j.runs[0].at)}: ${gist(trText(j.runs[0].text)) || tr`Đang chạy`}`, () => openScreen({ screenId: "lich", params: { job: j.id } })))}</Section> : null}
+        {rooms.length ? <Section theme={theme} title={tr`Phòng có tin mới`}>{rooms.map((r) => line(`phong-${r.id}`, "MessagesSquare", `${r.name} (${r.unread})`, r.last ? `${r.last.name}: ${gist(r.last.text)}` : "", () => openScreen({ screenId: "deskby", params: { room: String(r.id), name: r.name } })))}</Section> : null}
+        {busy.length ? <Section theme={theme} title={tr`Đang chạy`}>{busy.map((ref) => <BusyRow key={ref.key} theme={theme} reference={ref} open={open} />)}</Section> : null}
+      </ContentSheet>
     </ScrollView>
   );
 }

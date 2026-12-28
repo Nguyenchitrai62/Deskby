@@ -97,6 +97,7 @@ import { type NearBottom, useIsNearBottom, useNearBottom } from "./near-bottom";
 import { ChatOutlineRail } from "@/agent-stream/chat-outline/rail";
 import { useChatOutline } from "@/agent-stream/chat-outline/use-chat-outline";
 import { CHAT_COLUMN_RAIL_DATASET, useChatOutlineRail } from "@/chat-rail";
+import { resolveChatColumnGutters } from "@/chat-rail/gutters";
 import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { planTimelineTailFetch } from "@/timeline/timeline-sync-plan";
 import {
@@ -128,7 +129,8 @@ import { navigateToWorkspace } from "@/stores/navigation-active-workspace-store"
 import { useStableEvent } from "@/hooks/use-stable-event";
 import { useForkAgent } from "@/hooks/use-fork-agent";
 import { isWeb } from "@/constants/platform";
-import type { Theme } from "@/styles/theme";
+import { SPACING, type Theme } from "@/styles/theme";
+import { inlineUnistylesStyle } from "@/styles/unistyles-inline-style";
 import { recordRenderProfileReasons } from "@/utils/render-profiler";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { hasPromptToJumpTo, UnseenDivider, useReturnPoint } from "./return-point";
@@ -495,6 +497,44 @@ function ChatJumpButtons({
           <View style={stylesheet.jumpButtonSlot} pointerEvents="none" />
         )}
       </Animated.View>
+    </View>
+  );
+}
+
+function StreamContentBackdrop({
+  isMobile,
+  contentMaxWidth,
+  outlineInset,
+}: {
+  isMobile: boolean;
+  contentMaxWidth: number | undefined;
+  outlineInset: number;
+}) {
+  const wideBackdropOuterStyle = useMemo(() => {
+    if (isMobile || outlineInset <= 0) return undefined;
+    const { paddingLeft, paddingRight } = resolveChatColumnGutters({
+      gutter: SPACING[2],
+      outlineInset,
+      contentMaxWidth,
+    });
+    return inlineUnistylesStyle({
+      paddingLeft,
+      paddingRight: paddingRight as ViewStyle["paddingRight"],
+    });
+  }, [contentMaxWidth, isMobile, outlineInset]);
+  const wideBackdropCardStyle = useMemo(() => {
+    if (isMobile || contentMaxWidth === undefined) return undefined;
+    return inlineUnistylesStyle({ maxWidth: contentMaxWidth + SPACING[6] });
+  }, [contentMaxWidth, isMobile]);
+  if (isMobile) {
+    return <View style={stylesheet.contentBackdropCompact} pointerEvents="none" />;
+  }
+  return (
+    <View
+      style={[stylesheet.contentBackdropWideOuter, wideBackdropOuterStyle]}
+      pointerEvents="none"
+    >
+      <View style={[stylesheet.contentBackdropWide, wideBackdropCardStyle]} />
     </View>
   );
 }
@@ -1418,6 +1458,11 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       >
         <ToolCallSheetProvider>
           <AssistantSelectionCopySurface style={stylesheet.container}>
+            <StreamContentBackdrop
+              isMobile={isMobile}
+              contentMaxWidth={contentMaxWidth}
+              outlineInset={outlineInset}
+            />
             <MessageOuterSpacingProvider disableOuterSpacing>
               <ToolCallExpansionContext.Provider value={toolCallExpansion}>
                 <UserMessageExpansionContext.Provider value={userMessageExpansion}>
@@ -1995,6 +2040,25 @@ const stylesheet = StyleSheet.create((theme) => ({
     flex: 1,
     backgroundColor: theme.colors.surfacePage,
   },
+  contentBackdropCompact: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: theme.colors.surfaceContent,
+  },
+  contentBackdropWideOuter: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    paddingHorizontal: theme.spacing[2],
+    paddingVertical: theme.spacing[2],
+  },
+  contentBackdropWide: {
+    flex: 1,
+    width: "100%",
+    maxWidth: theme.contentMaxWidth,
+    backgroundColor: theme.colors.surfaceContent,
+    borderRadius: theme.scene ? theme.borderRadius["2xl"] : 0,
+    borderWidth: theme.scene ? theme.borderWidth[1] : 0,
+    borderColor: theme.colors.borderContent,
+  },
   contentWrapper: {
     width: "100%",
     maxWidth: theme.contentMaxWidth,
@@ -2075,13 +2139,15 @@ const stylesheet = StyleSheet.create((theme) => ({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: theme.colors.surface2,
+    backgroundColor: theme.colors.surfacePopover,
+    borderWidth: theme.borderWidth[1],
+    borderColor: theme.colors.borderAccent,
     alignItems: "center",
     justifyContent: "center",
     ...theme.shadow.sm,
   },
   jumpButtonHovered: {
-    backgroundColor: theme.colors.surfacePopover,
+    backgroundColor: theme.colors.surface2,
   },
   jumpButtonPressed: {
     opacity: 0.7,

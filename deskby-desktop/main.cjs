@@ -20,7 +20,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { NewVersion } = require("./ban-moi.cjs");
 const { buildOf, chooseWeb } = require("./giao-dien.cjs");
-const { ensureBackend, inviteWindow, waitForBackend } = require("./nen.cjs");
+const { ensureBackend, inviteWindow, stopBackend, waitForBackend } = require("./nen.cjs");
 
 const ORIGIN = "paseo://app"; // Paseo chỉ nhận cửa sổ mang đúng nguồn này.
 const ICON = path.join(__dirname, "icon.png");
@@ -100,29 +100,50 @@ function offerInstall(install) {
   notice.show();
 }
 
-function setUpUpdates() {
+function setUpUpdates(backend) {
   const fresh = new NewVersion(path.join(app.getPath("userData"), "ban-moi"));
   fresh.clean(installed());
+  let installing = false;
   const install = async () => {
-    const file = await fresh.ready();
-    if (!file) {
-      fresh.discard();
-      throw new Error(
-        say("File cài bị lệch, thử lại nhé", "The install file doesn't match, please try again"),
-      );
+    if (installing) return;
+    installing = true;
+    let stopped = false;
+    try {
+      const file = await fresh.ready();
+      if (!file) {
+        fresh.discard();
+        throw new Error(
+          say("File cài bị lệch, thử lại nhé", "The install file doesn't match, please try again"),
+        );
+      }
+      // Dừng phần nền đi kèm trước khi chạy bộ cài im lặng, tránh supervisor bật lại worker làm khoá thư mục cài.
+      const stopResult = await backend.stop();
+      stopped = stopResult === "stopped" || stopResult === "forced";
+      const setup = spawn(file, ["--updated", "/S", "--force-run"], {
+        cwd: path.dirname(file),
+        detached: true,
+        stdio: "ignore",
+      });
+      await new Promise((resolve, reject) => {
+        setup.once("spawn", resolve);
+        setup.once("error", reject);
+      });
+      setup.unref();
+      app.quit();
+    } catch (error) {
+      installing = false;
+      if (stopped) void backend.restart();
+      if (error instanceof Error && "code" in error && error.code) {
+        throw new Error(
+          say(
+            `Không mở được bộ cài (${error.code}), thử lại nhé`,
+            `Could not launch the installer (${error.code}), please try again`,
+          ),
+          { cause: error },
+        );
+      }
+      throw error;
     }
-    // Bộ cài tự đóng cửa sổ này và phần nền, cài đè rồi mở lại; lúc mở lại app tự bật phần nền.
-    const setup = spawn(file, ["--updated", "/S", "--force-run"], {
-      cwd: path.dirname(file),
-      detached: true,
-      stdio: "ignore",
-    });
-    await new Promise((resolve, reject) => {
-      setup.once("spawn", resolve);
-      setup.once("error", reject);
-    });
-    setup.unref();
-    app.quit();
   };
   const actions = {
     prepare: (build) => fresh.prepare(build),
@@ -174,6 +195,17 @@ function setUpBackend() {
       return inviteWindow(place);
     },
   });
+  return {
+    /** Dừng phần nền đi kèm trước khi cài bản mới; máy chạy Paseo bên ngoài thì bỏ qua. */
+    stop: async () => {
+      const state = await started;
+      if (!bundled || state === "missing") return "missing";
+      return stopBackend(place);
+    },
+    /** Bật lại phần nền nếu không mở được bộ cài sau khi đã dừng. */
+    restart: () =>
+      bundled ? ensureBackend(place).catch(() => "missing") : Promise.resolve("missing"),
+  };
 }
 
 function createWindow() {
@@ -300,7 +332,8 @@ async function start() {
       },
     ]),
   );
-  setUpUpdates();
+  const backend = setUpBackend();
+  setUpUpdates(backend);
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
   tray.setToolTip("Deskby");
   tray.on("click", show);
@@ -320,7 +353,6 @@ async function start() {
   // Dựng menu lúc bấm, để dấu tích đúng cả khi vừa đổi trong Task Manager.
   tray.on("right-click", () => tray.popUpContextMenu(menu()));
   registerStartup();
-  setUpBackend();
   createWindow();
 }
 

@@ -64,7 +64,7 @@ export function Account({ theme, host, state, url, hostId, send, onLeft }: { the
             <T theme={theme}>{tr`Ở máy kia, mở mục Phòng, nhập địa chỉ ${url.replace(/^https?:\/\//, "")}, chọn "Rồi, thêm máy này" rồi nhập mã:`}</T>
             <T theme={theme} bold size={28} selectable style={{ textAlign: "center", letterSpacing: 3 }}>{made.code}</T>
             <T theme={theme} tone="muted" size={13}>{tr`Mã dùng một lần, hết hạn sau 10 phút. Xong quay lại đây bấm đồng ý. Muốn mời người khác thì dùng link mời của phòng, đừng gửi mã này.`}</T>
-            <Button theme={theme} icon="Copy" label={tr`Chép link để mở ở máy kia`} onPress={() => { void copyText(made.link).then(() => toast.show(tr`Đã chép link`)); }} />
+            <Button theme={theme} icon="Copy" label={tr`Chép link để mở ở máy kia`} onPress={() => { void copyText(made.link).then(() => toast.show(tr`Đã chép link`, { variant: "success" })); }} />
           </>
         ) : <View style={{ flexDirection: "row" }}><Button theme={theme} icon="Plus" label={tr`Thêm thiết bị`} disabled={busy} onPress={() => { void run(async () => { const r = await send({ type: "deviceCode" }); setMade({ code: r.code!, link: r.link! }); }); }} /></View>}
       </Card>

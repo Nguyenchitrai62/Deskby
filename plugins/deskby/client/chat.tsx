@@ -2,7 +2,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, Markdown, Modal, ScrollView, TextInput, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { deskbyApp } from "./app-update";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type TextInput as NativeInput, AppState, Image, Linking, Platform, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView as NativeScrollView } from "react-native";
 import { getRoomFile, searchRoom, type Attachment, type InboxItem, type LocalAgent, type Message, type DeskbyState, type Room } from "../shared/deskby";
 import type { Send } from "./data";
@@ -11,6 +11,7 @@ import { AgentHint, AgentPill, useAgentSwitch } from "./agent-switch";
 import { useRuns } from "./runs";
 import { AskCard } from "./directory";
 import { Avatar, Button, Card, FONT, IconButton, T, Toggle, clock, dayKey, dayName, messageOf, type Theme } from "./ui";
+import { parseHumanBlocks, parseInline, type InlineSpan } from "../shared/format.ts";
 import { tr, trText } from "../shared/text.ts";
 import { pageColor } from "./look";
 
@@ -28,28 +29,36 @@ function splitQuote(text: string): { quote: string; body: string } {
   return { quote: lines.slice(0, n).map((l) => l.replace(/^>\s?/, "")).join("\n"), body: lines.slice(n).join("\n").trim() };
 }
 
-/** Tên agent, mã trong dòng và link. Dấu câu dính cuối link thì để ngoài. */
-const MARKS = /(@agent-[a-z0-9_]+|`[^`\n]+`|https?:\/\/[^\s<>"'`]*[^\s<>"'`.,;:!?)\]}])/gi;
 const MONO = Platform.select({ web: "Consolas, monospace", default: "monospace" });
 
-function inline(theme: Theme, text: string, color: string) {
-  return text.split(MARKS).map((part, i) => {
-    if (i % 2 === 0) return part;
-    if (part.startsWith("@")) return <T key={i} theme={theme} bold style={{ color }}>{part}</T>;
-    if (part.startsWith("`")) return <T key={i} theme={theme} style={{ color, fontFamily: MONO }}>{part.slice(1, -1)}</T>;
-    return <T key={i} theme={theme} accessibilityRole="link" onPress={() => void Linking.openURL(part)} style={{ color, textDecorationLine: "underline" }}>{part}</T>;
+function renderSpans(theme: Theme, spans: InlineSpan[], color: string): ReactNode[] {
+  return spans.map((span, i) => {
+    switch (span.kind) {
+      case "text":
+        return span.text;
+      case "mention":
+        return <T key={i} theme={theme} bold style={{ color }}>{span.text}</T>;
+      case "code":
+        return <T key={i} theme={theme} style={{ color, fontFamily: MONO, backgroundColor: "rgba(0, 0, 0, 0.14)" }}>{span.text}</T>;
+      case "link":
+        return <T key={i} theme={theme} accessibilityRole="link" onPress={() => void Linking.openURL(span.text)} style={{ color, textDecorationLine: "underline" }}>{span.text}</T>;
+      case "bold":
+        return <T key={i} theme={theme} bold style={{ color }}>{renderSpans(theme, span.children, color)}</T>;
+      case "italic":
+        return <T key={i} theme={theme} style={{ color, fontStyle: "italic" }}>{renderSpans(theme, span.children, color)}</T>;
+      case "strike":
+        return <T key={i} theme={theme} style={{ color, textDecorationLine: "line-through" }}>{renderSpans(theme, span.children, color)}</T>;
+    }
   });
 }
 
-/** Tin người gõ: giữ nguyên chữ và xuống dòng, chỉ dựng khối mã, mã trong dòng, link và tên agent. */
+/** Tin người gõ: giữ nguyên chữ và xuống dòng, dựng khối mã, mã trong dòng, chữ đậm/nghiêng/gạch, link và tên agent. */
 function HumanText({ theme, text, color }: { theme: Theme; text: string; color: string }) {
-  return text.split(/```[^\n`]*\n([\s\S]*?)\n?```\n?/g).map((chunk, i) => {
-    const part = i % 2 ? chunk : chunk.replace(/\n$/, "");
-    if (!part) return null;
-    return i % 2
-      ? <View key={i} style={{ backgroundColor: "rgba(0, 0, 0, 0.14)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 }}><T theme={theme} size={13} selectable={Platform.OS === "web"} style={{ color, fontFamily: MONO }}>{part}</T></View>
-      : <T key={i} theme={theme} selectable={Platform.OS === "web"} style={{ color }}>{inline(theme, part, color)}</T>;
-  });
+  return parseHumanBlocks(text).map((block, i) =>
+    block.kind === "code"
+      ? <View key={i} style={{ backgroundColor: "rgba(0, 0, 0, 0.14)", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 }}><T theme={theme} size={13} selectable={Platform.OS === "web"} style={{ color, fontFamily: MONO }}>{block.text}</T></View>
+      : <T key={i} theme={theme} selectable={Platform.OS === "web"} style={{ color }}>{renderSpans(theme, parseInline(block.text), color)}</T>,
+  );
 }
 
 function Body({ theme, text, color, agent }: { theme: Theme; text: string; color: string; agent: boolean }) {
@@ -494,7 +503,7 @@ export function Chat({ theme, hostId, onRun, room, state, agent, send, onInfo, o
           {held ? (
             <>
               <T theme={theme} tone="muted" numberOfLines={3}>{held.text || tr`[Ảnh]`}</T>
-              {held.text ? <Button theme={theme} icon="Copy" label={tr`Chép`} onPress={() => { copyText(held.text).then(() => toast.show(tr`Đã chép`), (e) => toast.error(messageOf(e))); setHeld(null); }} /> : null}
+              {held.text ? <Button theme={theme} icon="Copy" label={tr`Chép`} onPress={() => { copyText(held.text).then(() => toast.show(tr`Đã chép`, { variant: "success" }), (e) => toast.error(messageOf(e))); setHeld(null); }} /> : null}
               {room.closed ? null : (
                 <Button theme={theme} icon="Pin" label={held.pinned ? tr`Bỏ ghim tin này` : tr`Ghim tin này`} onPress={() => {
                   const next = !held.pinned;

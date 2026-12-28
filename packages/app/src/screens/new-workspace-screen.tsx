@@ -1882,6 +1882,17 @@ const styles = StyleSheet.create((theme) => ({
     fontSize: theme.fontSize["2xl"],
     color: theme.colors.foreground,
     textAlign: "center",
+    ...(theme.scene
+      ? {
+          backgroundColor: theme.colors.surfaceFloating,
+          borderWidth: theme.borderWidth[1],
+          borderColor: theme.colors.borderContent,
+          borderRadius: theme.borderRadius.xl,
+          paddingHorizontal: theme.spacing[4],
+          paddingVertical: theme.spacing[2],
+          overflow: "hidden" as const,
+        }
+      : {}),
   },
   composerTitleContainer: {
     marginBottom: theme.spacing[8],
@@ -1892,6 +1903,18 @@ const styles = StyleSheet.create((theme) => ({
     fontSize: theme.fontSize["2xl"],
     fontWeight: theme.fontWeight.normal,
     color: theme.colors.foreground,
+    ...(theme.scene
+      ? {
+          alignSelf: "flex-start" as const,
+          backgroundColor: theme.colors.surfaceFloating,
+          borderWidth: theme.borderWidth[1],
+          borderColor: theme.colors.borderContent,
+          borderRadius: theme.borderRadius.xl,
+          paddingHorizontal: theme.spacing[4],
+          paddingVertical: theme.spacing[1.5],
+          overflow: "hidden" as const,
+        }
+      : {}),
   },
 }));
 

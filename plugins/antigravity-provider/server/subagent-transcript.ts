@@ -139,15 +139,40 @@ function hasRemoteAgentFlag(args: readonly string[]): boolean {
   return false;
 }
 
+function readEnvValue(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+  platform: NodeJS.Platform,
+): string | undefined {
+  const direct = env[name];
+  if (direct !== undefined) return direct;
+  if (platform !== "win32") return undefined;
+  const target = name.toLowerCase();
+  for (const [key, value] of Object.entries(env)) {
+    if (key.toLowerCase() === target && value !== undefined) return value;
+  }
+  return undefined;
+}
+
 /**
  * Resolves Antigravity's local app data directory from launch flags and environment, matching
  * `agy acp` defaults (`~/.gemini/antigravity-cli`). Returns `null` for `--remote-agent` launches.
  */
-export function resolveAntigravityAppDataDir(launch: ProviderLaunch): string | null {
+export function resolveAntigravityAppDataDir(
+  launch: ProviderLaunch,
+  platform: NodeJS.Platform = process.platform,
+): string | null {
   if (hasRemoteAgentFlag(launch.args)) return null;
   const geminiDirFlag = readFlagValue(launch.args, ["--gemini-dir", "--gemini_dir"])?.trim();
   const appDataDirFlag = readFlagValue(launch.args, ["--app-data-dir", "--app_data_dir"])?.trim();
-  const home = launch.env.HOME || launch.env.USERPROFILE || homedir();
+  // On Windows, agy (Go's os.UserHomeDir) reads USERPROFILE rather than HOME. Checking HOME first
+  // breaks when a POSIX shell (e.g. Git Bash) sets HOME=/c/Users/... alongside USERPROFILE.
+  const home =
+    (platform === "win32"
+      ? readEnvValue(launch.env, "USERPROFILE", platform) ||
+        readEnvValue(launch.env, "HOME", platform)
+      : readEnvValue(launch.env, "HOME", platform) ||
+        readEnvValue(launch.env, "USERPROFILE", platform)) || homedir();
 
   if (appDataDirFlag && path.isAbsolute(appDataDirFlag)) {
     return path.resolve(appDataDirFlag);
@@ -157,8 +182,9 @@ export function resolveAntigravityAppDataDir(launch: ProviderLaunch): string | n
   if (appDataDirFlag) {
     return path.resolve(geminiDir, appDataDirFlag);
   }
-  if (!geminiDirFlag && launch.env.ANTIGRAVITY_HOME?.trim()) {
-    return path.resolve(launch.env.ANTIGRAVITY_HOME.trim());
+  const antigravityHome = readEnvValue(launch.env, "ANTIGRAVITY_HOME", platform)?.trim();
+  if (!geminiDirFlag && antigravityHome) {
+    return path.resolve(antigravityHome);
   }
   return path.resolve(geminiDir, "antigravity-cli");
 }

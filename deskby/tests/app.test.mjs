@@ -10,6 +10,7 @@ import { createSlack } from "../lib/slack.mjs";
 import { createApp } from "../server.mjs";
 import { maskResult, shareKnowledge } from "../../plugins/deskby/server/station.mjs";
 import { cleanPath, insidePath, listFolder } from "../../plugins/deskby/server/folders.ts";
+import { parseHumanBlocks, parseInline } from "../../plugins/deskby/shared/format.ts";
 import { DeskbyLink, parseLink, reachOf } from "../../plugins/deskby/server/link.ts";
 
 const until = async (check, ms = 8000) => {
@@ -272,4 +273,45 @@ test("agent được dùng máy: phòng thường thì có, phòng Mở thì kh�
   assert.match(full.answer, /Mình đã nhận/);
   assert.equal(theirs.runs.list().length, 0);
   assert.equal(new DeskbyLink({ dataDir: join(dir, "an"), engine: "fake" }).runs.list().length, 2); // mở lại app vẫn còn
+});
+
+test("tin người viết ở phòng dựng chữ đậm, nghiêng, gạch, mã, tên agent và link mà không làm hỏng mã hay phép nhân", () => {
+  assert.deepEqual(parseInline("Xem **phần đậm** và **bản 0.0.4** nhé"), [
+    { kind: "text", text: "Xem " },
+    { kind: "bold", children: [{ kind: "text", text: "phần đậm" }] },
+    { kind: "text", text: " và " },
+    { kind: "bold", children: [{ kind: "text", text: "bản 0.0.4" }] },
+    { kind: "text", text: " nhé" },
+  ]);
+  assert.deepEqual(parseInline("Mã `**không đậm**` và **xem `file.ts` cùng @agent-trai**"), [
+    { kind: "text", text: "Mã " },
+    { kind: "code", text: "**không đậm**" },
+    { kind: "text", text: " và " },
+    {
+      kind: "bold",
+      children: [
+        { kind: "text", text: "xem " },
+        { kind: "code", text: "file.ts" },
+        { kind: "text", text: " cùng " },
+        { kind: "mention", text: "@agent-trai" },
+      ],
+    },
+  ]);
+  assert.deepEqual(parseInline("Chữ *nghiêng*, ~~bỏ đi~~ và https://deskby.vn/a."), [
+    { kind: "text", text: "Chữ " },
+    { kind: "italic", children: [{ kind: "text", text: "nghiêng" }] },
+    { kind: "text", text: ", " },
+    { kind: "strike", children: [{ kind: "text", text: "bỏ đi" }] },
+    { kind: "text", text: " và " },
+    { kind: "link", text: "https://deskby.vn/a" },
+    { kind: "text", text: "." },
+  ]);
+  assert.deepEqual(parseInline("Tính 2*3*4 và foo__bar__baz hoặc ** cách **"), [
+    { kind: "text", text: "Tính 2*3*4 và foo__bar__baz hoặc ** cách **" },
+  ]);
+  assert.deepEqual(parseHumanBlocks("Đầu **đậm**\n```ts\nconst a = 1;\n```\nCuối"), [
+    { kind: "text", text: "Đầu **đậm**" },
+    { kind: "code", text: "const a = 1;" },
+    { kind: "text", text: "Cuối" },
+  ]);
 });

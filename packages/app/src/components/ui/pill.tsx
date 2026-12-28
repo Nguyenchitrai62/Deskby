@@ -104,7 +104,8 @@ export const pillStyles = StyleSheet.create((theme) => ({
     borderRadius: theme.borderRadius["2xl"],
     borderWidth: theme.borderWidth[1],
     borderColor: theme.colors.borderAccent,
-    backgroundColor: theme.colors.surface1,
+    // Nổi trên dòng tin nhắn: luôn dùng nền đặc trên cảnh để chữ phía sau không xuyên qua.
+    backgroundColor: theme.colors.surfacePopover,
   },
   bodyActive: {
     backgroundColor: theme.colors.surface2,

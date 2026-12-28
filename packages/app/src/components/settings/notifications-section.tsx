@@ -93,7 +93,14 @@ function PluginSwitchRow({
   );
 
   return (
-    <SettingsRow label={label} hint={label !== pluginId ? pluginId : undefined}>
+    <SettingsRow
+      label={label}
+      hint={
+        label !== pluginId && pluginId !== "deskby" && pluginId !== "paseo-office"
+          ? pluginId
+          : undefined
+      }
+    >
       <Switch
         value={!muted}
         onValueChange={handleChange}
@@ -113,19 +120,24 @@ export function NotificationsSection() {
   const installedPlugins = useInstalledPlugins();
   const hosts = useHosts();
   const sessions = useSessionStore((state) => state.sessions);
+  const deskbyLabel = say("Rooms and schedules");
 
-  const plugins = useMemo(
-    () =>
-      collectNotificationPlugins({
-        configuredPlugins,
-        installedPlugins,
-        mutedPluginIds: preferences.plugins.muted,
-      }).map(({ id, label }) => ({
-        id,
-        label: id === "deskby" ? say("Rooms and schedules") : label,
-      })),
-    [configuredPlugins, installedPlugins, preferences.plugins.muted],
-  );
+  const plugins = useMemo(() => {
+    const liveIds = new Set([
+      ...configuredPlugins.map((plugin) => plugin.id),
+      ...installedPlugins.map((plugin) => plugin.id),
+    ]);
+    return collectNotificationPlugins({
+      configuredPlugins,
+      installedPlugins,
+      mutedPluginIds: preferences.plugins.muted.filter(
+        (id) => id !== "paseo-office" || liveIds.has(id),
+      ),
+    }).map(({ id, label }) => ({
+      id,
+      label: id === "deskby" || id === "paseo-office" ? deskbyLabel : label,
+    }));
+  }, [configuredPlugins, deskbyLabel, installedPlugins, preferences.plugins.muted]);
   const mutedPluginIds = useMemo(
     () => new Set(preferences.plugins.muted),
     [preferences.plugins.muted],

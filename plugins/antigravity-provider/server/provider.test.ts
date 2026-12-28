@@ -2065,6 +2065,107 @@ describe("subagents", () => {
         env: { HOME: "/home/dev" },
       }),
     ).toBeNull();
+
+    // On Windows, agy uses USERPROFILE (Go os.UserHomeDir) even when a POSIX shell sets HOME.
+    expect(
+      resolveAntigravityAppDataDir(
+        {
+          command: "agy",
+          args: ["acp"],
+          env: { HOME: "/c/Users/wrong", UserProfile: "C:\\Users\\right" },
+        },
+        "win32",
+      ),
+    ).toBe(path.resolve("C:\\Users\\right", ".gemini", "antigravity-cli"));
+
+    expect(
+      resolveAntigravityAppDataDir(
+        {
+          command: "agy",
+          args: ["acp"],
+          env: { UserProfile: "C:\\Users\\right", Antigravity_Home: "D:\\agy-data" },
+        },
+        "win32",
+      ),
+    ).toBe(path.resolve("D:\\agy-data"));
+
+    expect(
+      resolveAntigravityAppDataDir(
+        {
+          command: "agy",
+          args: ["acp"],
+          env: { HOME: "/home/linux-user", USERPROFILE: "/ignored-on-linux" },
+        },
+        "linux",
+      ),
+    ).toBe(path.resolve("/home/linux-user", ".gemini", "antigravity-cli"));
+  });
+
+  it("lists sessions from sibling antigravity and antigravity-ide stores alongside antigravity-cli", async () => {
+    const fakeHome = await mkdtemp(path.join(tmpdir(), "paseo-agy-stores-"));
+    directories.push(fakeHome);
+    await mkdir(path.join(fakeHome, ".gemini", "antigravity-cli", "conversations"), {
+      recursive: true,
+    });
+    await mkdir(path.join(fakeHome, ".gemini", "antigravity", "conversations"), {
+      recursive: true,
+    });
+    await mkdir(path.join(fakeHome, ".gemini", "antigravity-ide", "conversations"), {
+      recursive: true,
+    });
+    const { launch } = await launchAgent(`
+      const { createInterface } = require("node:readline");
+      const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+      const idx = process.argv.indexOf("--app-data-dir");
+      const store = idx === -1 ? "antigravity-cli" : process.argv[idx + 1];
+      const byStore = {
+        "antigravity-cli": [{ sessionId: "cli-1", cwd: "/repo", title: "CLI session", updatedAt: "2026-12-28T10:00:00Z" }],
+        "antigravity": [{ sessionId: "app-1", cwd: "/repo", title: "App session", updatedAt: "2026-12-28T11:00:00Z" }],
+        "antigravity-ide": [{ sessionId: "ide-1", cwd: "/repo", title: "IDE session", updatedAt: "2026-12-28T09:00:00Z" }],
+      };
+      createInterface({ input: process.stdin }).on("line", (line) => {
+        const { id, method } = JSON.parse(line);
+        if (method === "initialize") {
+          send({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true, sessionCapabilities: { list: {} } } } });
+        } else if (method === "session/list") {
+          send({ id, result: { sessions: byStore[store] ?? [] } });
+        }
+      });
+    `);
+    const env =
+      process.platform === "win32"
+        ? { ...launch.env, HOME: "/c/nonexistent-posix-home", USERPROFILE: fakeHome }
+        : { ...launch.env, HOME: fakeHome };
+    const connection = await createAntigravityProvider().connect({
+      launch: { ...launch, env },
+      versions: [1],
+      capabilities: ["prompt.message", "session.list", "session.persistence"],
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      await connection.send({ type: "sessions", requestId: "list-all" });
+      const isSessionsReply = (event: ProviderEvent) =>
+        event.type === "sessions" || event.type === "request.failed";
+      await expect
+        .poll(() => events.find(isSessionsReply), { timeout: 5_000 })
+        .toMatchObject({
+          type: "sessions",
+          sessions: [
+            {
+              title: "App session",
+              persistence: { version: 1, data: { sessionId: "app-1", store: "antigravity" } },
+            },
+            { title: "CLI session", persistence: { version: 1, data: { sessionId: "cli-1" } } },
+            {
+              title: "IDE session",
+              persistence: { version: 1, data: { sessionId: "ide-1", store: "antigravity-ide" } },
+            },
+          ],
+        });
+    } finally {
+      await connection.close();
+    }
   });
 
   it("surfaces live subagents, child timelines, double-encoded/truncated args, nested subagents, send_message, and kill", async () => {

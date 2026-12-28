@@ -1,4 +1,5 @@
 import { useEffect, memo, useId, useMemo, useRef, useState, type ComponentProps } from "react";
+import * as Haptics from "expo-haptics";
 import { useTranslation } from "react-i18next";
 import { EnrichedMarkdownText, type LinkPressEvent } from "react-native-enriched-markdown";
 import { withUnistyles } from "react-native-unistyles";
@@ -18,6 +19,7 @@ import { AttachmentLightbox, type ImageLightboxSource } from "@/components/attac
 import type { Theme } from "@/styles/theme";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { isWeb } from "@/constants/platform";
+import { supportsTouchHaptics } from "@/constants/touch-timing";
 import { MARKDOWN_BLOCK_GAP } from "@/styles/density";
 import { MarkdownBlockStack } from "./block-stack";
 import {
@@ -342,6 +344,12 @@ const MarkdownPart = memo(function MarkdownPart({
     if (url !== PENDING_MARKDOWN_IMAGE) setImage({ type: "uri", uri: url });
   });
   const closeImage = useStableEvent(() => setImage(null));
+  const handleCodeCopy = useStableEvent(() => {
+    if (supportsTouchHaptics) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    }
+    toast?.copied();
+  });
   const isCompactLayout = useIsCompactFormFactor();
   const segments = useMemo(
     () =>
@@ -371,6 +379,7 @@ const MarkdownPart = memo(function MarkdownPart({
                 streamingAnimation={false}
                 onLinkPress={pressLink}
                 onImagePress={pressImage}
+                onCopyPress={handleCodeCopy}
                 renderers={isWeb ? WEB_RENDERERS : undefined}
               />
             ),
