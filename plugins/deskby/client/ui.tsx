@@ -81,7 +81,7 @@ export function Card({ theme, children, accent }: { theme: Theme; children: Reac
 const HUES = ["#B4532A", "#7A5AC2", "#2F7D8C", "#A8446B", "#5B7A2E", "#3C68B5", "#93682A", "#8A4AA0"];
 export const hueOf = (id: string) => HUES[[...id].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) >>> 0, 7) % HUES.length];
 /** Tên người lấy hai chữ cuối (Văn Bình), tên phòng lấy hai chữ đầu. */
-const initials = (name: string, fromStart: boolean) => name.trim().split(/\s+/).slice(...(fromStart ? [0, 2] : [-2])).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
+const initials = (name: string, fromStart: boolean) => name.replace(/ #\w+$/, "").trim().split(/\s+/).slice(...(fromStart ? [0, 2] : [-2])).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
 
 export function Avatar({ theme, id, name, size = 34, bot, online }: { theme: Theme; id: string; name: string; size?: number; bot?: boolean; online?: boolean }) {
   const dotSize = Math.max(9, Math.round(size * 0.28));
@@ -107,7 +107,8 @@ export function Badge({ theme, count, danger }: { theme: Theme; count: number; d
 }
 
 /** Lỗi từ server viết bằng tiếng Việt, dịch theo ngôn ngữ đang chọn. */
-export const messageOf = (error: unknown) => trText(error instanceof Error ? error.message : String(error));
+/** App bọc câu báo của phần nền bằng chữ kỹ thuật ("Request failed: ... requestType=..."), chỉ giữ câu cho người đọc. */
+export const messageOf = (error: unknown) => trText((error instanceof Error ? error.message : String(error)).replace(/^Request failed: /, "").replace(/ requestType=\S+(?: code=\S+)?$/, ""));
 
 const two = (n: number) => String(n).padStart(2, "0");
 export const clock = (ms: number) => { const d = new Date(ms); return `${d.getHours()}:${two(d.getMinutes())}`; };

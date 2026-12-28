@@ -13,7 +13,7 @@ export function StartupToggle({ theme, hostId }: { theme: Theme; hostId: string 
   const toast = useToast();
   if (!view?.startup) return null;
   const change = (on: boolean) => { setBusy(true); act({ type: "startup", on }).catch((e) => toast.error(messageOf(e))).finally(() => setBusy(false)); };
-  return <Toggle theme={theme} label={tr`Mở Paseo cùng Windows`} hint={tr`Máy tính khởi động lại, đăng nhập xong là agent, lịch và điện thoại dùng tiếp được`} value={view.startup.on} disabled={busy} onChange={change} />;
+  return <Toggle theme={theme} label={tr`Mở Deskby cùng Windows`} hint={tr`Máy tính khởi động lại, đăng nhập xong là agent, lịch và điện thoại dùng tiếp được`} value={view.startup.on} disabled={busy} onChange={change} />;
 }
 
 export function DeskbySettings({ theme, host }: PluginSurfaceProps) {

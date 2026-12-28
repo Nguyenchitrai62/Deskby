@@ -315,22 +315,22 @@ test("tự mở cùng Windows: ghi đúng danh sách Startup, hiểu khi bị t�
   const run = async (verb, key, _v, name, ...rest) => {
     const at = `${key.split("\\").at(-2)}/${name}`;
     if (verb === "query") { if (!store.has(at)) throw new Error("không có"); return store.get(at); }
-    if (verb === "add") store.set(at, rest[3]);
+    if (verb === "add") store.set(at, rest[1] === "REG_BINARY" ? `    ${name}    REG_BINARY    ${rest[3]}` : rest[3]);
     else if (!store.delete(at)) throw new Error("không có");
     return "";
   };
-  const s = new Startup({ platform: "win32", exe: "C:\\P\\Paseo.exe", run });
+  const s = new Startup({ platform: "win32", exe: "C:\\P\\Deskby.exe", run });
   assert.deepEqual(await s.read(), { on: false });
   await s.set(true);
-  assert.equal(store.get("CurrentVersion/Paseo"), '"C:\\P\\Paseo.exe"');
+  assert.equal(store.get("CurrentVersion/vn.trainc.deskby"), '"C:\\P\\Deskby.exe" --an');
   assert.deepEqual(await s.read(), { on: true });
-  store.set("StartupApproved/Paseo", "    Paseo    REG_BINARY    0300000090D1");
+  store.set("StartupApproved/vn.trainc.deskby", "    vn.trainc.deskby    REG_BINARY    0300000090D1");
   assert.deepEqual(await s.read(), { on: false });
   await s.set(true);
   assert.deepEqual(await s.read(), { on: true });
   await s.set(false);
-  await s.set(false);
-  assert.equal(store.size, 0);
-  assert.equal(await new Startup({ platform: "linux", exe: "/x/Paseo.exe", run }).read(), null);
+  assert.deepEqual(await s.read(), { on: false });
+  assert.ok(store.has("CurrentVersion/vn.trainc.deskby"), "còn mục thì lần mở sau app không tự bật lại");
+  assert.equal(await new Startup({ platform: "linux", exe: "/x/Deskby.exe", run }).read(), null);
   assert.equal(await new Startup({ platform: "win32", exe: "C:/node.exe", run }).read(), null);
 });

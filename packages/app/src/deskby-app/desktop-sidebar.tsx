@@ -92,7 +92,12 @@ export function DeskbyMoreTrigger({ open }: { open: boolean }): ReactElement {
     >
       {({ hovered }) => (
         <View style={[styles.moreRow, (hovered || open) && styles.moreActive]}>
-          <SidebarRowLabel icon={Ellipsis} label={text("more")} isHighlighted={hovered || open} />
+          <SidebarRowLabel
+            icon={Ellipsis}
+            iconSize="md"
+            label={text("more")}
+            isHighlighted={hovered || open}
+          />
         </View>
       )}
     </DropdownMenuTrigger>

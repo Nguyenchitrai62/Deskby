@@ -428,7 +428,7 @@ export const EN: Record<string, string> = {
   "Đang mở phòng...": "Opening room...",
   "Về danh sách phòng": "Back to rooms",
   "Chọn một phòng để xem tin": "Choose a room to read",
-  "Mở Paseo cùng Windows": "Start Paseo with Windows",
+  "Mở Deskby cùng Windows": "Start Deskby with Windows",
   "Máy tính khởi động lại, đăng nhập xong là agent, lịch và điện thoại dùng tiếp được": "After a restart and sign-in, agents, schedules and your phone keep working",
   "Máy ": "Computer ",
   "Máy này không đặt tự mở được từ đây.": "Auto-start can't be set from here on this computer.",

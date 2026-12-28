@@ -34,9 +34,9 @@ describe("hướng dẫn cài ở màn chào", () => {
   });
 
   it("không chỗ nào còn bảo tải hay cài Paseo, ở cả hai ngôn ngữ", async () => {
+    await loadLocale("vi");
     globalThis.__DESKBY_APP__ = {} as never;
     applyDeskbyName();
-    await loadLocale("vi");
     const steps = [...DESKBY_INSTALL_METHODS, ...DESKBY_INSTALL_METHODS].flatMap((method, index) =>
       deskbyInstallSteps(method, CONTEXTS[index < DESKBY_INSTALL_METHODS.length ? 0 : 1]),
     );

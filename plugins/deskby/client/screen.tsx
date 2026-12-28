@@ -1,7 +1,7 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { deskbyApp } from "./app-update";
 import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import type { RoomRow, View as DeskbyView, Visibility } from "../shared/deskby";
 import { Chat } from "./chat";
@@ -140,13 +140,16 @@ export function DeskbyScreen({ theme, host, layout, params, openScreen, navigati
   const view = deskby.view.data;
   const page = { flex: 1, backgroundColor: pageColor(theme.colors.surface0) } as const;
 
-  // Nếu phòng đang mở vừa bị xoá hoặc mình không còn trong phòng, tự quay ra danh sách phòng ngay.
+  // Phòng đang mở vừa bị xoá hoặc mình không còn trong phòng thì quay ra danh sách. Phòng vừa tạo chưa kịp có trong danh sách thì chờ.
+  const listed = useRef<number | null>(null);
+  const roomFailed = !!deskby.room.error;
   useEffect(() => {
-    if (roomId !== null && view?.state && !view.state.rooms.some((r) => r.id === roomId)) {
-      setDialog(null);
-      openScreen({ screenId: "deskby", params: {} });
-    }
-  }, [roomId, view?.state, openScreen]);
+    if (roomId === null || !view?.state) return;
+    if (view.state.rooms.some((r) => r.id === roomId)) { listed.current = roomId; return; }
+    if (listed.current !== roomId && !roomFailed) return;
+    setDialog(null);
+    openScreen({ screenId: "deskby", params: {} });
+  }, [roomId, view?.state, roomFailed, openScreen]);
 
   if (!view) return <View style={{ ...page, padding: 20 }}><T theme={theme} tone={deskby.view.error ? "danger" : "muted"}>{deskby.view.error ? messageOf(deskby.view.error) : tr`Đang mở...`}</T></View>;
   if (!view.state || view.status === "denied") {

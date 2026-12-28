@@ -73,9 +73,12 @@ export async function loadLocale(locale: SupportedLocale): Promise<void> {
   i18n.addResourceBundle(locale, "translation", resources, true, true);
 }
 
-/** English is loaded with the app, before it knows it is Deskby. */
+/** English, and sometimes the chosen locale, load before the app knows it is Deskby. */
 export function applyDeskbyName(): void {
-  i18n.addResourceBundle("en", "translation", withDeskbyName(en), true, true);
+  for (const locale of Object.keys(i18n.store.data)) {
+    const loaded: unknown = i18n.getResourceBundle(locale, "translation");
+    if (loaded) i18n.addResourceBundle(locale, "translation", withDeskbyName(loaded), true, true);
+  }
 }
 
 export { i18n };
