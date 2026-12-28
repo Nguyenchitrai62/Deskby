@@ -140,7 +140,7 @@ export const EN = {
   "Phòng Mở không cho agent sửa mã": "Agents cannot edit code in an Open room",
   "Chỉ admin phòng làm được việc này": "Only a room admin can do this",
   "Sai mật khẩu máy chủ quá nhiều lần, chờ 10 phút rồi thử lại": "Too many wrong server passwords. Wait 10 minutes and try again.",
-  "Địa chỉ này chưa được khai trong DESKBY_URL của server Deskby": "This address is not set in the server's DESKBY_URL",
+  "Máy chủ này chưa nhận tên miền đang mở. Người giữ máy chủ đặt DESKBY_PASSWORD, hoặc khai tên miền ở DESKBY_URL.": "This server does not accept this domain name yet. Its owner can set DESKBY_PASSWORD, or name the domain in DESKBY_URL.",
   "Bạn thử nhiều mã quá, chờ 10 phút nhé": "Too many codes tried. Wait 10 minutes.",
   "{0} đã vào phòng.": "{0} joined the room.",
   "Phòng chuyển sang kiểu Mở: ai trong máy chủ cũng vào được. Agent trong phòng chỉ trả lời, không sửa mã.": "The room is now Open: anyone on this server can join. Agents here only answer and never edit code.",

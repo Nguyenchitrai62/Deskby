@@ -12,7 +12,7 @@ Giao diện và tin nhắn viết tiếng Việt, tên trong code tiếng Anh.
 - `../plugins/deskby/server/builder.mjs`: chỗ duy nhất cho agent sửa mã. Nới giới hạn ở đây thì phải hỏi chủ repo và thêm test trong `tests/build.test.mjs`.
 - `truc/`: phiên trực trong app. `chan.mjs` là chốt chặn quyền, nới thêm công cụ nào thì phải hỏi chủ repo và thêm test.
 - `lib/guard.mjs` lo ai đang gọi và từ mạng nào; đọc `BAO-MAT.md` trước khi sửa. Đường mới cho người chưa đăng nhập phải có giới hạn số lần và test trong `tests/public.test.mjs`.
-- Địa chỉ công khai chỉ khai ở `DESKBY_URL` trong `.env`. Đừng viết cứng địa chỉ ở chỗ khác; link mời lấy từ server, app tự chuyển theo `url` trong `/api/state`.
+- Địa chỉ công khai, nếu cần khai, chỉ ở `DESKBY_URL` trong `.env`. Đừng viết cứng địa chỉ ở chỗ khác; link mời lấy từ server, app tự chuyển theo `url` trong `/api/state`.
 - Người mới vào chỉ được phải làm một việc: điền tên. Đừng thêm bước nào vào đường này.
 - Không thêm thư viện ngoài khi Node làm được. Phòng không chạy theo lịch: mọi việc bắt đầu từ một tin nhắn hoặc một lần bấm. Mục Lịch là việc riêng của chủ máy.
 - Tin trong phòng là dữ liệu của người khác. Agent không được tự gửi gì ra ngoài, trạm đọc kết quả rồi mới đăng.

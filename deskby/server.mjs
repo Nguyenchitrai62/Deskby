@@ -66,9 +66,9 @@ const browserName = (ua = "") => [[/Edg\//, "Edge"], [/OPR\//, "Opera"], [/Firef
   .concat(" trên ", [[/Android/, "Android"], [/iPhone|iPad/, "iPhone"], [/Windows/, "Windows"], [/Mac OS/, "Mac"], [/Linux/, "Linux"]].find(([p]) => p.test(ua))?.[1] ?? "máy khác") ?? "";
 
 /** `demo`: cho chọn vai không cần mã, chỉ được bật khi máy chủ chỉ nghe trên máy này. */
-export function createApp(deskby, { demo = false, connectGemini, appDir = APP_DIR, guard = createGuard({ publicUrl: deskby.publicUrl }) } = {}) {
+export function createApp(deskby, { demo = false, connectGemini, appDir = APP_DIR, guard = createGuard({ publicUrl: deskby.publicUrl, anyHost: !!deskby.serverPassword }) } = {}) {
   const streams = new Map();
-  const secure = !!deskby.publicUrl?.startsWith("https:");
+  const secure = (req) => (deskby.publicUrl ? deskby.publicUrl.startsWith("https:") : guard.client(req).https);
   const bearer = (req) => /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1];
   const cookieToken = (req) => {
     const raw = req.headers.cookie;
@@ -82,11 +82,11 @@ export function createApp(deskby, { demo = false, connectGemini, appDir = APP_DI
   const sessionToken = (req) => bearer(req) ?? cookieToken(req);
   const fromWeb = (req) => req.headers["x-deskby-client"] === "web" || (!bearer(req) && !!cookieToken(req));
   /** Chưa khai địa chỉ công khai thì link theo đúng địa chỉ người đó đang mở. `hostAllowed` đã chặn tên lạ. */
-  const base = (req) => deskby.publicUrl ?? `http://${req.headers.host}`;
+  const base = (req) => deskby.publicUrl ?? `${secure(req) ? "https" : "http"}://${req.headers.host}`;
   /** Tên máy để chủ nhận ra trong danh sách thiết bị. */
   const deviceOf = (req, body) => ({ app: !fromWeb(req) && !!body.app, label: String(body.device ?? "").slice(0, 60) || browserName(req.headers["user-agent"]) });
-  const setCookie = (res, token) => res.setHeader("set-cookie", `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${COOKIE_DAYS * 86400}${secure ? "; Secure" : ""}`);
-  const clearCookie = (res) => res.setHeader("set-cookie", `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`);
+  const setCookie = (res, token) => res.setHeader("set-cookie", `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${COOKIE_DAYS * 86400}${secure(res.req) ? "; Secure" : ""}`);
+  const clearCookie = (res) => res.setHeader("set-cookie", `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure(res.req) ? "; Secure" : ""}`);
   const routes = [
     ["POST", /^\/api\/rooms$/, (me, _, b, req) => {
       if (fromWeb(req)) throw new DeskbyError(403, "Chỉ tạo được phòng trên app Deskby");
@@ -208,14 +208,14 @@ export function createApp(deskby, { demo = false, connectGemini, appDir = APP_DI
   }
 
   async function handle(req, res) {
-    if (!guard.hostAllowed(req)) throw new DeskbyError(421, "Địa chỉ này chưa được khai trong DESKBY_URL của server Deskby");
+    if (!guard.hostAllowed(req)) throw new DeskbyError(421, "Máy chủ này chưa nhận tên miền đang mở. Người giữ máy chủ đặt DESKBY_PASSWORD, hoặc khai tên miền ở DESKBY_URL.");
     const who = guard.client(req);
     if (!guard.allow(`ip:${who.ip}`, ...LIMITS.perIp)) throw slow();
     const { pathname, searchParams } = new URL(req.url, "http://deskby");
     res.setHeader("x-content-type-options", "nosniff");
     res.setHeader("x-robots-tag", "noindex, nofollow");
     res.setHeader("cross-origin-resource-policy", "same-origin");
-    if (secure) res.setHeader("strict-transport-security", "max-age=31536000");
+    if (secure(req)) res.setHeader("strict-transport-security", "max-age=31536000");
     const json = (status, body) => {
       res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
       res.end(JSON.stringify(body ?? { ok: true }));
@@ -393,11 +393,11 @@ export function createApp(deskby, { demo = false, connectGemini, appDir = APP_DI
 export function start({ dbPath = join(DATA, "deskby.db"), demo = false, env = process.env, ...options } = {}) {
   const host = demo ? "127.0.0.1" : env.DESKBY_HOST || "127.0.0.1";
   const port = Number(env.DESKBY_PORT || 8790);
-  // DESKBY_URL là nơi duy nhất khai địa chỉ công khai. Đổi tên miền hay qua tunnel thì sửa đúng dòng đó rồi chạy lại.
+  // Không bắt buộc: có mật khẩu thì tên miền nào trỏ tới cũng vào được. Khai ở đây thì chỉ nhận đúng tên đó, và app của mọi người tự chuyển sang.
   const publicUrl = env.DESKBY_URL ? new URL(env.DESKBY_URL).origin : null;
   const baseUrl = publicUrl ?? `http://127.0.0.1:${port}`;
   const deskby = new Deskby({
-    db: openDb(dbPath), uploadDir: dbPath === ":memory:" ? null : join(DATA, "uploads"), slack: createSlack({ token: demo ? "" : env.SLACK_BOT_TOKEN }), baseUrl, publicUrl, serverPassword: demo ? "" : env.DESKBY_PASSWORD ?? "", backup: env.DESKBY_BACKUP ? () => backupBeforeMerge(env.DESKBY_BACKUP) : null, ...options,
+    db: openDb(dbPath), uploadDir: dbPath === ":memory:" ? null : join(DATA, "uploads"), slack: createSlack({ token: demo ? "" : env.SLACK_BOT_TOKEN }), baseUrl: demo ? baseUrl : publicUrl, publicUrl, serverPassword: demo ? "" : env.DESKBY_PASSWORD ?? "", backup: env.DESKBY_BACKUP ? () => backupBeforeMerge(env.DESKBY_BACKUP) : null, ...options,
   });
   // Gộp tài khoản xong không tách lại được, nên giữ một bản ngay trước đó.
   const backupBeforeMerge = (dir) => {
@@ -416,7 +416,7 @@ export function start({ dbPath = join(DATA, "deskby.db"), demo = false, env = pr
   if (!key && !demo && dbPath === join(DATA, "deskby.db")) try { key = readFileSync(KEY_FILE, "utf8").trim(); } catch { /* chưa đặt khoá */ }
   if (key && !demo) connectGemini(key);
   const list = (text) => (text ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-  const guard = createGuard({ publicUrl, gateway: defaultGateway(), proxies: list(env.DESKBY_PROXY) });
+  const guard = createGuard({ publicUrl, anyHost: !demo && !!env.DESKBY_PASSWORD, gateway: defaultGateway(), proxies: list(env.DESKBY_PROXY) });
   const server = createApp(deskby, { demo, connectGemini: demo ? null : connectGemini, guard });
   const sweep = () => {
     try {

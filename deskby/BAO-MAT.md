@@ -4,16 +4,14 @@ Cách dựng server: [hosting](../docs/deskby/hosting.md). Muốn người ở n
 
 ## Các bước (ví dụ với Cloudflare Tunnel)
 
-1. Tạo public hostname, trỏ về `http://<máy chủ>:8790`.
-2. Trên máy chủ, sửa `.env`: `DESKBY_URL=https://ten-mien-cua-ban`. Chưa sửa dòng này thì server từ chối tên miền mới (lỗi 421), nên không sợ mở nhầm. Đặt luôn `DESKBY_PASSWORD`.
-3. Chạy `docker compose up -d` ở thư mục đó.
-4. Kiểm: `node tools/thu-bao-mat.mjs http://<máy chủ>:8790` (từ trong mạng), rồi mở tên miền bằng 4G.
-
-App của mọi người tự chuyển sang địa chỉ mới.
+1. Đặt `DESKBY_PASSWORD` trong `.env` rồi `docker compose up -d`. Chưa có mật khẩu thì server chỉ nhận địa chỉ IP, tên miền bị từ chối (lỗi 421), nên không sợ mở nhầm.
+2. Tạo public hostname, trỏ về `http://<máy chủ>:8790`. Đổi tên miền thì chỉ sửa ở tunnel.
+3. Kiểm: `node tools/thu-bao-mat.mjs http://<máy chủ>:8790` (từ trong mạng), rồi mở tên miền bằng 4G.
 
 **Nên thêm:**
 
-- `DESKBY_PROXY` là địa chỉ của chính máy chủ và các container trên đó, ví dụ `192.168.1.10,172.`. Thiếu thì server không biết địa chỉ thật của người vào qua tunnel, mọi người bị tính chung một giới hạn.
+- `DESKBY_URL=https://ten-mien-cua-ban` nếu muốn chỉ nhận đúng một tên miền, và để app của mọi người tự chuyển sang tên đó.
+- `DESKBY_PROXY` chỉ cần khi tunnel chạy ở máy khác: ghi địa chỉ máy đó. Thiếu thì server không biết địa chỉ thật của người vào, mọi người bị tính chung một giới hạn.
 - Trong Cloudflare: bật Always Use HTTPS. Không bật cache cho tên miền này.
 
 ## Ai thấy và vào được gì
@@ -38,7 +36,7 @@ Link mời dùng một lần, cho một người, sống 7 ngày. Người bị 
 - **Giả địa chỉ**: chỉ tin địa chỉ do tunnel trên chính máy chủ báo.
 - **Dò khoá**: sai 15 lần trong 10 phút thì nơi đó bị ngừng trả lời; ghi vào log. Khoá dài 192 bit, lưu dạng băm.
 - **Gọi dồn**: giới hạn theo địa chỉ, theo người, theo số luồng đang mở; yêu cầu gửi nhỏ giọt bị ngắt sau 30 giây; nội dung tối đa 1 MB.
-- **Trang web khác lợi dụng trình duyệt**: không cho đọc chéo, không cho nhúng khung, chỉ nhận JSON, chỉ nhận đúng tên miền đã khai.
+- **Trang web khác lợi dụng trình duyệt**: không cho đọc chéo, không cho nhúng khung, chỉ nhận JSON, chưa đặt mật khẩu thì chỉ nhận địa chỉ IP.
 - **Người lạ**: không có mật khẩu máy chủ thì không tạo được tài khoản, không thấy gì. Sai mật khẩu 10 lần trong 10 phút thì bị ngừng. Mỗi địa chỉ tạo tối đa 20 tài khoản một giờ.
 - **Cạn khoá Gemini**: mỗi người tối đa 300 lượt kiểm tra một ngày, cả server 3000. Quá mức thì tin chuyển cho chủ tự xem.
 - **Phiên**: khoá thiết bị thu hồi được từng cái. Admin phòng chặn được một người khỏi phòng, quản lý tổng chặn được khỏi cả server.

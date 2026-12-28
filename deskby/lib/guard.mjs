@@ -16,10 +16,12 @@ export function defaultGateway(table = () => readFileSync("/proc/net/route", "ut
 }
 
 /**
- * @param {{ publicUrl?: string | null, gateway?: string | null, proxies?: string[], now?: () => number }} options
+ * @param {{ publicUrl?: string | null, anyHost?: boolean, gateway?: string | null, proxies?: string[], now?: () => number }} options
+ * `anyHost`: chưa khai địa chỉ công khai thì tên miền nào trỏ tới cũng nhận. Chỉ bật khi có mật khẩu máy chủ, vì trang web lạ mượn
+ * được trình duyệt của người trong mạng thì vẫn không có mật khẩu, và phiên đăng nhập không đi theo tên miền khác.
  * `proxies`: địa chỉ của chính máy chủ và các container trên đó; tận cùng bằng dấu chấm là cả dải.
  */
-export function createGuard({ publicUrl = null, gateway = null, proxies = [], now = Date.now } = {}) {
+export function createGuard({ publicUrl = null, anyHost = false, gateway = null, proxies = [], now = Date.now } = {}) {
   const publicHost = publicUrl ? new URL(publicUrl).host.toLowerCase() : null;
   const middle = (ip) => ip === gateway || proxies.some((p) => (p.endsWith(".") ? ip.startsWith(p) : ip === p));
   const buckets = new Map();
@@ -33,18 +35,18 @@ export function createGuard({ publicUrl = null, gateway = null, proxies = [], no
       // Chỉ tin địa chỉ do tunnel trên chính máy này báo; người khác tự ghi thì coi như người lạ, theo địa chỉ thật của kết nối.
       const claimed = plain(String(req.headers["cf-connecting-ip"] ?? "").trim());
       const ip = proxy && isIP(claimed) ? claimed : socket;
-      return { ip, lan: false };
+      return { ip, lan: false, https: proxy && req.headers["x-forwarded-proto"] === "https" };
     }
     // Đi qua máy chủ mà không khai địa chỉ thật thì không biết là ai: không cho hưởng quyền cùng mạng.
     const lan = isLoopback(socket) || (isPrivate(socket) && !middle(socket));
-    return { ip: socket, lan };
+    return { ip: socket, lan, https: false };
   }
 
   /** Chặn trang web lạ mượn trình duyệt của người trong công ty để đọc Deskby (DNS rebinding), và tên miền chưa khai. */
   function hostAllowed(req) {
     const host = String(req.headers.host ?? "").toLowerCase();
     const name = host.replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
-    return host === publicHost || name === "localhost" || isIP(name) !== 0;
+    return host === publicHost || (anyHost && !publicHost && /^[a-z0-9.-]+$/.test(name)) || name === "localhost" || isIP(name) !== 0;
   }
 
   /** true nếu còn trong mức cho phép: tối đa `max` lần mỗi `windowMs` cho một khoá. */

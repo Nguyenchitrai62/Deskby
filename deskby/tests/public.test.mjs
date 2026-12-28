@@ -11,12 +11,12 @@ const req = (remoteAddress, headers = {}) => ({ socket: { remoteAddress }, heade
 
 test("nhận diện mạng: sau tunnel không ai được tính là cùng mạng nội bộ chỉ vì IP nội bộ", () => {
   const g = createGuard({ gateway: "10.210.10.1" });
-  assert.deepEqual(g.client(req("::ffff:10.0.9.11")), { ip: "10.0.9.11", lan: true });
+  assert.deepEqual(g.client(req("::ffff:10.0.9.11")), { ip: "10.0.9.11", lan: true, https: false });
   // Tunnel chạy trên chính máy chủ nên kết nối mang địa chỉ cổng ra 10.210.10.1.
-  assert.deepEqual(g.client(req("10.210.10.1", { "cf-connecting-ip": "198.51.100.7" })), { ip: "198.51.100.7", lan: false });
-  assert.deepEqual(g.client(req("10.210.10.1")), { ip: "10.210.10.1", lan: false });
+  assert.deepEqual(g.client(req("10.210.10.1", { "cf-connecting-ip": "198.51.100.7" })), { ip: "198.51.100.7", lan: false, https: false });
+  assert.deepEqual(g.client(req("10.210.10.1")), { ip: "10.210.10.1", lan: false, https: false });
   // Tự ghi địa chỉ giả từ trong mạng: không được tin.
-  assert.deepEqual(g.client(req("10.0.9.11", { "cf-connecting-ip": "1.2.3.4" })), { ip: "10.0.9.11", lan: false });
+  assert.deepEqual(g.client(req("10.0.9.11", { "cf-connecting-ip": "1.2.3.4" })), { ip: "10.0.9.11", lan: false, https: false });
   assert.equal(g.client(req("127.0.0.1", { "x-forwarded-for": "10.0.0.5" })).lan, false);
   const h = createGuard({ gateway: "10.210.10.1", proxies: ["192.168.1.10", "172."] });
   assert.equal(h.client(req("192.168.1.10")).lan, false);
@@ -331,4 +331,32 @@ test("trạng thái online, ghim tin nhắn, tìm kiếm lịch sử và gửi �
   // Chặn file giả mạo (không đúng magic bytes).
   const fake = "data:image/png;base64," + Buffer.from("<script>alert(1)</script>").toString("base64");
   assert.throws(() => o.saveAttachment("an", roomId, { data: fake, name: "xss.png" }), /PNG, JPG, WEBP/);
+});
+
+test("có mật khẩu thì tên miền nào trỏ tới cũng nhận, link mời theo đúng tên đang mở; không mật khẩu thì chỉ nhận IP", async (t) => {
+  const start = async (serverPassword) => {
+    const o = deskby(t);
+    o.serverPassword = serverPassword;
+    const server = createApp(o);
+    await new Promise((ok) => { server.listen(0, "127.0.0.1", ok); });
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    return (path, headers, body) => new Promise((ok, fail) => {
+      const r = request({ port: server.address().port, path, method: body ? "POST" : "GET", headers: { ...(body && { "content-type": "application/json" }), ...headers } }, (res) => {
+        let text = "";
+        res.on("data", (d) => { text += d; }).on("end", () => ok({ status: res.statusCode, headers: res.headers, body: text.startsWith("{") ? JSON.parse(text) : text }));
+      });
+      r.on("error", fail);
+      r.end(body && JSON.stringify(body));
+    });
+  };
+  const tunnel = { host: "ten-moi.vn", "cf-connecting-ip": "198.51.100.1", "x-forwarded-proto": "https" };
+  assert.equal((await (await start(""))("/api/hello", tunnel)).status, 421);
+  const call = await start("mo-cua");
+  assert.equal((await call("/api/hello", tunnel)).status, 200);
+  const made = await call("/api/register", tunnel, { name: "An Mới", serverPassword: "mo-cua" });
+  assert.match(String(made.headers["set-cookie"]), /; Secure/);
+  const { body } = await call("/api/devices/code", { ...tunnel, authorization: `Bearer ${made.body.token}` }, {});
+  assert.match(body.link, /^https:\/\/ten-moi\.vn\/#may-/);
+  const plain = await call("/api/devices/code", { host: "192.168.1.10:8790", authorization: `Bearer ${made.body.token}` }, {});
+  assert.match(plain.body.link, /^http:\/\/192\.168\.1\.10:8790\/#may-/);
 });

@@ -15,7 +15,7 @@ ${pull}
 git log --oneline -1
 cd deskby
 docker compose up -d --force-recreate 2>&1 | tail -1
-for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsS http://127.0.0.1:8790/api/hello 2>/dev/null && break; sleep 1; done
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsS http://$(docker compose port deskby 8790)/api/hello 2>/dev/null && break; sleep 1; done
 echo
 docker logs --tail 3 deskby 2>&1`;
 const { status } = spawnSync("ssh", ["-o", "BatchMode=yes", HOST, remote], { stdio: ["ignore", "inherit", "inherit"] });

@@ -1,5 +1,5 @@
 # Máy chủ phòng của Deskby. Dùng image node có sẵn, không build gì.
-#   cp .env.example .env      rồi sửa mật khẩu, địa chỉ
+#   cp .env.example .env      rồi đặt mật khẩu
 #   docker compose up -d
 name: deskby
 services:
@@ -14,8 +14,6 @@ services:
       DESKBY_PORT: "8790"
       DESKBY_DATA: /data
       DESKBY_BACKUP: /data/sao-luu
-      # Địa chỉ của chính máy chủ và các container trên đó, để nhận ra địa chỉ thật của người vào qua tunnel.
-      DESKBY_PROXY: "${DESKBY_PROXY:-172.}"
       TZ: "${TZ:-Asia/Ho_Chi_Minh}"
     ports: ["${DESKBY_PORT:-8790}:8790"]
     volumes:
