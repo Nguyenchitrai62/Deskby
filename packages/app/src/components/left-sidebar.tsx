@@ -2,6 +2,12 @@ import { CompactSidebarTopChrome } from "./desktop/compact-sidebar-top-chrome";
 import { router } from "expo-router";
 import { SidebarViewSlot, useIsDefaultSidebarViewShown } from "@/plugins/sidebar-view";
 import { useAddHost } from "@/hosts/add-host";
+import { isOfficeApp } from "@/office-app";
+import {
+  OfficeMoreTrigger,
+  OfficeSidebarMenu,
+  OfficeSidebarSettings,
+} from "@/office-app/desktop-sidebar";
 import type { LucideIcon } from "lucide-react-native";
 import Archive from "lucide-react-native/icons/archive";
 import Blocks from "lucide-react-native/icons/blocks";
@@ -378,7 +384,23 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
       }
       return (
         <>
-          {!isCompactLayout ? <DesktopSidebarNavRows onBeforeNavigate={closeSidebar} /> : null}
+          {!isCompactLayout && isOfficeApp() ? (
+            <OfficeDesktopMenu
+              labels={labels}
+              onBeforeNavigate={closeSidebar}
+              onAddProject={handleOpenProject}
+              onArchived={handleArchived}
+              onPlugins={handlePlugins}
+              onSchedules={handleSchedules}
+              onSettings={handleSettings}
+              onAddHost={handleAddHost}
+              onManageHosts={handleManageHosts}
+              onOpenHostSettings={handleOpenHostSettings}
+            />
+          ) : null}
+          {!isCompactLayout && !isOfficeApp() ? (
+            <DesktopSidebarNavRows onBeforeNavigate={closeSidebar} />
+          ) : null}
 
           <SidebarListTopScrimProvider height={desktopTopScrimHeight}>
             <SidebarWorkspaceBody
@@ -473,6 +495,54 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
 });
 
 type SidebarWorkspaceListProps = React.ComponentProps<typeof SidebarWorkspaceList>;
+
+/** Deskby's extras behind "More". Its own Schedule row replaces Paseo's schedules page. */
+const OFFICE_MORE_ACTIONS = [
+  "add-project",
+  "hosts",
+  "archived",
+  "usage",
+  "plugins",
+  "help",
+] as const;
+const renderOfficeMoreTrigger = (open: boolean) => <OfficeMoreTrigger open={open} />;
+
+/** Deskby: labelled rows at the top of the sidebar in place of the footer's icon line. */
+function OfficeDesktopMenu({
+  onBeforeNavigate,
+  ...actions
+}: Omit<
+  React.ComponentProps<typeof SidebarFooterOverflowMenu>,
+  "entries" | "onBeforePluginNavigate" | "renderTrigger"
+> & { onBeforeNavigate: () => void }) {
+  const { arrangement } = useSidebarArrangement("wide");
+  const entries = useMemo(
+    (): SidebarFooterOverflowEntry[] => [
+      ...OFFICE_MORE_ACTIONS.map((action) => ({ kind: "action" as const, action })),
+      ...shownSidebarItems(arrangement.footer).flatMap((item) =>
+        item.kind === "plugin" && isPluginSidebarFooterIcon(item.group)
+          ? [{ kind: "plugin" as const, item }]
+          : [],
+      ),
+    ],
+    [arrangement.footer],
+  );
+  return (
+    <UsageSidebarRoot>
+      <SidebarNavScroll>
+        <OfficeSidebarMenu onBeforeNavigate={onBeforeNavigate}>
+          <SidebarNavRows onBeforeNavigate={onBeforeNavigate} />
+          <SidebarFooterOverflowMenu
+            {...actions}
+            entries={entries}
+            onBeforePluginNavigate={onBeforeNavigate}
+            renderTrigger={renderOfficeMoreTrigger}
+          />
+        </OfficeSidebarMenu>
+      </SidebarNavScroll>
+    </UsageSidebarRoot>
+  );
+}
 
 function DesktopSidebarNavRows({ onBeforeNavigate }: { onBeforeNavigate: () => void }) {
   const hasNavRows = useVisibleSidebarNavItems().length > 0;
@@ -598,22 +668,24 @@ function DesktopSidebarTopChrome({
         ) : null}
         <View style={styles.chromeSpacer} />
         {DEV_BUILD_LABEL ? <DevBuildBadge label={DEV_BUILD_LABEL} /> : null}
-        <View style={styles.topBarActions}>
-          <TopBarIconButton
-            onPress={handleSearch}
-            testID="sidebar-search"
-            label={searchLabel}
-            icon={builtinSidebarNavIcon("search")}
-            shortcutKeys={searchKeys}
-          />
-          <TopBarIconButton
-            onPress={handleNewWorkspace}
-            testID="sidebar-global-new-workspace"
-            label={newWorkspaceLabel}
-            icon={builtinSidebarNavIcon("new-workspace")}
-            shortcutKeys={newWorkspaceKeys}
-          />
-        </View>
+        {isOfficeApp() ? null : (
+          <View style={styles.topBarActions}>
+            <TopBarIconButton
+              onPress={handleSearch}
+              testID="sidebar-search"
+              label={searchLabel}
+              icon={builtinSidebarNavIcon("search")}
+              shortcutKeys={searchKeys}
+            />
+            <TopBarIconButton
+              onPress={handleNewWorkspace}
+              testID="sidebar-global-new-workspace"
+              label={newWorkspaceLabel}
+              icon={builtinSidebarNavIcon("new-workspace")}
+              shortcutKeys={newWorkspaceKeys}
+            />
+          </View>
+        )}
       </TitlebarDragSurface>
     </View>
   );
@@ -764,6 +836,22 @@ export function SidebarFooter({
   );
   const iconLineRef = useRef<View | null>(null);
   const isInline = (action: SidebarFooterAction) => inline.includes(action);
+
+  if (isOfficeApp()) {
+    return (
+      <UsageSidebarRoot>
+        <View style={styles.footerContainer} testID="sidebar-footer">
+          <SidebarFooterRows
+            visibleItems={footerItems.filter((item) => !iconKeys.includes(item.key))}
+            onBeforeNavigate={onBeforeNavigate}
+          />
+          <View style={styles.sidebarFooter}>
+            <OfficeSidebarSettings onPress={handleSettings} />
+          </View>
+        </View>
+      </UsageSidebarRoot>
+    );
+  }
 
   // One line of icons: Add project, Usage (unless the Usage item above opens it), Hosts,
   // Schedules, Archived, Plugins, then Help and Settings at the end. Actions that don't fit move

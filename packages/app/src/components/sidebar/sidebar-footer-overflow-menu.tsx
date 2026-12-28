@@ -81,6 +81,8 @@ export interface SidebarFooterOverflowMenuProps {
   onAddHost: () => void;
   onManageHosts: () => void;
   onOpenHostSettings: (serverId: string) => void;
+  /** Deskby: a labelled row that opens the menu downwards, in place of the caret. */
+  renderTrigger?: (open: boolean) => ReactElement;
 }
 
 /**
@@ -100,6 +102,7 @@ export function SidebarFooterOverflowMenu({
   onAddHost,
   onManageHosts,
   onOpenHostSettings,
+  renderTrigger,
 }: SidebarFooterOverflowMenuProps): ReactElement {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -239,16 +242,20 @@ export function SidebarFooterOverflowMenu({
 
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <SidebarFooterMenuTrigger
-        buttonRef={triggerRef}
-        icon={ChevronUp}
-        label={t("sidebar.actions.moreActions")}
-        menuOpen={open}
-        testID="sidebar-footer-overflow"
-      />
+      {renderTrigger ? (
+        renderTrigger(open)
+      ) : (
+        <SidebarFooterMenuTrigger
+          buttonRef={triggerRef}
+          icon={ChevronUp}
+          label={t("sidebar.actions.moreActions")}
+          menuOpen={open}
+          testID="sidebar-footer-overflow"
+        />
+      )}
       <DropdownMenuContent
-        side="top"
-        align="end"
+        side={renderTrigger ? "bottom" : "top"}
+        align={renderTrigger ? "start" : "end"}
         offset={8}
         width={240}
         pages={pages}

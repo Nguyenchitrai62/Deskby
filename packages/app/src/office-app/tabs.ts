@@ -31,11 +31,6 @@ export function resolveOfficePlace(pathname: string, hasScreenParams: boolean): 
   return tab ? { tab, root: !hasScreenParams } : { tab: null, root: false };
 }
 
-/** "Nguyễn Chí Trai" gọi là "Trai". */
-export function givenName(name: string): string {
-  return name.trim().split(/\s+/).at(-1) ?? "";
-}
-
 export function partOfDay(hour: number): "morning" | "noon" | "afternoon" | "evening" {
   if (hour >= 4 && hour < 11) return "morning";
   if (hour >= 11 && hour < 13) return "noon";

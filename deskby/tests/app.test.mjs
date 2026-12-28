@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -40,11 +41,14 @@ test("cả repo trừ phần giấu, file khoá và khoá nằm trong chữ", ()
   rmSync(dir, { recursive: true, force: true });
 });
 
-test("đọc link: mời, riêng, mã trần; lạ thì từ chối", () => {
+test("ô máy chủ nhận địa chỉ, link mời, link riêng, link thêm thiết bị; lạ thì từ chối", () => {
   assert.deepEqual(parseLink("https://o.vn/#moi-moi_ab"), { url: "https://o.vn", invite: "moi_ab" });
   assert.deepEqual(parseLink("http://o.vn:1/#vao-nguoi_ab"), { url: "http://o.vn:1", code: "nguoi_ab" });
-  assert.deepEqual(parseLink("nguoi_ab", "http://o.vn"), { url: "http://o.vn", code: "nguoi_ab" });
-  for (const bad of ["moi_ab", "https://o.vn/", "https://o.vn/#gi-do"]) assert.throws(() => parseLink(bad));
+  assert.deepEqual(parseLink("https://o.vn/#may-K7QD-3MXP"), { url: "https://o.vn", device: "K7QD-3MXP" });
+  assert.deepEqual(parseLink(" phong.o.vn/ "), { url: "https://phong.o.vn" });
+  assert.deepEqual(parseLink("https://o.vn/#phong-3"), { url: "https://o.vn" });
+  assert.deepEqual(parseLink("192.168.1.9:8790"), { url: "http://192.168.1.9:8790" });
+  for (const bad of ["moi_ab", "", "xin chào", "ftp://o.vn"]) assert.throws(() => parseLink(bad), /chưa phải địa chỉ/);
 });
 
 test("hai máy: vào bằng link, nhắn, agent trả lời, báo tin, mất server thì tự nối lại", async () => {
@@ -62,7 +66,7 @@ test("hai máy: vào bằng link, nhắn, agent trả lời, báo tin, mất ser
     assert.equal((await mine.view()).status, "unset");
     await mine.connect(`${url}/#vao-${code}`, "");
     await until(async () => (await mine.view()).status === "online");
-    const roomId = office.createRoom("an", "Thử");
+    const roomId = office.createRoom("an", "Thử", [], { visibility: "hidden" });
     await assert.rejects(mine.saveAgent({ on: true, repo: join(dir, "khong-co"), hidden: [] }), /Không thấy folder/);
     await mine.saveAgent({ on: true, repo: makeRepo(dir), hidden: ["kien-thuc/rieng"] });
     await until(async () => (await mine.view()).agent.status === "ready");
@@ -70,7 +74,7 @@ test("hai máy: vào bằng link, nhắn, agent trả lời, báo tin, mất ser
 
     let events = 0;
     theirs.watch(() => { events += 1; });
-    assert.equal(await theirs.connect(`${url}/#moi-${office.createInvite("an", roomId)}`, "Bình"), roomId);
+    assert.equal(await theirs.connect(`${url}/#moi-${office.createInvites("an", roomId)[0]}`, "Bình"), roomId);
     await until(async () => (await theirs.view()).status === "online");
     await theirs.request(`/api/rooms/${roomId}/messages`, { text: "server chạy bản nào?" });
     const answer = await until(async () => (await theirs.room(roomId)).messages.find((m) => m.role === "agent"));
@@ -102,7 +106,7 @@ test("server đổi địa chỉ: app tự chuyển theo, link mời dùng đị
   const dir = mkdtempSync(join(tmpdir(), "office-doi-"));
   const office = new Office({ db: openDb(), slack: createSlack({}) });
   const code = office.addMember({ id: "an", name: "An", admin: true });
-  const roomId = office.createRoom("an", "Thử");
+  const roomId = office.createRoom("an", "Thử", [], { visibility: "hidden" });
   const serve = async () => {
     const server = createApp(office);
     await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
@@ -123,7 +127,7 @@ test("server đổi địa chỉ: app tự chuyển theo, link mời dùng đị
     await until(() => again.url === after.url);
     await until(async () => (await again.view()).status === "online");
     const made = await again.request(`/api/rooms/${roomId}/invites`, {});
-    assert.equal(made.link, `${after.url}/#moi-${made.token}`);
+    assert.ok(made.links[0].startsWith(`${after.url}/#moi-moi_`));
     again.stop();
   } finally {
     link.stop();
@@ -134,31 +138,85 @@ test("server đổi địa chỉ: app tự chuyển theo, link mời dùng đị
   assert.deepEqual(["http://127.0.0.1:8790", "http://192.168.1.10:8790", "https://office.vn"].map(reachOf), ["machine", "lan", "all"]);
 });
 
-test("người mới tìm phòng, xin vào, được duyệt thì app tự vào và có báo tin", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "office-xin-"));
-  const office = new Office({ db: openDb(), slack: createSlack({}) });
-  office.addMember({ id: "an", name: "An", admin: true });
+/** Một máy chủ thật trên cổng tạm. */
+async function serve(options = {}) {
+  const office = new Office({ db: openDb(), slack: createSlack({}), ...options });
   const server = createApp(office);
   await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
-  const url = `http://127.0.0.1:${server.address().port}`;
-  mkdirSync(join(dir, "tu"));
-  writeFileSync(join(dir, "tu/office.json"), JSON.stringify({ url })); // thay cho server mặc định
+  return { office, url: `127.0.0.1:${server.address().port}`, stop() { office.close(); server.closeAllConnections(); server.close(); } };
+}
+
+test("app mới cài: nhập địa chỉ, đặt tên, thấy phòng; máy thứ hai nhập mã là cùng một người", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "office-moi-"));
+  const { office, url, stop } = await serve({ serverPassword: "mo-cua" });
   const notices = [];
-  const link = new OfficeLink({ dataDir: join(dir, "tu"), engine: "fake", askMs: 30, notify: (n) => notices.push(n) });
+  const pc = new OfficeLink({ dataDir: join(dir, "pc"), engine: "fake", notify: (n) => notices.push(n) });
+  const laptop = new OfficeLink({ dataDir: join(dir, "laptop"), engine: "fake", claimMs: 30, notify: (n) => notices.push(n) });
   try {
-    office.createRoom("an", "Kín");
-    const roomId = office.createRoom("an", "Trang đăng nhập", [], { visibility: "lan", network: "lan" });
-    const { rooms } = await link.directory();
-    assert.deepEqual(rooms.map((r) => [r.name, r.by, r.near]), [["Trang đăng nhập", "An", true]]);
-    await link.askIn(roomId, "Trang đăng nhập", "Phạm Văn Cường", "mình bên cấp nước");
-    assert.deepEqual((await link.view()).waiting, { room: "Trang đăng nhập" });
-    office.decideAsk("an", office.view("an").asks[0].id, true);
-    await until(async () => (await link.view()).status === "online");
-    const view = await link.view();
-    assert.deepEqual([view.waiting, view.state.me.name, view.state.rooms.map((r) => r.name)], [null, "Phạm Văn Cường", ["Trang đăng nhập"]]);
-    assert.ok(notices.some((n) => n.title === 'Bạn đã được vào "Trang đăng nhập"'));
-  } finally {
-    link.stop(); office.close(); server.closeAllConnections(); server.close();
-    rmSync(dir, { recursive: true, force: true });
-  }
+    await assert.rejects(pc.check("127.0.0.1:9"), /Không nối được máy chủ/);
+    const found = await pc.check(url);
+    assert.deepEqual(found, { kind: "server", url: `http://${url}`, password: true });
+    await assert.rejects(pc.register(found.url, "Trai", "sai"), /Mật khẩu máy chủ không đúng/);
+    await pc.register(found.url, "Trai", "mo-cua");
+    await until(async () => (await pc.view()).status === "online");
+    const me = (await pc.view()).state.me;
+    assert.deepEqual([me.name, me.webOnly], ["Trai", false]);
+    const roomId = office.createRoom(me.id, "Chung", [], { visibility: "open" });
+    office.register({ name: "Nam", serverPassword: "mo-cua" });
+    office.createRoom("nam", "Của Nam");
+    assert.deepEqual((await pc.directory()).rooms.map((r) => [r.name, r.kind]), [["Của Nam", "ask"]]);
+
+    const { link } = await pc.request("/api/devices/code", {});
+    const device = await laptop.check(link);
+    assert.deepEqual([device.kind, device.look.name, device.look.merge], ["device", "Trai", false]);
+    await laptop.claim(device.url, device.code, "theirs", "Trai");
+    assert.deepEqual((await laptop.view()).claiming, { name: "Trai" });
+    await until(() => notices.find((n) => /xin dùng tài khoản/.test(n.title)));
+    const [request] = (await pc.view()).state.links;
+    await pc.request(`/api/devices/requests/${request.id}`, { accept: true });
+    await until(async () => (await laptop.view()).status === "online");
+    const view = await laptop.view();
+    assert.deepEqual([view.claiming, view.state.me.id, view.state.rooms.map((r) => r.id)], [null, me.id, [roomId]]);
+    assert.equal((await laptop.devices()).devices.length, 2);
+
+    // Tắt báo tin là chuyện của tài khoản, nên máy nào cũng theo.
+    await pc.request(`/api/rooms/${roomId}/mute`, { muted: true });
+    assert.deepEqual((await laptop.view()).muted, [roomId]);
+    await laptop.leaveServer();
+    assert.deepEqual([(await laptop.view()).status, office.devices(me.id).length], ["unset", 1]);
+  } finally { pc.stop(); laptop.stop(); stop(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("hai máy đều có tài khoản: gộp xong máy kia vẫn vào bằng khoá cũ, thấy phòng của cả hai", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "office-gop-"));
+  const { office, url, stop } = await serve();
+  const a = new OfficeLink({ dataDir: join(dir, "a"), engine: "fake" }), b = new OfficeLink({ dataDir: join(dir, "b"), engine: "fake", claimMs: 30 });
+  try {
+    await a.register(`http://${url}`, "Trai", ""); await b.register(`http://${url}`, "Nam", "");
+    office.createRoom("trai", "Một"); office.createRoom("nam", "Hai");
+    const { code } = await a.request("/api/devices/code", {});
+    const look = await b.lookDevice(`http://${url}`, code);
+    assert.deepEqual([look.merge, look.mine.name], [true, "Nam"]);
+    await b.claim(`http://${url}`, code, "mine", "Trai");
+    await until(async () => (await a.view()).state.links.length === 1);
+    await a.request(`/api/devices/requests/${(await a.view()).state.links[0].id}`, { accept: true });
+    await until(async () => { const v = await b.view(); return !v.claiming && v.state?.rooms.length === 2; });
+    assert.deepEqual([(await a.view()).state.me.name, (await b.view()).state.me.id], ["Nam", "trai"]);
+  } finally { a.stop(); b.stop(); stop(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("địa chỉ không phải máy chủ Deskby, hoặc máy chủ khác đời, thì báo rõ", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "office-la-"));
+  const link = new OfficeLink({ dataDir: dir, engine: "fake" });
+  const answer = async (body, expected) => {
+    const server = createServer((_, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(body)); });
+    await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+    await assert.rejects(link.check(`127.0.0.1:${server.address().port}`), expected);
+    server.closeAllConnections(); server.close();
+  };
+  try {
+    await answer({ hello: "world" }, /không phải máy chủ phòng/);
+    await answer({ deskby: true, api: 99 }, /cập nhật Deskby trên máy này/);
+    await answer({ deskby: true, api: 1 }, /Nhờ người giữ máy chủ cập nhật/);
+  } finally { link.stop(); rmSync(dir, { recursive: true, force: true }); }
 });

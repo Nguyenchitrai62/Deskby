@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formatBadgeCount } from "./badge-store";
 import { officeText } from "./text";
-import { givenName, officeFallbackTitle, partOfDay, resolveOfficePlace } from "./tabs";
+import { officeFallbackTitle, partOfDay, resolveOfficePlace } from "./tabs";
 
 describe("resolveOfficePlace", () => {
   it("nhận ra màn đầu của từng tab", () => {
@@ -42,8 +42,7 @@ describe("resolveOfficePlace", () => {
 });
 
 describe("lời chào", () => {
-  it("gọi bằng tên, theo buổi trong ngày và ngôn ngữ đang chọn", () => {
-    expect(givenName(" Nguyễn Chí  Trai ")).toBe("Trai");
+  it("theo buổi trong ngày, không gọi tên", () => {
     expect([2, 8, 12, 15, 23].map(partOfDay)).toEqual([
       "evening",
       "morning",

@@ -9,6 +9,7 @@ import { UpdateCard } from "./app-update";
 import { Approval } from "./approval";
 import { Decision } from "./chat";
 import { useOffice } from "./data";
+import { DeviceCard } from "./account";
 import { AskCard } from "./directory";
 import { useLastAnswer } from "./last-answer";
 import { PairCard } from "./pair-card";
@@ -37,7 +38,7 @@ export function useChats() {
 export function useNewsCount(hostId: string): { fresh: number; asking: number } {
   const { needs, done } = useChats();
   const office = useOffice(hostId, null).view.data;
-  const asking = needs.length + (office?.state?.inbox.length ?? 0) + (office?.state?.asks?.length ?? 0) + (office?.agent.works.length ?? 0);
+  const asking = needs.length + (office?.state?.inbox.length ?? 0) + (office?.state?.asks?.length ?? 0) + (office?.state?.links?.length ?? 0) + (office?.agent.works.length ?? 0);
   return { fresh: done.length, asking };
 }
 
@@ -86,6 +87,7 @@ export function NewsScreen({ theme, host, openScreen, navigation }: PluginScreen
   const inbox = office?.state?.inbox ?? [];
   const works = office?.agent.works ?? [];
   const asks = office?.state?.asks ?? [];
+  const links = office?.state?.links ?? [];
   const rooms = office?.state?.rooms.filter((r) => r.unread > 0 && !office.muted.includes(r.id)) ?? [];
   const jobs = (useWork(host.id).view?.jobs ?? []).filter((j) => j.runs[0] && j.runs[0].status !== "quiet" && Date.now() - j.runs[0].at < 864e5);
   const open = navigation ? (agentId: string) => navigation.openAgent({ agentId, serverId: host.id }) : undefined;
@@ -95,15 +97,16 @@ export function NewsScreen({ theme, host, openScreen, navigation }: PluginScreen
       <View style={{ flex: 1 }}><T theme={theme} bold size={14} numberOfLines={1}>{title}</T><T theme={theme} tone="muted" size={13} numberOfLines={2}>{text}</T></View>
     </Pressable>
   );
-  const nothing = !needs.length && !asks.length && !done.length && !inbox.length && !works.length && !rooms.length && !jobs.length;
+  const nothing = !needs.length && !links.length && !asks.length && !done.length && !inbox.length && !works.length && !rooms.length && !jobs.length;
   return (
     <ScrollView style={{ flex: 1, backgroundColor: pageColor(theme.colors.surface0) }} contentContainerStyle={{ padding: 14, paddingBottom: 32, gap: 20, maxWidth: 760, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
       <PairCard theme={theme} />
       <UpdateCard theme={theme} hostId={host.id} />
       {nothing ? <View style={{ alignItems: "center", gap: 10, paddingVertical: 48 }}><Icon name="CircleCheck" size={32} color={theme.colors.statusSuccess} /><T theme={theme} tone="muted">{tr`Bạn đã xem hết. Không có gì đang chờ.`}</T></View> : null}
-      {needs.length || asks.length || inbox.length || works.length ? (
+      {needs.length || links.length || asks.length || inbox.length || works.length ? (
         <Section theme={theme} title={tr`Cần bạn`}>
           {needs.map((ref) => <ChatNews key={ref.key} theme={theme} reference={ref} open={open} />)}
+          {links.map((l) => <DeviceCard key={`may-${l.id}`} theme={theme} request={l} send={send} />)}
           {asks.map((a) => <AskCard key={`xin-${a.id}`} theme={theme} ask={a} send={send} />)}
           {inbox.map((i) => <Decision key={i.id} theme={theme} item={i} send={send} />)}
           {works.length ? line("sua", "Wrench", tr`${works.length} bản sửa chờ kiểm tra`, works.map((w) => w.name).join(", "), () => openScreen({ screenId: "office", params: { tab: "agent" } })) : null}

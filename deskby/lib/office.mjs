@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { maskSecrets } from "../../plugins/paseo-office/server/mask.mjs";
+import { cleanDeviceCode, cleanName, fullName, labels, newDeviceCode } from "./names.mjs";
 
 export const MAX_DEPTH = 3;
 const MAX_TEXT = 8000;
@@ -14,24 +15,25 @@ export const JOBS_PER_WINDOW = 6;
 const JOB_WINDOW = 10 * 60000;
 const MAX_KNOWLEDGE = 200000;
 const INVITE_DAYS = 7;
-const INVITE_USES = 30;
+const INVITES_AT_ONCE = 20;
+export const MAX_DEVICES = 5;
+const DEVICE_CODE_MS = 10 * 60000;
 const ASK_DAYS = 7;
 const ASKS_PER_ROOM = 30;
 const REFUSED_FOR = 24 * 36e5;
-const CLAIM_MS = 10 * 60000;
-const SESSION_IDLE = 60 * 864e5; // Phiên bỏ không 60 ngày thì hết hạn.
 const ROOMS_PER_DAY = 20;
-const PUBLIC_ROOMS = 5;
 const MIN_PASSWORD = 6;
 const MAX_PASSWORD = 128;
 export const STALE_DAYS = 30;
 export const STALE_GRACE_DAYS = 7;
 export const PURGE_DAYS = 7;
 export const GATE_PER_DAY = { member: 300, all: 3000 }; // Giữ khoá Gemini khỏi bị người lạ dùng cạn.
-export const VISIBILITY = ["hidden", "lan", "public"];
+/** open: vào luôn; ask: admin duyệt; hidden: chỉ vào bằng link mời. */
+export const VISIBILITY = ["open", "ask", "hidden"];
 export const GATE_RETRY_MS = [15000, 60000];
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 const secret = (prefix) => `${prefix}_${randomBytes(24).toString("base64url")}`;
+const IMAGES = [[".png", "image/png"], [".jpg", "image/jpeg"], [".webp", "image/webp"], [".gif", "image/gif"]];
 const MENTION = /@agent-([a-z0-9_]+)/gi;
 
 function hashPassword(password) {
@@ -57,9 +59,11 @@ function checkPassword(password) {
 }
 
 export class OfficeError extends Error {
-  constructor(status, message) {
+  /** `code`: để app biết mà hỏi lại người dùng, vd "same_name". */
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -77,9 +81,9 @@ function detectImage(buf) {
 }
 
 export class Office extends EventEmitter {
-  constructor({ db, coordinator = null, assistant = null, slack, now = Date.now, graceMs = 30000, timeoutMs = 7 * 60000, appTimeoutMs = 5 * 60000, gateRetryMs = GATE_RETRY_MS, staleDays = STALE_DAYS, staleGraceDays = STALE_GRACE_DAYS, purgeDays = PURGE_DAYS, uploadDir = null, publicUrl = null, baseUrl = "" }) {
+  constructor({ db, coordinator = null, assistant = null, slack, now = Date.now, graceMs = 30000, timeoutMs = 7 * 60000, appTimeoutMs = 5 * 60000, gateRetryMs = GATE_RETRY_MS, staleDays = STALE_DAYS, staleGraceDays = STALE_GRACE_DAYS, purgeDays = PURGE_DAYS, uploadDir = null, publicUrl = null, baseUrl = "", serverPassword = "", backup = null }) {
     super();
-    Object.assign(this, { db, coordinator, assistant, slack, now, graceMs, timeoutMs, appTimeoutMs, gateRetryMs, staleDays, staleGraceDays, purgeDays, uploadDir, baseUrl, publicUrl });
+    Object.assign(this, { db, coordinator, assistant, slack, now, graceMs, timeoutMs, appTimeoutMs, gateRetryMs, staleDays, staleGraceDays, purgeDays, uploadDir, baseUrl, publicUrl, serverPassword, backup });
     this.stations = new Map();
     this.online = new Map();
     this.memFiles = new Map();
@@ -126,35 +130,55 @@ export class Office extends EventEmitter {
     if (!name?.trim()) throw new OfficeError(400, "Thiếu tên");
     if (this.db.get("SELECT 1 FROM members WHERE id = ?", id)) throw new OfficeError(409, "Mã người này đã có");
     const code = secret("nguoi");
-    this.db.run("INSERT INTO members (id, name, admin, code_hash, slack_id, skills) VALUES (?, ?, ?, ?, ?, ?)", id, name.trim(), admin ? 1 : 0, hash(code), slackId || null, skills);
+    this.db.run("INSERT INTO members (id, name, tag, admin, code_hash, slack_id, skills) VALUES (?, ?, ?, ?, ?, ?, ?)", id, cleanName(name), this.db.freeTag(), admin ? 1 : 0, hash(code), slackId || null, skills);
     this.#changed();
     return code;
   }
 
-  login(code) {
+  login(code, device) {
     const m = this.db.get("SELECT id FROM members WHERE blocked = 0 AND code_hash = ?", hash(String(code ?? "")));
     if (!m) throw new OfficeError(401, "Mã không đúng");
-    return this.openSession(m.id);
+    return this.openSession(m.id, device);
   }
 
-  /** Đăng ký tài khoản web mới: lưu bản băm mật khẩu ở server, không lưu ở trình duyệt. */
-  registerWeb({ name, password }) {
-    const clean = this.#freeName(name);
-    const pass = checkPassword(password);
-    const member = this.#newGuest(clean, hashPassword(pass));
-    const token = this.openSession(member.id);
+  /** Mật khẩu máy chủ chỉ hỏi lúc tạo tài khoản; để trống là ai có địa chỉ cũng vào được. */
+  #checkServerPassword(password) {
+    if (!this.serverPassword) return;
+    if (!password) throw new OfficeError(403, "Máy chủ này cần mật khẩu", "server_password");
+    if (!timingSafeEqual(Buffer.from(hash(String(password))), Buffer.from(hash(this.serverPassword)))) throw new OfficeError(403, "Mật khẩu máy chủ không đúng", "server_password_wrong");
+  }
+
+  /** Tài khoản mới: chỉ cần tên. Thiết bị giữ khoá nên không phải đăng nhập lại; mật khẩu riêng là tuỳ chọn. */
+  register({ name, password = "", serverPassword = "" }, device) {
+    this.#checkServerPassword(serverPassword);
+    const clean = this.#goodName(name);
+    const pass = password ? hashPassword(checkPassword(password)) : null;
+    const first = !this.db.get("SELECT 1 FROM members");
+    const member = this.#newMember(clean, { password: pass });
+    // Người đầu tiên trên máy chủ mới là người dựng nó.
+    if (first) this.db.run("UPDATE members SET admin = 1, guest = 0 WHERE id = ?", member.id);
+    const token = this.openSession(member.id, device);
     this.#changed();
     return { token, memberId: member.id };
   }
 
-  /** Đăng nhập bằng tên hiển thị (hoặc mã) và mật khẩu đã đặt. */
-  loginPassword(name, password) {
-    const key = slug(String(name ?? ""));
+  /** Vào bằng link mời thì chỉ thấy phòng được mời; nhập đúng mật khẩu máy chủ mới thấy các phòng khác. */
+  unlock(memberId, password) {
+    this.#checkServerPassword(password);
+    this.db.run("UPDATE members SET invited_only = 0 WHERE id = ?", memberId);
+    this.#changed();
+  }
+
+  /** Đăng nhập bằng tên và mật khẩu riêng. Tên có thể trùng, nên thử mật khẩu với từng người; gõ thêm #mã cũng được. */
+  loginPassword(name, password, device) {
+    const [, plain, tag] = /^(.*?)\s*(?:#([0-9a-f]{4}))?$/is.exec(cleanName(name)) ?? [];
+    const key = slug(plain ?? "");
     const raw = String(password ?? "");
     const m = key && this.db.all("SELECT * FROM members WHERE blocked = 0 AND password_hash IS NOT NULL")
-      .find((x) => x.id === key || slug(x.name) === key);
-    if (!m || !verifyPassword(raw, m.password_hash)) throw new OfficeError(401, "Tên hoặc mật khẩu không đúng");
-    return this.openSession(m.id);
+      .filter((x) => (x.id === key || slug(x.name) === key) && (!tag || x.tag === tag.toLowerCase())).slice(0, 8)
+      .find((x) => verifyPassword(raw, x.password_hash));
+    if (!m) throw new OfficeError(401, "Tên hoặc mật khẩu không đúng");
+    return this.openSession(m.id, device);
   }
 
   /** Đặt hoặc đổi mật khẩu cho chính mình. */
@@ -203,7 +227,7 @@ export class Office extends EventEmitter {
   #deleteMember(m) {
     this.db.run("DELETE FROM sessions WHERE member_id = ?", m.id);
     for (const { id: roomId } of this.db.all("SELECT id FROM rooms WHERE created_by = ? AND deleted_at IS NULL", m.id)) {
-      this.#softDeleteRoom(roomId, m.id);
+      if (!this.#handOver(roomId, m.id)) this.#softDeleteRoom(roomId, m.id);
     }
     for (const { room_id: roomId } of this.db.all("SELECT room_id FROM room_members WHERE member_id = ?", m.id)) {
       this.#say(roomId, "system", null, `${m.name} đã rời Deskby.`);
@@ -211,7 +235,7 @@ export class Office extends EventEmitter {
     this.db.run("DELETE FROM room_members WHERE member_id = ?", m.id);
     this.db.run("DELETE FROM reads WHERE member_id = ?", m.id);
     this.db.run("DELETE FROM knowledge WHERE member_id = ?", m.id);
-    this.db.run("DELETE FROM asks WHERE member_id = ?", m.id);
+    for (const table of ["asks", "bans", "mutes", "links"]) this.db.run(`DELETE FROM ${table} WHERE member_id = ?`, m.id);
     this.db.run("UPDATE jobs SET status = 'dismissed', finished = ? WHERE (owner_id = ? OR requester_id = ?) AND status IN ('queued','asking','owner','dead','web','running')", this.now(), m.id, m.id);
     this.db.run("DELETE FROM members WHERE id = ?", m.id);
     this.stations.get(m.id)?.close?.();
@@ -219,23 +243,161 @@ export class Office extends EventEmitter {
     this.#changed();
   }
 
-  openSession(memberId) {
+  /** Mỗi thiết bị một khoá riêng, không hết hạn, gỡ được từng máy. */
+  openSession(memberId, { label = "", app = false } = {}) {
     this.#member(memberId);
+    const own = this.db.all("SELECT * FROM sessions WHERE member_id = ? ORDER BY COALESCE(seen, created)", memberId);
+    if (own.length >= MAX_DEVICES) {
+      // Trình duyệt hay bị xoá dữ liệu nên dễ để lại phiên bỏ không; app thì để chủ tự gỡ.
+      const idle = own.find((s) => !s.app);
+      if (!idle) throw new OfficeError(409, `Tài khoản này đã có ${MAX_DEVICES} thiết bị, hãy gỡ bớt một máy trước`);
+      this.db.run("DELETE FROM sessions WHERE hash = ?", idle.hash);
+      this.emit("sessions");
+    }
     const token = secret("phien");
-    this.db.run("INSERT INTO sessions (hash, member_id, created, seen) VALUES (?, ?, ?, ?)", hash(token), memberId, this.now(), this.now());
+    this.db.run("INSERT INTO sessions (hash, member_id, created, seen, pub, label, app) VALUES (?, ?, ?, ?, ?, ?, ?)", hash(token), memberId, this.now(), this.now(),
+      randomBytes(6).toString("hex"), cleanName(label) || (app ? "App Deskby" : "Trình duyệt"), app ? 1 : 0);
     return token;
   }
 
   memberBySession(token) {
     const row = token && this.db.get("SELECT s.*, m.blocked FROM sessions s JOIN members m ON m.id = s.member_id WHERE s.hash = ?", hash(token));
     if (!row || row.blocked) return null;
-    const seen = row.seen ?? row.created;
-    if (this.now() - seen > SESSION_IDLE) {
-      this.db.run("DELETE FROM sessions WHERE hash = ?", row.hash);
-      return null;
-    }
-    if (this.now() - seen > 36e5) this.db.run("UPDATE sessions SET seen = ? WHERE hash = ?", this.now(), row.hash);
+    if (this.now() - (row.seen ?? row.created) > 36e5) this.db.run("UPDATE sessions SET seen = ? WHERE hash = ?", this.now(), row.hash);
     return this.#member(row.member_id);
+  }
+
+  devices(memberId, token) {
+    const mine = token ? hash(String(token)) : "";
+    return this.db.all("SELECT * FROM sessions WHERE member_id = ? ORDER BY COALESCE(seen, created) DESC", memberId)
+      .map((s) => ({ id: s.pub, label: s.label || (s.app ? "App Deskby" : "Trình duyệt"), app: !!s.app, created: s.created, seen: s.seen ?? s.created, current: s.hash === mine }));
+  }
+
+  removeDevice(memberId, deviceId) {
+    if (!this.db.run("DELETE FROM sessions WHERE member_id = ? AND pub = ?", memberId, String(deviceId)).changes) throw new OfficeError(404, "Không có thiết bị này");
+    this.emit("sessions");
+    this.#changed();
+  }
+
+  // ---- Thêm thiết bị, và gộp hai tài khoản của cùng một người ----
+
+  /** Mã dùng một lần để một máy khác vào cùng tài khoản. Tạo mã mới thì mã cũ thôi dùng được. */
+  createDeviceCode(memberId) {
+    this.db.run("DELETE FROM links WHERE member_id = ? AND status = 'code'", memberId);
+    this.db.run("DELETE FROM links WHERE expires < ?", this.now() - DEVICE_CODE_MS);
+    const code = newDeviceCode();
+    const expires = this.now() + DEVICE_CODE_MS;
+    this.db.run("INSERT INTO links (code_hash, member_id, expires) VALUES (?, ?, ?)", hash(code), memberId, expires);
+    return { code, expires };
+  }
+
+  #link(code) {
+    const link = this.db.get("SELECT * FROM links WHERE status = 'code' AND code_hash = ? AND expires > ?", hash(cleanDeviceCode(code)), this.now());
+    if (!link) throw new OfficeError(410, "Mã này không đúng hoặc đã hết hạn. Tạo mã mới ở máy kia nhé.");
+    return link;
+  }
+
+  #roomsOf = (id) => this.db.all("SELECT r.id, r.name FROM room_members x JOIN rooms r ON r.id = x.room_id WHERE x.member_id = ? AND r.deleted_at IS NULL ORDER BY r.id", id);
+
+  /** `merge`: máy này đang có tài khoản khác đã ở trong phòng, nên phải chọn một tên. Bên nào chưa ở phòng nào thì coi như trống. */
+  lookDeviceCode(code, member = null) {
+    const link = this.#link(code);
+    if (member?.id === link.member_id) throw new OfficeError(400, "Máy này đã dùng tài khoản đó rồi");
+    const owner = this.#member(link.member_id);
+    const theirs = this.#roomsOf(owner.id).length;
+    const mine = member ? this.#roomsOf(member.id).length : 0;
+    return { name: owner.name, tag: owner.tag, rooms: theirs, merge: !!(theirs && mine), mine: member ? { name: member.name, tag: member.tag, rooms: mine } : null };
+  }
+
+  /** Máy mới nhập mã. Phải chờ máy cũ đồng ý; `keep`: "mine" giữ tên của máy này, "theirs" giữ tên bên kia. */
+  claimDevice({ code, member = null, keep = "theirs" }, { label = "", app = false } = {}) {
+    const look = this.lookDeviceCode(code, member);
+    const link = this.#link(code);
+    const claim = secret("may");
+    this.db.run("UPDATE links SET status = 'asking', code_hash = NULL, claim_hash = ?, label = ?, app = ?, other_id = ?, keep = ?, expires = ? WHERE id = ?",
+      hash(claim), cleanName(label) || (app ? "App Deskby" : "Trình duyệt"), app ? 1 : 0, member?.id ?? null, keep === "mine" ? "mine" : "theirs", this.now() + DEVICE_CODE_MS, link.id);
+    this.#changed();
+    return { claim, name: look.name };
+  }
+
+  /** Máy cũ trả lời. Đồng ý mà máy kia có tài khoản riêng thì gộp luôn, vì cả hai máy đều đã xác nhận. */
+  answerDevice(memberId, linkId, accept) {
+    const link = this.db.get("SELECT * FROM links WHERE id = ? AND member_id = ? AND status = 'asking' AND expires > ?", linkId, memberId, this.now());
+    if (!link) throw new OfficeError(410, "Yêu cầu này đã hết hạn");
+    if (accept) {
+      const other = link.other_id && this.db.get("SELECT * FROM members WHERE id = ? AND blocked = 0", link.other_id);
+      if (link.other_id && !other) throw new OfficeError(410, "Tài khoản ở máy kia không còn dùng được");
+      if (other) {
+        this.#merge(this.#member(memberId), other, link.keep);
+      } else if (this.db.get("SELECT COUNT(*) AS n FROM sessions WHERE member_id = ?", memberId).n >= MAX_DEVICES) {
+        throw new OfficeError(409, `Tài khoản này đã có ${MAX_DEVICES} thiết bị, hãy gỡ bớt một máy trước`);
+      }
+    }
+    this.db.run("UPDATE links SET status = ? WHERE id = ?", accept ? "yes" : "no", linkId);
+    this.#changed();
+  }
+
+  /** Máy mới hỏi kết quả. Máy đã có tài khoản thì khoá cũ của nó dùng tiếp được; máy trắng nhận khoá mới, một lần. */
+  deviceStatus(claim) {
+    const link = this.db.get("SELECT * FROM links WHERE claim_hash = ?", hash(String(claim ?? "")));
+    if (!link || (link.status === "asking" && link.expires < this.now())) throw new OfficeError(410, "Yêu cầu này đã hết hạn");
+    if (link.status !== "yes") return { status: link.status === "no" ? "no" : "wait" };
+    this.db.run("DELETE FROM links WHERE id = ?", link.id);
+    if (link.other_id) return { status: "yes", merged: true };
+    const token = this.openSession(link.member_id, { label: link.label, app: !!link.app });
+    this.#notify(link.member_id, null, `Đã thêm thiết bị "${link.label}" vào tài khoản của bạn. Không phải bạn thì gỡ ngay ở mục Thiết bị.`);
+    this.#changed();
+    return { status: "yes", token };
+  }
+
+  /** Dồn mọi thứ của hai tài khoản về một. Không tách lại được, nên sao lưu trước. */
+  #merge(owner, other, keep) {
+    const ownerRooms = this.#roomsOf(owner.id), otherRooms = this.#roomsOf(other.id);
+    const devices = this.db.get("SELECT COUNT(*) AS n FROM sessions WHERE member_id IN (?, ?)", owner.id, other.id).n;
+    if (devices > MAX_DEVICES) throw new OfficeError(409, `Gộp lại sẽ có ${devices} thiết bị, tối đa ${MAX_DEVICES}. Gỡ bớt máy không dùng trước nhé`);
+    const both = ownerRooms.length > 0 && otherRooms.length > 0;
+    const [to, from] = !ownerRooms.length && otherRooms.length ? [other, owner] : [owner, other];
+    const name = both ? (keep === "mine" ? other.name : owner.name) : to.name;
+    if (both) this.backup?.();
+    this.stations.get(from.id)?.close?.();
+    this.stations.delete(from.id);
+    this.apps.delete(from.id);
+    this.#clear(`grace:${from.id}`);
+    this.#clear(`wake:${from.id}`);
+    this.db.tx(() => {
+      const run = (sql, ...args) => this.db.run(sql, ...args);
+      for (const x of this.db.all("SELECT * FROM room_members WHERE member_id = ?", from.id)) {
+        const had = run("UPDATE room_members SET agent_joined = max(agent_joined, ?), room_admin = max(room_admin, ?), since_id = min(since_id, ?), agent_hint = max(agent_hint, ?) WHERE room_id = ? AND member_id = ?",
+          x.agent_joined, x.room_admin, x.since_id, x.agent_hint, x.room_id, to.id).changes;
+        if (had) run("DELETE FROM room_members WHERE room_id = ? AND member_id = ?", x.room_id, from.id);
+        else run("UPDATE room_members SET member_id = ? WHERE room_id = ? AND member_id = ?", to.id, x.room_id, from.id);
+      }
+      run("INSERT INTO reads SELECT room_id, ?, last_id FROM reads WHERE member_id = ? ON CONFLICT (room_id, member_id) DO UPDATE SET last_id = max(last_id, excluded.last_id)", to.id, from.id);
+      run("INSERT INTO usage SELECT ?, day, runs FROM usage WHERE member_id = ? ON CONFLICT (member_id, day) DO UPDATE SET runs = runs + excluded.runs", to.id, from.id);
+      run("INSERT OR IGNORE INTO knowledge SELECT ?, name, text, updated FROM knowledge WHERE member_id = ?", to.id, from.id);
+      run("INSERT OR IGNORE INTO mutes SELECT room_id, ? FROM mutes WHERE member_id = ?", to.id, from.id);
+      run("INSERT OR IGNORE INTO bans SELECT room_id, ?, by_id, created FROM bans WHERE member_id = ?", to.id, from.id);
+      for (const table of ["reads", "usage", "knowledge", "mutes", "bans"]) run(`DELETE FROM ${table} WHERE member_id = ?`, from.id);
+      run("UPDATE jobs SET status = 'queued', run = run + 1 WHERE owner_id = ? AND status IN ('running', 'web')", from.id);
+      for (const [table, column] of [["messages", "member_id"], ["messages", "pinned_by"], ["jobs", "owner_id"], ["jobs", "requester_id"], ["notices", "member_id"], ["sessions", "member_id"],
+        ["asks", "member_id"], ["invites", "created_by"], ["invites", "used_by"], ["rooms", "created_by"], ["rooms", "deleted_by"], ["bans", "by_id"]]) run(`UPDATE ${table} SET ${column} = ? WHERE ${column} = ?`, to.id, from.id);
+      // Gộp không được mở lại cửa đã đóng: bị mời ra khỏi phòng nào thì vẫn ở ngoài phòng đó, trừ phòng của chính mình.
+      run("DELETE FROM bans WHERE member_id = ? AND room_id IN (SELECT id FROM rooms WHERE created_by = ?)", to.id, to.id);
+      run("DELETE FROM room_members WHERE member_id = ? AND room_id IN (SELECT room_id FROM bans WHERE member_id = ?)", to.id, to.id);
+      run("DELETE FROM asks WHERE member_id = ? AND status = 'wait' AND room_id IN (SELECT room_id FROM room_members WHERE member_id = ?)", to.id, to.id);
+      run("DELETE FROM links WHERE member_id = ? AND status = 'code'", from.id);
+      run("UPDATE links SET member_id = ? WHERE member_id = ?", to.id, from.id);
+      run("DELETE FROM members WHERE id = ?", from.id); // Trước khi chép khoá sang, vì các cột khoá không được trùng.
+      run(`UPDATE members SET name = ?, admin = max(admin, ?), guest = min(guest, ?), invited_only = min(invited_only, ?), password_hash = COALESCE(password_hash, ?), slack_id = COALESCE(slack_id, ?),
+        station_hash = COALESCE(station_hash, ?), skills = CASE WHEN skills = '' THEN ? ELSE skills END WHERE id = ?`,
+      name, from.admin, from.guest, from.invited_only, from.password_hash, from.slack_id, from.station_hash, from.skills, to.id);
+    });
+    if (both) {
+      const text = owner.name === other.name ? `${fullName(owner)} và ${fullName(other)} giờ là một người.` : `${owner.name} và ${other.name} giờ là một người, dùng tên ${name}.`;
+      for (const { id } of this.#roomsOf(to.id)) this.#say(id, "system", null, text);
+    }
+    this.emit("sessions");
+    this.#dispatch(to.id);
   }
 
   /** Đăng xuất mọi nơi khác, và đổi mã riêng để link riêng cũ thôi dùng được. */
@@ -266,9 +428,10 @@ export class Office extends EventEmitter {
   /** Đổi tên hiển thị của chính mình; giữ nguyên mã để không đổi cách gọi @agent. */
   renameMe(memberId, name) {
     const m = this.#member(memberId);
-    const clean = this.#freeName(name, memberId);
+    const clean = this.#goodName(name);
     if (clean === m.name) return { name: clean };
     this.db.run("UPDATE members SET name = ? WHERE id = ?", clean, memberId);
+    for (const { id } of this.#roomsOf(memberId)) this.#say(id, "system", null, `${m.name} đổi tên thành ${this.#called(id, memberId)}.`);
     this.#changed();
     return { name: clean };
   }
@@ -282,136 +445,168 @@ export class Office extends EventEmitter {
 
   // ---- Link mời ----
 
-  /** `once`: link dùng đúng một lần. */
-  createInvite(memberId, roomId, { once = false } = {}) {
-    this.#inviter(memberId, roomId);
-    const token = secret("moi");
-    this.db.run("INSERT INTO invites (hash, room_id, created_by, expires, max_uses) VALUES (?, ?, ?, ?, ?)", hash(token), roomId, memberId, this.now() + INVITE_DAYS * 864e5, once ? 1 : INVITE_USES);
-    return token;
+  /** Mỗi link cho đúng một người. Chỉ phòng ẩn mới cần: phòng khác thì gửi địa chỉ phòng là đủ. */
+  createInvites(memberId, roomId, count = 1) {
+    const room = this.#admin(memberId, roomId, true);
+    if (room.visibility !== "hidden") throw new OfficeError(400, "Phòng này không cần link mời, gửi địa chỉ phòng là được");
+    const n = Number(count);
+    if (!Number.isInteger(n) || n < 1 || n > INVITES_AT_ONCE) throw new OfficeError(400, `Mỗi lượt tạo từ 1 đến ${INVITES_AT_ONCE} link`);
+    const tokens = Array.from({ length: n }, () => secret("moi"));
+    for (const token of tokens) this.db.run("INSERT INTO invites (hash, room_id, created_by, created, expires, max_uses, pub) VALUES (?, ?, ?, ?, ?, 1, ?)",
+      hash(token), roomId, memberId, this.now(), this.now() + INVITE_DAYS * 864e5, randomBytes(6).toString("hex"));
+    this.#changed(roomId);
+    return tokens;
   }
 
-  revokeInvites(memberId, roomId) {
-    this.#inviter(memberId, roomId);
-    this.db.run("DELETE FROM invites WHERE room_id = ?", roomId);
+  /** Huỷ một link, hoặc mọi link chưa dùng của phòng. */
+  revokeInvites(memberId, roomId, inviteId = null) {
+    this.#admin(memberId, roomId);
+    if (inviteId) this.db.run("DELETE FROM invites WHERE room_id = ? AND pub = ? AND used_at IS NULL", roomId, String(inviteId));
+    else this.db.run("DELETE FROM invites WHERE room_id = ? AND used_at IS NULL", roomId);
+    this.#changed(roomId);
   }
 
-  lookInvite(token) {
+  /** Xem trước thì không mất lượt, nên Slack hay Zalo tự đọc link cũng không sao. Chính người đã dùng mở lại thì vẫn vào được. */
+  lookInvite(token, member = null) {
     const row = this.db.get("SELECT i.*, r.name AS room, m.name AS by_name FROM invites i JOIN rooms r ON r.id = i.room_id JOIN members m ON m.id = i.created_by WHERE i.hash = ? AND r.closed = 0 AND r.deleted_at IS NULL", hash(String(token ?? "")));
-    if (!row || row.expires < this.now() || row.uses >= row.max_uses) throw new OfficeError(410, "Link mời đã hết hạn hoặc bị huỷ. Xin người mời link mới nhé.");
-    return { roomId: row.room_id, room: row.room, by: row.by_name, assistant: !!this.assistant };
+    const inside = !!row && !!member && this.canSee(member.id, row.room_id);
+    if (!row || (!inside && row.used_at === null && row.expires < this.now())) throw new OfficeError(410, "Link mời đã hết hạn hoặc bị huỷ. Xin người mời link mới nhé.");
+    if (!inside && row.used_at !== null) throw new OfficeError(410, "Link này đã có người dùng. Mỗi link chỉ cho một người, xin link mới nhé.");
+    return { roomId: row.room_id, room: row.room, by: row.by_name, inside };
   }
 
-  /** Người đã đăng nhập thì vào phòng luôn; người mới chỉ cần khai tên. Trả về phiên mới nếu là người mới. */
-  joinInvite(token, member, name) {
-    const invite = this.lookInvite(token);
+  /** Người mới chỉ cần khai tên, không hỏi mật khẩu máy chủ. Trả về khoá mới nếu là người mới. */
+  joinInvite(token, member, { name = "", keepName = false, ...device } = {}) {
+    const invite = this.lookInvite(token, member);
+    if (invite.inside) return { roomId: invite.roomId };
+    const clean = member ? member.name : this.#goodName(name);
+    this.#warnSameName(invite.roomId, clean, member?.id, keepName);
     let session;
     if (!member) {
-      member = this.#newGuest(this.#freeName(name));
-      session = this.openSession(member.id);
+      member = this.#newMember(clean, { invitedOnly: !!this.serverPassword });
+      session = this.openSession(member.id, device);
     }
-    if (this.#enter(invite.roomId, member, `bằng link mời của ${invite.by}`)) this.db.run("UPDATE invites SET uses = uses + 1 WHERE hash = ?", hash(token));
+    this.#enter(invite.roomId, member.id, `bằng link mời của ${invite.by}`);
+    this.db.run("UPDATE invites SET uses = 1, used_by = ?, used_at = ? WHERE hash = ?", member.id, this.now(), hash(token));
     return { roomId: invite.roomId, token: session };
   }
 
-  /** Tên sạch và chưa ai dùng, để không ai đóng giả được người khác. */
-  #freeName(name, exceptId = null) {
-    const clean = String(name ?? "").replace(/[\p{C}\p{Z}]+/gu, " ").trim().slice(0, 60);
-    if (slug(clean).length < 2) throw new OfficeError(400, "Bạn điền tên giúp nhé");
-    if (this.db.all("SELECT id, name FROM members").some((m) => m.id !== exceptId && slug(m.name) === slug(clean))) throw new OfficeError(409, "Đã có người tên này. Nếu là bạn thì mở link riêng của bạn, còn không thì thêm chữ để phân biệt.");
+  #goodName(name) {
+    const clean = cleanName(name);
+    if (!/[\p{L}\p{N}]/u.test(clean)) throw new OfficeError(400, "Bạn điền tên giúp nhé");
     return clean;
   }
 
-  #newGuest(name, passwordHash = null) {
-    const base = slug(name).slice(0, 28);
-    let id = base;
-    for (let n = 2; this.db.get("SELECT 1 FROM members WHERE id = ?", id); n++) id = `${base}_${n}`;
-    this.db.run("INSERT INTO members (id, name, guest, password_hash) VALUES (?, ?, 1, ?)", id, name, passwordHash);
+  /** Trùng tên thì nhắc chứ không cấm; `keepName` là người dùng đã chọn giữ. */
+  #warnSameName(roomId, name, exceptId, keepName) {
+    if (keepName) return;
+    const same = this.db.get("SELECT 1 FROM room_members x JOIN members m ON m.id = x.member_id WHERE x.room_id = ? AND m.name = ? AND m.id <> ?", roomId, name, exceptId ?? "");
+    if (same) throw new OfficeError(409, `Phòng này đã có một người tên "${name}". Đổi tên cho dễ phân biệt, hoặc giữ tên này thì phòng sẽ hiện kèm mã.`, "same_name");
+  }
+
+  #newMember(name, { password = null, invitedOnly = false } = {}) {
+    const base = slug(name).slice(0, 28).padEnd(2, "_");
+    let id = /[a-z0-9]/.test(base) ? base : "ban";
+    for (let n = 2; this.db.get("SELECT 1 FROM members WHERE id = ?", id); n++) id = `${/[a-z0-9]/.test(base) ? base : "ban"}_${n}`;
+    this.db.run("INSERT INTO members (id, name, tag, guest, invited_only, password_hash) VALUES (?, ?, ?, 1, ?, ?)", id, name, this.db.freeTag(), invitedOnly ? 1 : 0, password);
     return this.#member(id);
   }
 
+  /** Chỉ dùng trình duyệt thì không có agent riêng để đưa vào phòng. */
   #isWebOnly(member) {
-    return !!(member?.guest && member.password_hash && !member.station_hash);
+    return !!(member?.guest && !member.station_hash) && !this.db.get("SELECT 1 FROM sessions WHERE member_id = ? AND app = 1", member.id);
   }
 
-  #enter(roomId, member, how) {
-    if (!this.db.run("INSERT OR IGNORE INTO room_members (room_id, member_id) VALUES (?, ?)", roomId, member.id).changes) return false;
-    const withAssistant = !!this.assistant && !this.#isWebOnly(member);
-    if (withAssistant) this.db.run("UPDATE room_members SET agent_joined = 1 WHERE room_id = ? AND member_id = ?", roomId, member.id);
+  /** Vào phòng thì agent vẫn tắt, chủ tự bật khi cần. */
+  #enter(roomId, memberId, how) {
+    if (this.canSee(memberId, roomId)) return false;
+    if (this.db.get("SELECT 1 FROM bans WHERE room_id = ? AND member_id = ?", roomId, memberId)) throw new OfficeError(403, "Admin đã mời bạn ra khỏi phòng này. Muốn vào lại thì nhờ admin bỏ chặn nhé.");
+    const last = this.db.get("SELECT MAX(id) AS id FROM messages WHERE room_id = ?", roomId).id ?? 0;
+    this.db.run("INSERT INTO room_members (room_id, member_id, since_id) VALUES (?, ?, ?)", roomId, memberId, last);
     this.#changed();
-    this.#say(roomId, "system", null, `${member.name}${withAssistant ? " và trợ lí" : ""} đã vào phòng ${how}.`);
+    this.#say(roomId, "system", null, `${this.#called(roomId, memberId)} đã vào phòng ${how}.`.replace(/ \.$/, "."));
     return true;
   }
 
   // ---- Tìm phòng và xin vào ----
 
-  #listed = (room, network) => !room.closed && !room.deleted_at && (room.visibility === "public" || (room.visibility === "lan" && !!network && room.network === network));
+  #listed = (room, member) => !room.closed && !room.deleted_at && room.visibility !== "hidden" && !(member.invited_only && this.serverPassword);
 
-  /** Các phòng người này thấy được mà chưa ở trong. `member` trống là người chưa có tài khoản. */
-  directory(member, network) {
-    return this.db.all(`SELECT r.*, m.name AS by_name, (SELECT COUNT(*) FROM room_members WHERE room_id = r.id) AS people
-      FROM rooms r JOIN members m ON m.id = r.created_by WHERE r.closed = 0 AND r.deleted_at IS NULL AND r.visibility <> 'hidden' ORDER BY r.visibility = 'public', r.id DESC`)
-      .filter((r) => this.#listed(r, network) && !(member && this.canSee(member.id, r.id)))
+  /** Các phòng người này thấy được mà chưa ở trong. */
+  directory(memberId) {
+    const member = this.#member(memberId);
+    return this.db.all(`SELECT r.*, (SELECT COUNT(*) FROM room_members WHERE room_id = r.id) AS people
+      FROM rooms r WHERE r.closed = 0 AND r.deleted_at IS NULL AND r.visibility <> 'hidden' ORDER BY r.visibility = 'ask', r.id DESC`)
+      .filter((r) => this.#listed(r, member) && !this.canSee(memberId, r.id))
       .slice(0, 100)
-      .map((r) => ({ id: r.id, name: r.name, by: r.by_name, people: r.people, near: r.visibility === "lan",
-        asked: !!member && !!this.db.get("SELECT 1 FROM asks WHERE room_id = ? AND member_id = ? AND status = 'wait' AND created > ?", r.id, member.id, this.now() - ASK_DAYS * 864e5) }));
+      .map((r) => ({ id: r.id, name: r.name, by: this.#called(r.id, r.created_by), people: r.people, kind: r.visibility,
+        asked: !!this.db.get("SELECT 1 FROM asks WHERE room_id = ? AND member_id = ? AND status = 'wait' AND created > ?", r.id, memberId, this.now() - ASK_DAYS * 864e5) }));
   }
 
-  /** Xin vào phòng. Người chưa có tài khoản nhận một mã riêng để hỏi kết quả; chỉ khi được duyệt mới thành thành viên. */
-  ask({ roomId, member = null, name, note = "", network = null, ip = null }) {
+  /** Phòng ẩn trả lời giống hệt phòng không có, để không dò ra được. */
+  #reach(memberId, roomId) {
     const room = this.db.get("SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL", roomId);
-    // Phòng ẩn trả lời giống hệt phòng không có, để không dò ra được.
-    if (!room || !this.#listed(room, network) || (member && this.canSee(member.id, roomId))) throw new OfficeError(404, "Không có phòng này");
-    const since = this.now() - ASK_DAYS * 864e5;
-    if (member && this.db.get("SELECT 1 FROM asks WHERE room_id = ? AND member_id = ? AND status = 'wait' AND created > ?", roomId, member.id, since)) return {};
-    // Cả công ty có thể chung một địa chỉ mạng, nên xét cả tên chứ không chỉ địa chỉ.
-    const refused = this.db.all("SELECT member_id, name, ip FROM asks WHERE room_id = ? AND status = 'no' AND decided > ?", roomId, this.now() - REFUSED_FOR)
-      .some((a) => (member ? a.member_id === member.id : a.ip === ip && slug(a.name) === slug(String(name ?? ""))));
-    if (refused) throw new OfficeError(403, "Chủ phòng chưa đồng ý. Hãy nhắn trực tiếp cho họ, hoặc thử lại vào ngày mai.");
-    if (this.db.get("SELECT COUNT(*) AS n FROM asks WHERE room_id = ? AND status = 'wait' AND created > ?", roomId, since).n >= ASKS_PER_ROOM) throw new OfficeError(429, "Phòng này đang có quá nhiều người chờ duyệt, thử lại sau nhé");
-    const clean = member ? member.name : this.#freeName(name);
-    const token = member ? null : secret("xin");
-    this.db.run("INSERT INTO asks (room_id, member_id, name, note, hash, ip, near, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      roomId, member?.id ?? null, clean, String(note ?? "").trim().slice(0, 200), token && hash(token), ip, network && network === room.network ? 1 : 0, this.now());
-    this.#notify(room.created_by, roomId, `${clean} xin vào phòng "${room.name}".`);
-    this.#changed();
-    return token ? { token } : {};
+    if (!room || !this.#listed(room, this.#member(memberId)) || this.canSee(memberId, roomId)) throw new OfficeError(404, "Không có phòng này");
+    return room;
   }
 
-  /** Người xin hỏi kết quả bằng mã riêng. Được duyệt thì nhận phiên; mã chỉ đổi được phiên trong 10 phút kể từ lần đầu. */
-  askStatus(token) {
-    const ask = this.db.get("SELECT a.*, r.name AS room FROM asks a JOIN rooms r ON r.id = a.room_id WHERE a.hash = ? AND r.deleted_at IS NULL", hash(String(token ?? "")));
-    if (!ask || this.now() - ask.created > ASK_DAYS * 864e5 || (ask.claimed && this.now() - ask.claimed > CLAIM_MS)) throw new OfficeError(410, "Lời xin này đã hết hạn");
-    if (ask.status !== "yes") return { status: ask.status, room: ask.room };
-    if (!ask.claimed) this.db.run("UPDATE asks SET claimed = ? WHERE id = ?", this.now(), ask.id);
-    return { status: "yes", room: ask.room, roomId: ask.room_id, token: this.openSession(ask.member_id) };
+  /** Phòng mở thì vào luôn. */
+  join(memberId, roomId, { keepName = false } = {}) {
+    const room = this.#reach(memberId, roomId);
+    if (room.visibility !== "open") throw new OfficeError(403, "Phòng này phải xin vào");
+    this.#warnSameName(roomId, this.#member(memberId).name, memberId, keepName);
+    this.#enter(roomId, memberId, "");
+    return { roomId };
+  }
+
+  /** Phòng cần duyệt: gửi lời xin tới các admin của phòng. */
+  ask(memberId, roomId, { note = "", keepName = false } = {}) {
+    const room = this.#reach(memberId, roomId);
+    const member = this.#member(memberId);
+    if (room.visibility !== "ask") throw new OfficeError(400, "Phòng này vào thẳng được, không cần xin");
+    if (this.db.get("SELECT 1 FROM bans WHERE room_id = ? AND member_id = ?", roomId, memberId)) throw new OfficeError(403, "Admin đã mời bạn ra khỏi phòng này. Muốn vào lại thì nhờ admin bỏ chặn nhé.");
+    const since = this.now() - ASK_DAYS * 864e5;
+    if (this.db.get("SELECT 1 FROM asks WHERE room_id = ? AND member_id = ? AND status = 'wait' AND created > ?", roomId, memberId, since)) return;
+    if (this.db.get("SELECT 1 FROM asks WHERE room_id = ? AND member_id = ? AND status = 'no' AND decided > ?", roomId, memberId, this.now() - REFUSED_FOR)) throw new OfficeError(403, "Admin phòng chưa đồng ý. Hãy nhắn trực tiếp cho họ, hoặc thử lại vào ngày mai.");
+    if (this.db.get("SELECT COUNT(*) AS n FROM asks WHERE room_id = ? AND status = 'wait' AND created > ?", roomId, since).n >= ASKS_PER_ROOM) throw new OfficeError(429, "Phòng này đang có quá nhiều người chờ duyệt, thử lại sau nhé");
+    this.#warnSameName(roomId, member.name, memberId, keepName);
+    this.db.run("INSERT INTO asks (room_id, member_id, name, note, created) VALUES (?, ?, ?, ?, ?)", roomId, memberId, member.name, String(note ?? "").trim().slice(0, 200), this.now());
+    for (const { member_id: id } of this.#admins(roomId)) this.#notify(id, roomId, `${fullName(member)} xin vào phòng "${room.name}".`);
+    this.#changed();
+  }
+
+  cancelAsk(memberId, roomId) {
+    this.db.run("DELETE FROM asks WHERE room_id = ? AND member_id = ? AND status = 'wait'", roomId, memberId);
+    this.#changed();
   }
 
   decideAsk(memberId, askId, accept) {
     const ask = this.db.get("SELECT * FROM asks WHERE id = ?", askId);
     if (!ask || !this.canSee(memberId, ask.room_id)) throw new OfficeError(404, "Không có lời xin này");
-    this.#creator(memberId, ask.room_id);
+    const room = this.#admin(memberId, ask.room_id);
     if (ask.status !== "wait") throw new OfficeError(409, "Lời xin này đã được trả lời");
-    let id = ask.member_id;
-    if (accept) {
-      const taken = !id && this.db.all("SELECT name FROM members").some((m) => slug(m.name) === slug(ask.name));
-      const member = id ? this.#member(id) : this.#newGuest(taken ? `${ask.name} (${askId})` : ask.name);
-      id = member.id;
-      this.#enter(ask.room_id, member, `do ${this.#member(memberId).name} duyệt`);
-    }
-    this.db.run("UPDATE asks SET status = ?, member_id = ?, decided = ? WHERE id = ?", accept ? "yes" : "no", id, this.now(), askId);
+    if (accept) this.#enter(ask.room_id, ask.member_id, `do ${this.#called(ask.room_id, memberId)} duyệt`);
+    this.db.run("UPDATE asks SET status = ?, decided = ? WHERE id = ?", accept ? "yes" : "no", this.now(), askId);
+    this.#notify(ask.member_id, accept ? ask.room_id : null, accept ? `Bạn đã được vào phòng "${room.name}".` : `Admin chưa đồng ý cho bạn vào phòng "${room.name}".`);
     this.#changed();
   }
 
-  /** hidden: chỉ vào bằng link; lan: người cùng mạng với chủ phòng nhìn thấy; public: ai mở Office cũng thấy. Thấy rồi vẫn phải được duyệt. */
-  setVisibility(memberId, roomId, visibility, network = null) {
+  setVisibility(memberId, roomId, visibility) {
     const room = this.db.get("SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL", roomId);
-    // Quản trị không vào được phòng của người khác, nhưng gỡ được một phòng công khai xấu khỏi danh sách.
-    if (!(room && visibility === "hidden" && room.visibility === "public" && this.#member(memberId).admin)) this.#creator(memberId, roomId);
+    // Quản lý tổng không vào được phòng của người khác, nhưng gỡ được một phòng xấu khỏi danh sách.
+    if (!(room && visibility === "hidden" && room.visibility !== "hidden" && this.#member(memberId).admin)) this.#admin(memberId, roomId);
     if (!VISIBILITY.includes(visibility)) throw new OfficeError(400, "Không hiểu lựa chọn này");
-    if (visibility === "lan" && !network) throw new OfficeError(400, "Chưa xác định được mạng bạn đang dùng, nên chưa mở cho người cùng mạng được");
-    if (visibility === "public" && room.visibility !== "public" && this.db.get("SELECT COUNT(*) AS n FROM rooms WHERE created_by = ? AND closed = 0 AND deleted_at IS NULL AND visibility = 'public'", room.created_by).n >= PUBLIC_ROOMS) throw new OfficeError(429, `Mỗi người mở tối đa ${PUBLIC_ROOMS} phòng công khai`);
-    this.db.run("UPDATE rooms SET visibility = ?, network = ? WHERE id = ?", visibility, visibility === "lan" ? network : null, roomId);
+    if (room.visibility === visibility) return;
+    this.db.run("UPDATE rooms SET visibility = ? WHERE id = ?", visibility, roomId);
+    this.#say(roomId, "system", null, { open: "Phòng chuyển sang kiểu Mở: ai trong máy chủ cũng vào được. Agent trong phòng chỉ trả lời, không sửa mã.", ask: "Phòng chuyển sang kiểu Cần duyệt.", hidden: "Phòng chuyển sang kiểu Ẩn: chỉ vào được bằng link mời." }[visibility]);
     this.#changed();
+  }
+
+  /** Bật thì người vào sau chỉ thấy tin từ lúc họ vào. */
+  setFromJoin(memberId, roomId, fromJoin) {
+    this.#admin(memberId, roomId);
+    this.db.run("UPDATE rooms SET from_join = ? WHERE id = ?", fromJoin ? 1 : 0, roomId);
+    this.#changed(roomId);
   }
 
   memberByStation(key) {
@@ -484,15 +679,15 @@ export class Office extends EventEmitter {
 
   // ---- Phòng ----
 
-  createRoom(memberId, name, memberIds = [], { visibility = "hidden", network = null } = {}) {
-    if (!name?.trim()) throw new OfficeError(400, "Phòng cần có tên");
+  createRoom(memberId, name, memberIds = [], { visibility = "ask" } = {}) {
+    const clean = String(name ?? "").trim().slice(0, 120);
+    if (!clean) throw new OfficeError(400, "Phòng cần có tên");
+    if (!VISIBILITY.includes(visibility)) throw new OfficeError(400, "Không hiểu lựa chọn này");
     const ids = new Set([memberId, ...memberIds]);
     for (const id of ids) this.#reachable(memberId, id);
     if (this.db.get("SELECT COUNT(*) AS n FROM rooms WHERE created_by = ? AND created > ?", memberId, this.now() - 864e5).n >= ROOMS_PER_DAY) throw new OfficeError(429, "Bạn tạo nhiều phòng quá, mai tạo tiếp nhé");
-    const roomId = this.db.insert("INSERT INTO rooms (name, created_by, created) VALUES (?, ?, ?)", name.trim().slice(0, 120), memberId, this.now());
-    for (const id of ids) this.db.run("INSERT INTO room_members (room_id, member_id) VALUES (?, ?)", roomId, id);
-    // Không rõ mạng của chủ phòng thì để ẩn, còn hơn báo lỗi khi phòng đã tạo.
-    if (visibility === "public" || (visibility === "lan" && network)) this.setVisibility(memberId, roomId, visibility, network);
+    const roomId = this.db.insert("INSERT INTO rooms (name, created_by, created, visibility) VALUES (?, ?, ?, ?)", clean, memberId, this.now(), visibility);
+    for (const id of ids) this.db.run("INSERT INTO room_members (room_id, member_id, room_admin) VALUES (?, ?, ?)", roomId, id, id === memberId ? 1 : 0);
     this.#changed(roomId);
     return roomId;
   }
@@ -505,35 +700,68 @@ export class Office extends EventEmitter {
     return m;
   }
 
+  /** Admin thêm thẳng người đang chung phòng khác với mình; thêm lại người từng bị mời ra là bỏ chặn. */
   invite(memberId, roomId, newId) {
-    this.#inviter(memberId, roomId);
-    const m = this.#reachable(memberId, newId);
-    if (this.db.run("INSERT OR IGNORE INTO room_members (room_id, member_id) VALUES (?, ?)", roomId, newId).changes) {
-      this.#say(roomId, "system", null, `${this.#member(memberId).name} đã mời ${m.name} vào phòng.`);
-    }
+    this.#admin(memberId, roomId, true);
+    this.#reachable(memberId, newId);
+    this.db.run("DELETE FROM bans WHERE room_id = ? AND member_id = ?", roomId, newId);
+    this.#enter(roomId, newId, `do ${this.#called(roomId, memberId)} thêm`);
   }
 
-  /** Người tạo phòng cho phép ai được mời thêm người. */
-  setCanInvite(memberId, roomId, targetId, allowed) {
-    this.#creator(memberId, roomId);
-    if (!this.db.run("UPDATE room_members SET can_invite = ? WHERE room_id = ? AND member_id = ? AND can_invite <> ?", allowed ? 1 : 0, roomId, targetId, allowed ? 1 : 0).changes) return;
-    this.#say(roomId, "system", null, `${this.#member(targetId).name} ${allowed ? "được mời thêm người vào phòng" : "không còn quyền mời người"}.`);
+  #admins = (roomId) => this.db.all("SELECT member_id FROM room_members WHERE room_id = ? AND room_admin = 1 ORDER BY member_id", roomId);
+
+  /** Người giữ phòng nghỉ thì giao cho một admin khác. Trả về false nếu không còn ai. */
+  #handOver(roomId, leavingId) {
+    const next = this.#admins(roomId).find((x) => x.member_id !== leavingId);
+    if (!next) return false;
+    this.db.run("UPDATE rooms SET created_by = ? WHERE id = ?", next.member_id, roomId);
+    return true;
   }
 
-  /** Tự rời phòng, hoặc người tạo phòng đưa ai đó ra. */
+  /** Admin nào cũng chỉ định thêm được admin; riêng người giữ phòng mới thu lại được. */
+  setRoomAdmin(memberId, roomId, targetId, on) {
+    const room = this.#admin(memberId, roomId);
+    if (!on && memberId !== room.created_by && memberId !== targetId) throw new OfficeError(403, `Chỉ ${this.#called(roomId, room.created_by)} thu lại được quyền admin`);
+    if (!on && targetId === room.created_by) throw new OfficeError(400, "Không thu được quyền của người giữ phòng");
+    if (!this.canSee(targetId, roomId)) throw new OfficeError(404, "Người này không ở trong phòng");
+    if (!this.db.run("UPDATE room_members SET room_admin = ? WHERE room_id = ? AND member_id = ? AND room_admin <> ?", on ? 1 : 0, roomId, targetId, on ? 1 : 0).changes) return;
+    this.#say(roomId, "system", null, `${this.#called(roomId, targetId)} ${on ? "là admin của phòng" : "thôi làm admin của phòng"}.`);
+    this.#changed();
+  }
+
+  /** Tự rời phòng, hoặc admin mời ai đó ra. Bị mời ra thì không vào lại được cho tới khi admin bỏ chặn. */
   removeMember(memberId, roomId, targetId) {
     const room = this.#room(memberId, roomId);
-    if (targetId === room.created_by) throw new OfficeError(400, "Người tạo phòng không rời được, hãy đóng phòng");
-    if (targetId !== memberId) this.#creator(memberId, roomId);
-    if (!this.db.run("DELETE FROM room_members WHERE room_id = ? AND member_id = ?", roomId, targetId).changes) throw new OfficeError(404, "Người này không ở trong phòng");
+    const self = targetId === memberId;
+    const target = this.db.get("SELECT * FROM room_members WHERE room_id = ? AND member_id = ?", roomId, targetId);
+    if (!self) this.#admin(memberId, roomId);
+    if (!target) throw new OfficeError(404, "Người này không ở trong phòng");
+    if (!self && targetId === room.created_by) throw new OfficeError(403, "Không mời người giữ phòng ra được");
+    if (!self && target.room_admin && memberId !== room.created_by) throw new OfficeError(403, `Chỉ ${this.#called(roomId, room.created_by)} mời được admin khác ra`);
+    if (self && targetId === room.created_by && !this.#handOver(roomId, targetId)) throw new OfficeError(400, "Bạn là admin duy nhất. Chỉ định thêm một admin rồi hãy rời, hoặc đóng phòng.");
+    const name = this.#called(roomId, targetId);
+    const by = this.#called(roomId, memberId);
+    this.db.run("DELETE FROM room_members WHERE room_id = ? AND member_id = ?", roomId, targetId);
+    if (!self) this.db.run("INSERT OR REPLACE INTO bans VALUES (?, ?, ?, ?)", roomId, targetId, memberId, this.now());
     for (const job of this.db.all("SELECT * FROM jobs WHERE room_id = ? AND owner_id = ? AND status IN ('queued','asking','owner','dead')", roomId, targetId)) this.#setStatus(job, "dismissed");
-    const name = this.#member(targetId).name;
-    this.#say(roomId, "system", null, targetId === memberId ? `${name} đã rời phòng.` : `${this.#member(memberId).name} đã đưa ${name} ra khỏi phòng.`);
+    this.#say(roomId, "system", null, self ? `${name} đã rời phòng.` : `${by} đã mời ${name} ra khỏi phòng.`);
     this.#changed(); // Người vừa ra không còn nhận tin của phòng, báo riêng để danh sách phòng tự cập nhật.
   }
 
+  unban(memberId, roomId, targetId) {
+    this.#admin(memberId, roomId);
+    this.db.run("DELETE FROM bans WHERE room_id = ? AND member_id = ?", roomId, targetId);
+    this.#changed(roomId);
+  }
+
+  setMuted(memberId, roomId, muted) {
+    this.#room(memberId, roomId);
+    this.db.run(muted ? "INSERT OR IGNORE INTO mutes VALUES (?, ?)" : "DELETE FROM mutes WHERE room_id = ? AND member_id = ?", roomId, memberId);
+    this.emit("read", memberId);
+  }
+
   renameRoom(memberId, roomId, name) {
-    this.#creator(memberId, roomId);
+    this.#admin(memberId, roomId);
     const clean = String(name ?? "").trim().slice(0, 120);
     if (!clean) throw new OfficeError(400, "Phòng cần có tên");
     this.db.run("UPDATE rooms SET name = ? WHERE id = ?", clean, roomId);
@@ -559,14 +787,15 @@ export class Office extends EventEmitter {
   setAgentJoined(memberId, roomId, joined) {
     this.#room(memberId, roomId, true);
     if (joined && this.#isWebOnly(this.#member(memberId))) throw new OfficeError(403, "Tài khoản web không có agent cá nhân, hãy cài app Deskby Desktop");
+    this.db.run("UPDATE room_members SET agent_hint = 1 WHERE room_id = ? AND member_id = ?", roomId, memberId); // Đã trả lời câu nhắc bật agent.
     if (!this.db.run("UPDATE room_members SET agent_joined = ? WHERE room_id = ? AND member_id = ? AND agent_joined <> ?", joined ? 1 : 0, roomId, memberId, joined ? 1 : 0).changes) return;
-    this.#say(roomId, "system", null, `Agent của ${this.#member(memberId).name} đã ${joined ? "vào" : "rời"} phòng.`);
+    this.#say(roomId, "system", null, `Agent của ${this.#called(roomId, memberId)} đã ${joined ? "vào" : "rời"} phòng.`);
   }
 
   setClosed(memberId, roomId, closed) {
-    this.#creator(memberId, roomId);
-    this.db.run("UPDATE rooms SET closed = ? WHERE id = ?", closed ? 1 : 0, roomId);
-    this.#say(roomId, "system", null, `${this.#member(memberId).name} đã ${closed ? "đóng" : "mở lại"} phòng.`);
+    this.#admin(memberId, roomId);
+    this.db.run("UPDATE rooms SET closed = ?, stale_warned_at = NULL, awake_at = ? WHERE id = ?", closed ? 1 : 0, this.now(), roomId);
+    this.#say(roomId, "system", null, `${this.#called(roomId, memberId)} đã ${closed ? "đóng" : "mở lại"} phòng.`);
   }
 
   /** Xoá mềm phòng: ẩn ngay khỏi giao diện, giữ trong DB 7 ngày để chủ server khôi phục nếu xoá nhầm. */
@@ -574,7 +803,7 @@ export class Office extends EventEmitter {
     const me = this.#member(memberId);
     const room = this.db.get("SELECT * FROM rooms WHERE id = ? AND deleted_at IS NULL", roomId);
     if (!room) throw new OfficeError(404, "Không có phòng này");
-    if (!me.admin && !(room.created_by === memberId && this.canSee(memberId, roomId))) throw new OfficeError(403, "Chỉ quản trị hoặc người tạo phòng xoá được phòng");
+    if (!me.admin && !(room.created_by === memberId && this.canSee(memberId, roomId))) throw new OfficeError(403, "Chỉ người giữ phòng hoặc quản lý tổng xoá được phòng");
     this.#softDeleteRoom(roomId, memberId);
     this.#changed();
   }
@@ -608,7 +837,7 @@ export class Office extends EventEmitter {
   /**
    * Quét định kỳ:
    * 1) Xoá vĩnh viễn phòng đã xoá mềm quá 7 ngày.
-   * 2) Phòng 30 ngày không có tin nhắn mới -> gửi tin báo tự động; 7 ngày sau không ai phản hồi -> xoá mềm.
+   * 2) Phòng 30 ngày không có tin nhắn mới -> gửi tin báo tự động; 7 ngày sau không ai phản hồi -> cất đi. Admin mở lại được, không mất gì.
    */
   sweepRooms() {
     const now = this.now();
@@ -617,7 +846,7 @@ export class Office extends EventEmitter {
     const graceMs = this.staleGraceDays * 864e5;
     let purged = 0;
     let warned = 0;
-    let softDeleted = 0;
+    let archived = 0;
 
     for (const { id } of this.db.all("SELECT id FROM rooms WHERE deleted_at IS NOT NULL AND deleted_at <= ?", now - purgeMs)) {
       this.db.run("DELETE FROM messages WHERE room_id = ?", id);
@@ -630,26 +859,28 @@ export class Office extends EventEmitter {
       this.db.run("DELETE FROM rooms WHERE id = ?", id);
       if (this.uploadDir) rmSync(join(this.uploadDir, String(id)), { recursive: true, force: true });
       for (const k of [...this.memFiles.keys()]) if (k.startsWith(`${id}/`)) this.memFiles.delete(k);
+      for (const table of ["bans", "mutes"]) this.db.run(`DELETE FROM ${table} WHERE room_id = ?`, id);
       purged += 1;
     }
 
-    for (const room of this.db.all("SELECT * FROM rooms WHERE deleted_at IS NULL")) {
-      const last = this.db.get("SELECT MAX(created) AS t FROM messages WHERE room_id = ? AND role <> 'system'", room.id)?.t ?? room.created;
+    for (const room of this.db.all("SELECT * FROM rooms WHERE deleted_at IS NULL AND closed = 0")) {
+      const last = Math.max(this.db.get("SELECT MAX(created) AS t FROM messages WHERE room_id = ? AND role <> 'system'", room.id)?.t ?? room.created, room.awake_at ?? 0);
       if (room.stale_warned_at) {
         if (last > room.stale_warned_at) {
           this.db.run("UPDATE rooms SET stale_warned_at = NULL WHERE id = ?", room.id);
         } else if (now - room.stale_warned_at >= graceMs) {
-          this.#softDeleteRoom(room.id, "system");
-          softDeleted += 1;
+          this.db.run("UPDATE rooms SET closed = 1, stale_warned_at = NULL WHERE id = ?", room.id);
+          this.#say(room.id, "system", null, "Phòng đã được cất đi vì lâu không có ai nhắn. Tin cũ vẫn còn, admin mở lại lúc nào cũng được.");
+          archived += 1;
         }
       } else if (now - last >= staleMs) {
-        this.#say(room.id, "system", null, "Phòng này đã 30 ngày không có tin nhắn mới. Nếu có bất kỳ ai phản hồi trong 7 ngày tới thì phòng sẽ được giữ lại; nếu không, phòng sẽ tự động bị xoá.");
+        this.#say(room.id, "system", null, "Phòng này đã 30 ngày không có tin nhắn mới. Nếu có bất kỳ ai phản hồi trong 7 ngày tới thì phòng sẽ được giữ lại; nếu không, phòng sẽ được cất đi, mở lại lúc nào cũng được.");
         this.db.run("UPDATE rooms SET stale_warned_at = ? WHERE id = ?", now, room.id);
         warned += 1;
       }
     }
-    if (softDeleted) this.#changed();
-    return { purged, warned, softDeleted };
+    if (archived) this.#changed();
+    return { purged, warned, archived };
   }
 
   /** Lưu ảnh đính kèm cho phòng (kiểm tra magic bytes thật, tối đa 5 MB). */
@@ -662,7 +893,7 @@ export class Office extends EventEmitter {
     const kind = detectImage(buf);
     if (!kind) throw new OfficeError(400, "Chỉ hỗ trợ ảnh PNG, JPG, WEBP hoặc GIF");
     const id = secret("anh");
-    const cleanName = String(name ?? "image").split(/[\\/]/).at(-1).trim().slice(0, 80) || `image${kind.ext}`;
+    const fileName = String(name ?? "image").split(/[\\/]/).at(-1).trim().slice(0, 80) || `image${kind.ext}`;
     if (this.uploadDir) {
       const dir = join(this.uploadDir, String(roomId));
       mkdirSync(dir, { recursive: true });
@@ -670,21 +901,30 @@ export class Office extends EventEmitter {
     } else {
       this.memFiles.set(`${roomId}/${id}`, { buf, mime: kind.mime });
     }
-    return { id, mime: kind.mime, size: buf.length, name: cleanName };
+    return { id, mime: kind.mime, size: buf.length, name: fileName };
   }
 
   readAttachment(memberId, roomId, fileId) {
-    this.#room(memberId, roomId);
+    const room = this.#room(memberId, roomId);
     if (!/^anh_[\w-]+$/.test(String(fileId ?? ""))) throw new OfficeError(404, "Không có file này");
+    const since = this.#since(room, memberId);
+    if (since && this.#usesFile(roomId, fileId).some((m) => m.id <= since)) throw new OfficeError(404, "Không có file này");
     if (!this.uploadDir) {
       const hit = this.memFiles.get(`${roomId}/${fileId}`);
       if (!hit) throw new OfficeError(404, "Không có file này");
       return { buffer: hit.buf, mime: hit.mime };
     }
-    for (const [ext, mime] of [[".png", "image/png"], [".jpg", "image/jpeg"], [".webp", "image/webp"], [".gif", "image/gif"]]) {
+    for (const [ext, mime] of IMAGES) {
       try { return { buffer: readFileSync(join(this.uploadDir, String(roomId), `${fileId}${ext}`)), mime }; } catch { /* thử đuôi tiếp */ }
     }
     throw new OfficeError(404, "Không có file này");
+  }
+
+  #usesFile = (roomId, fileId) => this.db.all("SELECT id, attachments FROM messages WHERE room_id = ? AND attachments IS NOT NULL", roomId).filter((m) => JSON.parse(m.attachments).some((f) => f.id === fileId));
+
+  #dropFile(roomId, fileId) {
+    this.memFiles.delete(`${roomId}/${fileId}`);
+    if (this.uploadDir) for (const [ext] of IMAGES) rmSync(join(this.uploadDir, String(roomId), `${fileId}${ext}`), { force: true });
   }
 
   /** Ghim hoặc bỏ ghim một tin nhắn trong phòng. */
@@ -695,19 +935,37 @@ export class Office extends EventEmitter {
     const next = pinned ? 1 : 0;
     if (msg.pinned === next) return;
     this.db.run("UPDATE messages SET pinned = ?, pinned_by = ?, pinned_at = ? WHERE id = ?", next, next ? memberId : null, next ? this.now() : null, messageId);
-    this.#say(roomId, "system", null, `${this.#member(memberId).name} đã ${next ? "ghim" : "bỏ ghim"} một tin nhắn.`);
+    this.#say(roomId, "system", null, `${this.#called(roomId, memberId)} đã ${next ? "ghim" : "bỏ ghim"} một tin nhắn.`);
+  }
+
+  /** Người gửi xoá tin của mình, admin xoá được mọi tin. Nội dung mất thật ở máy chủ, kể cả ảnh. */
+  deleteMessage(memberId, roomId, messageId) {
+    const room = this.#room(memberId, roomId);
+    const msg = this.db.get("SELECT * FROM messages WHERE id = ? AND room_id = ? AND id > ?", messageId, roomId, this.#since(room, memberId));
+    if (!msg || msg.role === "system") throw new OfficeError(404, "Không có tin nhắn này");
+    if (msg.deleted) return;
+    if (msg.member_id !== memberId && !this.#isAdmin(memberId, roomId)) throw new OfficeError(403, "Chỉ người gửi hoặc admin phòng xoá được tin này");
+    this.db.run("UPDATE messages SET text = '', attachments = NULL, pinned = 0, deleted = 1 WHERE id = ?", messageId);
+    // Tin khác còn dùng ảnh này thì giữ, để không ai xoá được ảnh của người khác bằng cách gửi lại rồi xoá.
+    for (const file of msg.attachments ? JSON.parse(msg.attachments) : []) if (!this.#usesFile(roomId, file.id).length) this.#dropFile(roomId, file.id);
+    // Việc sinh ra từ tin này giữ một bản chép, nên xoá cả ở đó.
+    for (const job of this.db.all("SELECT * FROM jobs WHERE message_id = ?", messageId)) {
+      if (["queued", "asking", "owner", "dead", "web"].includes(job.status)) this.#setStatus(job, "dismissed");
+      this.db.run("UPDATE jobs SET text = '' WHERE id = ?", job.id);
+    }
+    this.#changed(roomId);
   }
 
   /** Tìm kiếm tin nhắn trong toàn bộ lịch sử phòng. */
   searchMessages(memberId, roomId, query) {
-    this.#room(memberId, roomId);
+    const room = this.#room(memberId, roomId);
     const q = String(query ?? "").trim().slice(0, 120);
     if (!q) return [];
     const like = `%${q.replace(/[%_\\]/g, "\\$&")}%`;
     return this.db.all(`SELECT m.id, m.role, m.member_id, m.text, m.created, COALESCE(p.name, 'Người đã rời') AS name
       FROM messages m LEFT JOIN members p ON p.id = m.member_id
-      WHERE m.room_id = ? AND m.role <> 'system' AND LOWER(m.text) LIKE LOWER(?) ESCAPE '\\'
-      ORDER BY m.id DESC LIMIT 40`, roomId, like);
+      WHERE m.room_id = ? AND m.id > ? AND m.role <> 'system' AND LOWER(m.text) LIKE LOWER(?) ESCAPE '\\'
+      ORDER BY m.id DESC LIMIT 40`, roomId, this.#since(room, memberId), like);
   }
 
   // ---- Tin nhắn và chọn agent ----
@@ -916,11 +1174,13 @@ export class Office extends EventEmitter {
   }
 
   #payload(job, run) {
-    const history = this.db.all("SELECT m.role, m.text, COALESCE(p.name, 'Người đã rời') AS name FROM messages m LEFT JOIN members p ON p.id = m.member_id WHERE m.room_id = ? AND m.role <> 'system' ORDER BY m.id DESC LIMIT ?", job.room_id, HISTORY)
+    const room = this.db.get("SELECT * FROM rooms WHERE id = ?", job.room_id);
+    const open = room.visibility === "open"; // Ai cũng vào được phòng mở, nên agent ở đó không sửa mã.
+    const history = this.db.all("SELECT m.role, m.text, COALESCE(p.name, 'Người đã rời') AS name FROM messages m LEFT JOIN members p ON p.id = m.member_id WHERE m.room_id = ? AND m.role <> 'system' AND m.deleted = 0 AND m.id > ? ORDER BY m.id DESC LIMIT ?", job.room_id, this.#since(room, job.owner_id), HISTORY)
       .reverse().map((m) => ({ from: m.role === "agent" ? `Agent của ${m.name}` : m.name, text: m.text }));
     const others = this.db.all("SELECT m.id, m.name, m.skills FROM room_members r JOIN members m ON m.id = r.member_id WHERE r.room_id = ? AND r.agent_joined = 1 AND m.id <> ?", job.room_id, job.owner_id);
     return {
-      id: job.id, run, text: job.text, instruction: job.instruction, build: !!job.build, room: this.db.get("SELECT name FROM rooms WHERE id = ?", job.room_id).name,
+      id: job.id, run, text: job.text, instruction: job.instruction, build: !!job.build && !open, readOnly: open, room: room.name,
       owner: this.#member(job.owner_id).name, requester: this.#member(job.requester_id).name, history, others,
     };
   }
@@ -951,7 +1211,7 @@ export class Office extends EventEmitter {
     else if (r.kind === "ask") {
       this.#setStatus(job, "asking");
       this.#say(job.room_id, "agent", job.owner_id, r.text, job.id);
-    } else this.#toOwner(job, r.situation || "Agent không chắc nên hỏi bạn.", r.suggestion || null, !!r.plan && !!r.suggestion);
+    } else this.#toOwner(job, r.situation || "Agent không chắc nên hỏi bạn.", r.suggestion || null, !!r.plan && !!r.suggestion && !this.#isOpen(job.room_id));
   }
 
   #answer(job, r) {
@@ -1020,6 +1280,7 @@ export class Office extends EventEmitter {
       this.#say(job.room_id, "human", memberId, body, job.id);
     } else if (action === "build") {
       if (!job.plan) throw new OfficeError(400, "Việc này không có cách sửa để làm");
+      if (this.#isOpen(job.room_id)) throw new OfficeError(403, "Phòng Mở không cho agent sửa mã");
       this.db.run("UPDATE jobs SET build = 1, tier = 'app' WHERE id = ?", jobId);
       this.#say(job.room_id, "system", null, `${this.#member(memberId).name} đã đồng ý, agent đang sửa trên nhánh riêng.`);
       this.#start(this.#job(jobId));
@@ -1038,9 +1299,9 @@ export class Office extends EventEmitter {
 
   view(memberId) {
     const me = this.#member(memberId);
-    const rooms = this.db.all(`SELECT r.*, (SELECT MAX(id) FROM messages WHERE room_id = r.id) AS last_id,
-      (SELECT id FROM messages WHERE room_id = r.id AND role <> 'system' ORDER BY id DESC LIMIT 1) AS talk_id,
-      (SELECT COUNT(*) FROM messages WHERE room_id = r.id AND role <> 'system' AND member_id <> x.member_id AND id > COALESCE(d.last_id, 0)) AS unread
+    const rooms = this.db.all(`SELECT r.*, x.room_admin, x.agent_joined, EXISTS (SELECT 1 FROM mutes WHERE room_id = r.id AND member_id = x.member_id) AS muted, (SELECT MAX(id) FROM messages WHERE room_id = r.id) AS last_id,
+      (SELECT id FROM messages WHERE room_id = r.id AND role <> 'system' AND deleted = 0 AND id > CASE r.from_join WHEN 1 THEN x.since_id ELSE 0 END ORDER BY id DESC LIMIT 1) AS talk_id,
+      (SELECT COUNT(*) FROM messages WHERE room_id = r.id AND role <> 'system' AND deleted = 0 AND member_id <> x.member_id AND id > max(COALESCE(d.last_id, 0), CASE r.from_join WHEN 1 THEN x.since_id ELSE 0 END)) AS unread
       FROM rooms r JOIN room_members x ON x.room_id = r.id LEFT JOIN reads d ON d.room_id = r.id AND d.member_id = x.member_id WHERE x.member_id = ? AND r.deleted_at IS NULL ORDER BY r.closed, last_id DESC`, memberId);
     const inbox = this.db.all(`SELECT j.id, j.room_id, j.text, j.status, j.situation, j.suggestion, j.plan, j.reason, j.created, r.name AS room, COALESCE(p.name, 'Người đã rời') AS requester
       FROM jobs j JOIN rooms r ON r.id = j.room_id LEFT JOIN members p ON p.id = j.requester_id WHERE j.owner_id = ? AND r.deleted_at IS NULL AND j.status IN ('owner','dead') ORDER BY j.id DESC`, memberId);
@@ -1049,17 +1310,19 @@ export class Office extends EventEmitter {
     const people = me.guest
       ? this.db.all("SELECT DISTINCT m.* FROM members m JOIN room_members a ON a.member_id = m.id JOIN room_members b ON b.room_id = a.room_id JOIN rooms r ON r.id = a.room_id WHERE b.member_id = ? AND r.deleted_at IS NULL ORDER BY m.name", memberId)
       : this.db.all("SELECT * FROM members ORDER BY name");
+    const shown = labels(people);
     const today = new Date(this.now()).setHours(0, 0, 0, 0);
     const count = (status) => this.db.get("SELECT COUNT(*) AS n FROM jobs WHERE owner_id = ? AND status = ? AND created >= ?", memberId, status, today).n;
     return {
-      me: { id: me.id, name: me.name, admin: !!me.admin, guest: !!me.guest, webOnly: this.#isWebOnly(me), hasCode: !!me.code_hash, hasPassword: !!me.password_hash, skills: me.skills, enabled: !!me.enabled, dailyLimit: me.daily_limit, slackId: me.slack_id, engine: me.engine, sessions: this.db.get("SELECT COUNT(*) AS n FROM sessions WHERE member_id = ?", me.id).n,
+      me: { id: me.id, name: me.name, tag: me.tag, locked: !!(me.invited_only && this.serverPassword), admin: !!me.admin, guest: !!me.guest, webOnly: this.#isWebOnly(me), hasCode: !!me.code_hash, hasPassword: !!me.password_hash, skills: me.skills, enabled: !!me.enabled, dailyLimit: me.daily_limit, slackId: me.slack_id, engine: me.engine, sessions: this.db.get("SELECT COUNT(*) AS n FROM sessions WHERE member_id = ?", me.id).n, maxDevices: MAX_DEVICES,
         runsToday: this.#runsToday(me.id), agent: this.agentStatus(me), doneToday: count("done"), waiting: inbox.length,
         knowledge: this.db.all("SELECT name, LENGTH(text) AS size, updated FROM knowledge WHERE member_id = ? ORDER BY name", memberId) },
-      members: people.map((m) => ({ id: m.id, name: m.name, guest: !!m.guest, webOnly: this.#isWebOnly(m), online: this.isOnline(m.id), skills: m.skills, engine: m.engine, agent: this.agentStatus(m) })),
-      rooms: rooms.map((r) => ({ id: r.id, name: r.name, closed: !!r.closed, unread: r.unread, created: r.created, lastId: r.last_id, last: talk(r.talk_id) })),
+      members: people.map((m) => ({ id: m.id, name: shown.get(m.id), tag: m.tag, guest: !!m.guest, webOnly: this.#isWebOnly(m), online: this.isOnline(m.id), skills: m.skills, engine: m.engine, agent: this.agentStatus(m) })),
+      rooms: rooms.map((r) => ({ id: r.id, name: r.name, closed: !!r.closed, kind: r.visibility, admin: !!r.room_admin, agentJoined: !!r.agent_joined, muted: !!r.muted, unread: r.unread, created: r.created, lastId: r.last_id, last: talk(r.talk_id) })),
       inbox,
-      asks: this.db.all(`SELECT a.id, a.room_id, a.name, a.note, a.near, a.created, r.name AS room FROM asks a JOIN rooms r ON r.id = a.room_id
-        WHERE r.created_by = ? AND r.closed = 0 AND r.deleted_at IS NULL AND a.status = 'wait' AND a.created > ? ORDER BY a.id`, memberId, this.now() - ASK_DAYS * 864e5),
+      links: this.db.all("SELECT l.id, l.label, l.app, l.keep, l.other_id FROM links l WHERE l.member_id = ? AND l.status = 'asking' AND l.expires > ? ORDER BY l.id", memberId, this.now()).map((l) => this.#linkCard(l, me)),
+      asks: this.db.all(`SELECT a.id, a.room_id, m.name || ' #' || m.tag AS name, a.note, a.created, r.name AS room FROM asks a JOIN rooms r ON r.id = a.room_id JOIN members m ON m.id = a.member_id
+        JOIN room_members x ON x.room_id = r.id AND x.room_admin = 1 WHERE x.member_id = ? AND r.closed = 0 AND r.deleted_at IS NULL AND a.status = 'wait' AND a.created > ? ORDER BY a.id`, memberId, this.now() - ASK_DAYS * 864e5),
       notices: this.db.all("SELECT id, room_id, text, status, created FROM notices WHERE member_id = ? ORDER BY id DESC LIMIT 20", memberId),
       coordinator: !!this.coordinator,
       assistant: !!this.assistant,
@@ -1067,21 +1330,43 @@ export class Office extends EventEmitter {
     };
   }
 
+  #linkCard(link, me) {
+    const other = link.other_id && this.db.get("SELECT * FROM members WHERE id = ?", link.other_id);
+    const rooms = other ? this.#roomsOf(other.id).length : 0;
+    const merge = rooms > 0 && this.#roomsOf(me.id).length > 0;
+    return { id: link.id, label: link.label, app: !!link.app, merge: merge ? { name: fullName(other), rooms, keep: link.keep === "mine" ? other.name : me.name } : null };
+  }
+
   viewRoom(memberId, roomId) {
     const room = this.#room(memberId, roomId);
+    const since = this.#since(room, memberId);
+    const admin = this.#isAdmin(memberId, roomId);
+    const rows = (where, tail) => this.db.all(`SELECT m.*, COALESCE(p.name, 'Người đã rời') AS name, p.tag FROM messages m LEFT JOIN members p ON p.id = m.member_id WHERE m.room_id = ? AND m.id > ? ${where} ORDER BY ${tail}`, roomId, since);
+    const messages = rows("", "m.id DESC LIMIT 300").reverse();
+    const pinned = rows("AND m.pinned = 1", "m.pinned_at DESC, m.id DESC LIMIT 20");
+    const inside = this.db.all("SELECT x.*, p.name, p.tag FROM room_members x JOIN members p ON p.id = x.member_id WHERE x.room_id = ?", roomId);
+    // Trùng tên thì tính cả người đã rời mà tin còn ở đây.
+    const people = new Map(inside.map((m) => [m.member_id, { id: m.member_id, name: m.name, tag: m.tag }]));
+    for (const m of [...messages, ...pinned]) if (m.tag && !people.has(m.member_id)) people.set(m.member_id, { id: m.member_id, name: m.name, tag: m.tag });
+    const shown = labels([...people.values()]);
     const formatMsg = (m) => ({
-      id: m.id, role: m.role, member_id: m.member_id, text: m.text, job_id: m.job_id, created: m.created, name: m.name,
-      pinned: !!m.pinned, attachments: m.attachments ? JSON.parse(m.attachments) : [],
+      id: m.id, role: m.role, member_id: m.member_id, text: m.text, job_id: m.job_id, created: m.created, name: shown.get(m.member_id) ?? m.name,
+      pinned: !!m.pinned, deleted: !!m.deleted, attachments: m.attachments ? JSON.parse(m.attachments) : [],
     });
+    const mine = inside.find((m) => m.member_id === memberId);
     return {
-      id: room.id, name: room.name, closed: !!room.closed, createdBy: room.created_by, visibility: room.visibility,
+      id: room.id, name: room.name, closed: !!room.closed, createdBy: room.created_by, visibility: room.visibility, admin, fromJoin: !!room.from_join, cutOff: since > 0,
+      agentJoined: !!mine.agent_joined, agentHint: !mine.agent_hint && !mine.agent_joined, muted: !!this.db.get("SELECT 1 FROM mutes WHERE room_id = ? AND member_id = ?", roomId, memberId),
+      link: this.publicUrl && room.visibility !== "hidden" ? `${this.publicUrl}/#phong-${room.id}` : null,
       readId: this.db.get("SELECT last_id FROM reads WHERE room_id = ? AND member_id = ?", roomId, memberId)?.last_id ?? 0,
-      members: this.db.all("SELECT member_id AS id, agent_joined, can_invite, only_called FROM room_members WHERE room_id = ?", roomId)
-        .map((m) => ({ id: m.id, agentJoined: !!m.agent_joined, onlyCalled: !!m.only_called, canInvite: !!m.can_invite || m.id === room.created_by })),
-      messages: this.db.all("SELECT * FROM (SELECT m.id, m.role, m.member_id, m.text, m.job_id, m.created, m.pinned, m.attachments, COALESCE(p.name, 'Người đã rời') AS name FROM messages m LEFT JOIN members p ON p.id = m.member_id WHERE m.room_id = ? ORDER BY m.id DESC LIMIT 300) ORDER BY id", roomId).map(formatMsg),
-      pinned: this.db.all("SELECT m.id, m.role, m.member_id, m.text, m.job_id, m.created, m.pinned, m.attachments, COALESCE(p.name, 'Người đã rời') AS name FROM messages m LEFT JOIN members p ON p.id = m.member_id WHERE m.room_id = ? AND m.pinned = 1 ORDER BY m.pinned_at DESC, m.id DESC LIMIT 20", roomId).map(formatMsg),
+      members: inside.map((m) => ({ id: m.member_id, name: shown.get(m.member_id), agentJoined: !!m.agent_joined, onlyCalled: !!m.only_called, admin: !!m.room_admin })),
+      messages: messages.map(formatMsg), pinned: pinned.map(formatMsg),
       // Tình huống và đề xuất chỉ chủ thấy, vì có thể chứa thông tin riêng.
       jobs: this.db.all("SELECT id, message_id, owner_id, status, started, finished FROM jobs WHERE room_id = ? ORDER BY id DESC LIMIT 100", roomId),
+      ...(admin && {
+        invites: this.db.all("SELECT i.pub AS id, i.created, i.expires, i.used_at AS usedAt, m.name || ' #' || m.tag AS usedBy FROM invites i LEFT JOIN members m ON m.id = i.used_by WHERE i.room_id = ? AND (i.used_at IS NOT NULL OR i.expires > ?) ORDER BY i.created DESC, i.pub LIMIT 60", roomId, this.now()),
+        bans: this.db.all("SELECT b.member_id AS id, m.name || ' #' || m.tag AS name, b.created FROM bans b JOIN members m ON m.id = b.member_id WHERE b.room_id = ? ORDER BY b.created DESC", roomId),
+      }),
     };
   }
 
@@ -1104,18 +1389,22 @@ export class Office extends EventEmitter {
     return room;
   }
 
-  #creator(memberId, roomId) {
-    const room = this.#room(memberId, roomId);
-    if (room.created_by !== memberId) throw new OfficeError(403, "Chỉ người tạo phòng làm được việc này");
+  #isAdmin = (memberId, roomId) => !!this.db.get("SELECT 1 FROM room_members WHERE room_id = ? AND member_id = ? AND room_admin = 1", roomId, memberId);
+  #isOpen = (roomId) => this.db.get("SELECT visibility FROM rooms WHERE id = ?", roomId).visibility === "open";
+
+  #admin(memberId, roomId, mustBeOpen = false) {
+    const room = this.#room(memberId, roomId, mustBeOpen);
+    if (!this.#isAdmin(memberId, roomId)) throw new OfficeError(403, "Chỉ admin phòng làm được việc này");
     return room;
   }
 
-  #inviter(memberId, roomId) {
-    const room = this.#room(memberId, roomId, true);
-    if (room.created_by !== memberId && !this.db.get("SELECT 1 FROM room_members WHERE room_id = ? AND member_id = ? AND can_invite = 1", roomId, memberId)) {
-      throw new OfficeError(403, `Bạn chưa có quyền mời. Nhờ ${this.#member(room.created_by).name} mời hoặc cấp quyền nhé`);
-    }
-    return room;
+  /** Tin có số lớn hơn mức này thì người đó mới đọc được. */
+  #since = (room, memberId) => (room.from_join ? this.db.get("SELECT since_id FROM room_members WHERE room_id = ? AND member_id = ?", room.id, memberId)?.since_id ?? 0 : 0);
+
+  /** Tên gọi trong phòng: có người trùng y hệt thì kèm mã. */
+  #called(roomId, memberId) {
+    const m = this.#member(memberId);
+    return this.db.get("SELECT 1 FROM room_members x JOIN members o ON o.id = x.member_id WHERE x.room_id = ? AND o.name = ? AND o.id <> ?", roomId, m.name, memberId) ? fullName(m) : m.name;
   }
 
   #roomName = (id) => this.db.get("SELECT name FROM rooms WHERE id = ?", id).name;

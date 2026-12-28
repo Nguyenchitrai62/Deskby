@@ -2,6 +2,7 @@ import type { PluginClientContext, PluginScreenProps, PluginSidebarItemProps } f
 import { useSettings } from "@getpaseo/plugin/client";
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
 import { useEffect, useState, type ComponentType } from "react";
+import { Platform } from "react-native";
 import { usePublishHome } from "./client/app-home";
 import { useAppUpdate } from "./client/app-update";
 import { createChats } from "./client/chats";
@@ -25,7 +26,7 @@ const CHATS = "chats";
 export default function contribute(client: PluginClientContext) {
   function OfficeItem({ theme, host, currentScreen, openScreen }: PluginSidebarItemProps) {
     const view = useOffice(host.id, null).view.data;
-    const waiting = (view?.state?.inbox.length ?? 0) + (view?.state?.asks?.length ?? 0);
+    const waiting = (view?.state?.inbox.length ?? 0) + (view?.state?.asks?.length ?? 0) + (view?.state?.links?.length ?? 0);
     const unread = view?.state?.rooms.reduce((sum, r) => sum + (view.muted.includes(r.id) ? 0 : r.unread), 0) ?? 0;
     const [chats, setChats] = useState(client.sidebarView.isActive(CHATS));
     useEffect(() => {
@@ -34,7 +35,8 @@ export default function contribute(client: PluginClientContext) {
     }, []);
     const device = useSettings(deviceSettings);
     useEffect(() => {
-      if (device.status !== "ready" || device.values.chatMenuShown) return;
+      // Máy tính giữ danh sách theo dự án, có mục Ghim; danh sách theo ngày dành cho màn hẹp.
+      if (Platform.OS === "web" || device.status !== "ready" || device.values.chatMenuShown) return;
       void client.sidebarView.select(CHATS).then(() => device.save({ ...device.values, chatMenuShown: true }, device.revision));
     }, [device.status]);
     return (
@@ -43,7 +45,7 @@ export default function contribute(client: PluginClientContext) {
           id="office" icon="MessagesSquare" active={currentScreen?.screenId === "office"} onPress={() => openScreen({ screenId: "office" })}
           trailing={waiting || unread ? <Badge theme={theme} count={waiting || unread} danger={waiting > 0} /> : undefined}
         />
-        {chats ? null : <SidebarRow id="chats" icon="List" label="Xem theo chat" onPress={() => { void client.sidebarView.select(CHATS); }} />}
+        {chats || Platform.OS === "web" ? null : <SidebarRow id="chats" icon="List" label="Xem theo chat" onPress={() => { void client.sidebarView.select(CHATS); }} />}
       </>
     );
   }
@@ -68,11 +70,11 @@ export default function contribute(client: PluginClientContext) {
   const item = (id: string, title: ReturnType<typeof names.message>, Component: ComponentType<PluginSidebarItemProps>) => client.addSidebarHeaderItem({ id, title, Component: inLanguage(Component) });
   client.addSettingsScreen({ id: "office", title: "Deskby", icon: "MessagesSquare", Component: inLanguage(OfficeSettings) });
   screen("moi", names.message("news"), NewsScreen);
-  item("moi", names.message("news"), NewsItem);
   screen("office", names.message("rooms"), OfficeScreen);
   item("office", names.message("rooms"), OfficeItem);
   screen("lich", names.message("schedule"), ScheduleScreen);
   item("lich", names.message("schedule"), ScheduleItem);
+  item("moi", names.message("news"), NewsItem);
   screen("du-an", names.message("projects"), ProjectsScreen);
   client.addChatFooterItem({ id: "chay-tiep", Component: inLanguage(ResumeBar) });
   client.addChatFooterItem({ id: "tra-loi-nhanh", Component: inLanguage(QuickReplies) });

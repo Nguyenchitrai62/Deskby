@@ -10,6 +10,8 @@ const TEXT = {
   newChat: { vi: "Chat mới", en: "New chat" },
   search: { vi: "Tìm", en: "Search" },
   news: { vi: "Thông báo", en: "Notifications" },
+  more: { vi: "Thêm", en: "More" },
+  settings: { vi: "Cài đặt", en: "Settings" },
   badgeSection: { vi: "Thanh điều hướng", en: "Navigation bar" },
   badgeStyle: { vi: "Huy hiệu thông báo", en: "Notification badge" },
   badgeStyleHint: {

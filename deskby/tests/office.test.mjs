@@ -234,38 +234,30 @@ test("người ngoài phòng không xem, không nhắn được; phòng đóng t
   assert.throws(() => office.post("an", r, "x"), /đã đóng/);
 });
 
-test("link mời: người mới khai tên là vào, trùng tên bị chặn, chỉ thấy người chung phòng, huỷ và hết hạn", (t) => {
-  let now = Date.now();
-  const { office } = setup(t, { now: () => now });
-  const r = office.createRoom("an", "Phòng mời", []);
-  const link = office.createInvite("an", r);
-  assert.throws(() => office.createInvite("binh", r), /Không có phòng/);
-  assert.throws(() => office.joinInvite(link, null, "  "), /điền tên/);
-  assert.throws(() => office.joinInvite(link, null, "BINH"), /Đã có người tên này/);
-  const { token, roomId } = office.joinInvite(link, null, "Hoàng Văn  Dũng");
+test("link mời: người mới khai tên là vào, chỉ thấy người chung phòng", (t) => {
+  const { office } = setup(t);
+  const r = office.createRoom("an", "Phòng mời", [], { visibility: "hidden" });
+  const [link] = office.createInvites("an", r);
+  assert.throws(() => office.createInvites("binh", r), /Không có phòng/);
+  assert.throws(() => office.joinInvite(link, null, { name: "  " }), /điền tên/);
+  const { token, roomId } = office.joinInvite(link, null, { name: "Hoàng Văn  Dũng" });
   const guest = office.memberBySession(token);
   assert.deepEqual([roomId, guest.id, guest.name, guest.guest, guest.admin], [r, "hoang_van_dung", "Hoàng Văn Dũng", 1, 0]);
   assert.deepEqual(office.view(guest.id).members.map((m) => m.id).sort(), ["an", "hoang_van_dung"]);
-  const again = office.joinInvite(link, guest);
-  assert.equal(again.token, undefined);
+  assert.equal(office.joinInvite(link, guest).token, undefined);
   assert.equal(office.viewRoom("an", r).messages.filter((m) => /link mời/.test(m.text)).length, 1);
-  now += 8 * 864e5;
-  assert.throws(() => office.joinInvite(link, null, "Người Khác"), /hết hạn/);
-  const other = office.createInvite("an", r);
-  office.revokeInvites("an", r);
-  assert.throws(() => office.lookInvite(other), /huỷ/);
-  const code = office.newCode(guest.id);
-  assert.ok(office.login(code));
+  assert.ok(office.login(office.newCode(guest.id)));
 });
 
-test("đổi tên hiển thị: giữ nguyên mã, đổi chữ hoa/dấu của chính mình được, trùng tên người khác bị chặn", (t) => {
+test("đổi tên hiển thị: giữ nguyên mã, trùng tên người khác vẫn được", (t) => {
   const { office } = setup(t);
   assert.deepEqual(office.renameMe("an", "An Nguyễn"), { name: "An Nguyễn" });
   assert.equal(office.view("an").me.name, "An Nguyễn");
   assert.equal(office.view("an").me.id, "an");
   assert.deepEqual(office.renameMe("an", "AN NGUYỄN"), { name: "AN NGUYỄN" });
-  assert.throws(() => office.renameMe("an", "Bình"), /Đã có người tên này/);
-  assert.throws(() => office.renameMe("an", "a"), /điền tên/);
+  assert.throws(() => office.renameMe("an", " \u200B. "), /điền tên/);
+  office.renameMe("an", "Bình");
+  assert.match(office.view("an").members.find((m) => m.id === "an").name, /^Bình #[0-9a-f]{4}$/);
 });
 
 test("phiên trong app: ngắt kết nối lúc làm việc không bị coi là chết, xong thì nhận việc kế tiếp, im lặng quá hạn thì chết", async (t) => {
@@ -327,14 +319,16 @@ test("chống dồn: giới hạn số việc với từng agent và số tin m�
   assert.equal(jobs.length, 1);
 });
 
-test("trợ lí web: vào bằng link là có trợ lí, trả lời ngay không cần máy nào nối vào", async (t) => {
+test("trợ lí web: bật là trả lời ngay, không cần máy nào nối vào", async (t) => {
   const seen = [];
   let answer = { kind: "answer", text: "có trong tài liệu" };
   const { office, jobs, room, say, texts, slackSent, station } = setup(t, { assistant: { answer: async (job, docs) => { seen.push({ job, docs }); return answer; } } });
   assert.equal(office.view("an").me.agent.state, "ready");
-  const r = office.createRoom("an", "p", ["binh"]);
-  const { token } = office.joinInvite(office.createInvite("an", r), null, "Lê Hồng Tùng");
+  const r = office.createRoom("an", "p", ["binh"], { visibility: "hidden" });
+  const { token } = office.joinInvite(office.createInvites("an", r)[0], null, { name: "Lê Hồng Tùng", app: true });
   const tung = office.memberBySession(token);
+  assert.equal(office.viewRoom("binh", r).members.find((m) => m.id === tung.id).agentJoined, false);
+  office.setAgentJoined(tung.id, r, true);
   assert.equal(office.viewRoom("binh", r).members.find((m) => m.id === tung.id).agentJoined, true);
   assert.equal(office.addKnowledge(tung.id, "a/ghi chú.md", "deploy lúc 5h\nmật khẩu: sieubimat99"), true);
   await say("binh", r, "deploy lúc mấy giờ?");
@@ -360,19 +354,15 @@ test("trợ lí web: vào bằng link là có trợ lí, trả lời ngay không
   assert.throws(() => office.addKnowledge("an", "to.md", "x".repeat(200001)), /tối đa/);
 });
 
-test("quyền mời: chỉ người tạo phòng, hoặc người được cấp quyền; link một lần chỉ dùng một lần", (t) => {
+test("chỉ admin phòng mời, đóng, đổi tên và mời người khác ra được", (t) => {
   const { office } = setup(t);
-  const r = office.createRoom("binh", "Kín", ["an"]);
-  assert.throws(() => office.createInvite("an", r), /chưa có quyền mời/);
-  assert.throws(() => office.setCanInvite("an", r, "an", true), /người tạo phòng/);
-  office.setCanInvite("binh", r, "an", true);
-  const once = office.createInvite("an", r, { once: true });
-  office.joinInvite(once, null, "Khách Một");
-  assert.throws(() => office.joinInvite(once, null, "Khách Hai"), /hết hạn hoặc bị huỷ/);
-  office.setCanInvite("binh", r, "an", false);
-  assert.throws(() => office.createInvite("an", r), /chưa có quyền mời/);
-  for (const act of [() => office.setClosed("an", r, true), () => office.renameRoom("an", r, "x"), () => office.removeMember("an", r, "binh")]) assert.throws(act);
-  office.removeMember("binh", r, "khach_mot");
+  const r = office.createRoom("binh", "Kín", ["an"], { visibility: "hidden" });
+  assert.throws(() => office.createInvites("an", r), /Chỉ admin phòng/);
+  assert.throws(() => office.setRoomAdmin("an", r, "an", true), /Chỉ admin phòng/);
+  for (const act of [() => office.setClosed("an", r, true), () => office.renameRoom("an", r, "x"), () => office.removeMember("an", r, "binh")]) assert.throws(act, /Chỉ admin phòng/);
+  office.setRoomAdmin("binh", r, "an", true);
+  office.joinInvite(office.createInvites("an", r)[0], null, { name: "Khách Một" });
+  office.removeMember("an", r, "khach_mot");
   assert.ok(!office.canSee("khach_mot", r));
   office.removeMember("an", r, "an");
   assert.ok(!office.canSee("an", r));

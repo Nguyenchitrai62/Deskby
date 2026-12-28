@@ -1,7 +1,7 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { join } from "node:path";
 import { readJson, writeJson } from "./server/json-file";
-import { OfficeLink } from "./server/link";
+import { CallError, OfficeLink } from "./server/link";
 import { setLocale } from "./shared/text.ts";
 import { maskSecrets } from "./server/mask.mjs";
 import { AutoResume } from "./server/resume";
@@ -10,7 +10,7 @@ import { AppUpdates } from "./server/app-update";
 import { pairLink } from "./server/pair";
 import { Startup } from "./server/startup";
 import { getPairLink, getUpdate, getUpdatePart, getLook, getWork, lookChanges, saveLook, useLocale, workAct, workChanges, type Look, type Place } from "./shared/work";
-import { act, changes, connect, getDirectory, getRoom, getRoomFile, getView, saveAgent, searchRoom, type Attachment } from "./shared/office";
+import { act, changes, checkServer, claimDevice, connect, getDevices, getDirectory, getRoom, getRoomFile, getView, register, saveAgent, searchRoom, type Attachment } from "./shared/office";
 
 export default function contribute(server: PluginServerContext) {
   const link = new OfficeLink({
@@ -43,7 +43,18 @@ export default function contribute(server: PluginServerContext) {
   server.handle(searchRoom, ({ roomId, q }) => link.searchRoom(roomId, q));
   server.handle(getRoomFile, async ({ roomId, fileId }) => ({ dataUrl: await link.readFile(roomId, fileId) }));
   server.handle(getDirectory, () => link.directory());
-  server.handle(connect, async ({ link: text, name }) => ({ roomId: await link.connect(text, name) }));
+  server.handle(checkServer, ({ text }) => link.check(text));
+  server.handle(register, async ({ url, name, password }) => { await link.register(url, name, password); return { ok: true as const }; });
+  server.handle(claimDevice, async ({ url, code, keep, name }) => { await link.claim(url, code, keep, name); return { ok: true as const }; });
+  server.handle(getDevices, () => link.devices());
+  /** Trùng tên không phải lỗi: trả về lời nhắc để màn hình hỏi đổi tên hay giữ. */
+  const askSameName = async <T extends object>(work: () => Promise<T>, otherwise: T): Promise<T & { sameName?: string }> => {
+    try { return await work(); } catch (error) {
+      if (error instanceof CallError && error.code === "same_name") return { ...otherwise, sameName: error.message };
+      throw error;
+    }
+  };
+  server.handle(connect, ({ link: text, name, keepName }) => askSameName<{ roomId: number | null }>(async () => ({ roomId: await link.connect(text, name, keepName) }), { roomId: null }));
   server.handle(saveAgent, async (agent) => { await link.saveAgent(agent); return { ok: true as const }; });
   server.handle(act, async (a) => {
     switch (a.type) {
@@ -56,10 +67,20 @@ export default function contribute(server: PluginServerContext) {
       case "share": return link.request<{ id: number }>(`/api/rooms/${a.roomId}/messages`, { text: maskSecrets(a.text) });
       case "createRoom": return link.request<{ id: number }>("/api/rooms", { name: a.name, visibility: a.visibility });
       case "visibility": await link.request(`/api/rooms/${a.roomId}/visibility`, { visibility: a.visibility }); return {};
-      case "askIn": await link.askIn(a.roomId, a.room, a.name, a.note); return {};
-      case "cancelAsk": link.cancelAsk(); return {};
+      case "fromJoin": await link.request(`/api/rooms/${a.roomId}/from-join`, { fromJoin: a.fromJoin }); return {};
+      case "join": return askSameName<{ id?: number }>(async () => { await link.request(`/api/rooms/${a.roomId}/join`, { keepName: a.keepName }); return { id: a.roomId }; }, {});
+      case "askIn": return askSameName(async () => { await link.request(`/api/rooms/${a.roomId}/ask`, { note: a.note, keepName: a.keepName }); return {}; }, {});
+      case "cancelAsk": await link.request(`/api/rooms/${a.roomId}/ask/cancel`, {}); return {};
+      case "unlock": await link.request("/api/unlock", { password: a.password }); return {};
+      case "roomAdmin": await link.request(`/api/rooms/${a.roomId}/admin`, { memberId: a.memberId, admin: a.admin }); return {};
+      case "unban": await link.request(`/api/rooms/${a.roomId}/unban`, { memberId: a.memberId }); return {};
+      case "deleteMessage": await link.request(`/api/rooms/${a.roomId}/messages/${a.messageId}/delete`, {}); return {};
+      case "deviceCode": return link.request<{ code: string; link: string }>("/api/devices/code", {}).then((r) => ({ code: r.code, link: r.link }));
+      case "removeDevice": await link.request("/api/devices/remove", { id: a.deviceId }); return {};
+      case "answerDevice": await link.request(`/api/devices/requests/${a.requestId}`, { accept: a.accept }); return {};
+      case "cancelClaim": link.cancelClaim(); return {};
+      case "leaveServer": await link.leaveServer(); return {};
       case "answerAsk": await link.request(`/api/asks/${a.askId}`, { accept: a.accept }); return {};
-      case "endSessions": await link.request("/api/sessions/end", {}); return {};
       case "block": await link.request(`/api/members/${a.memberId}/block`, { blocked: true }); return {};
       case "deleteMember": await link.request(`/api/members/${a.memberId}/delete`, {}); return {};
       case "resetPassword": {
@@ -68,19 +89,15 @@ export default function contribute(server: PluginServerContext) {
       }
       case "deleteRoom": await link.request(`/api/rooms/${a.roomId}/delete`, {}); return {};
       case "agentJoined": await link.request(`/api/rooms/${a.roomId}/agent`, { joined: a.joined }); return {};
-      case "invite": {
-        const made = await link.request<{ token: string; link?: string }>(`/api/rooms/${a.roomId}/invites`, { once: a.once });
-        return { link: made.link ?? `${link.url}/#moi-${made.token}` };
-      }
-      case "revokeInvites": await link.request(`/api/rooms/${a.roomId}/invites/revoke`, {}); return {};
+      case "invite": return link.request<{ links: string[] }>(`/api/rooms/${a.roomId}/invites`, { count: a.count });
+      case "revokeInvites": await link.request(`/api/rooms/${a.roomId}/invites/revoke`, { id: a.inviteId }); return {};
       case "onlyCalled": await link.request(`/api/rooms/${a.roomId}/only-called`, { onlyCalled: a.onlyCalled }); return {};
-      case "canInvite": await link.request(`/api/rooms/${a.roomId}/can-invite`, { memberId: a.memberId, allowed: a.allowed }); return {};
       case "remove": await link.request(`/api/rooms/${a.roomId}/remove`, { memberId: a.memberId }); return {};
       case "rename": await link.request(`/api/rooms/${a.roomId}/name`, { name: a.name }); return {};
       case "renameMe": await link.request("/api/me/name", { name: a.name }); return {};
       case "closed": await link.request(`/api/rooms/${a.roomId}/closed`, { closed: a.closed }); return {};
       case "read": await link.request(`/api/rooms/${a.roomId}/read`, { messageId: a.messageId }); return {};
-      case "mute": link.mute(a.roomId, a.muted); return {};
+      case "mute": await link.request(`/api/rooms/${a.roomId}/mute`, { muted: a.muted }); return {};
       case "forget": link.forget(a.index); return {};
       case "wake": await link.request("/api/agent/wake", {}); return {};
       case "openWork": {

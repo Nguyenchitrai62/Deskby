@@ -4,9 +4,10 @@ import { useQuery } from "@tanstack/react-query";
 import { officeApp } from "./app-update";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Image, Linking, Platform, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView as NativeScrollView } from "react-native";
-import { getRoomFile, searchRoom, type Attachment, type InboxItem, type Message, type OfficeState, type Room } from "../shared/office";
+import { getRoomFile, searchRoom, type Attachment, type InboxItem, type LocalAgent, type Message, type OfficeState, type Room } from "../shared/office";
 import type { Send } from "./data";
 import { useKeyboardSpace } from "./keyboard";
+import { AgentHint, AgentPill, useAgentSwitch } from "./agent-switch";
 import { AskCard } from "./directory";
 import { Avatar, Button, Card, FONT, IconButton, T, Toggle, clock, dayKey, dayName, messageOf, type Theme } from "./ui";
 import { tr, trText } from "../shared/text.ts";
@@ -176,7 +177,10 @@ export function Decision({ theme, item, send }: { theme: Theme; item: InboxItem;
   );
 }
 
-export function Chat({ theme, room, state, send, onInfo, onInvite, onBack }: { theme: Theme; room: Room; state: OfficeState; send: Send; onInfo(): void; onInvite(): void; onBack?: () => void }) {
+export function Chat({ theme, room, state, agent, send, onInfo, onInvite, onSetupAgent, onBack }: { theme: Theme; room: Room; state: OfficeState; agent: LocalAgent; send: Send; onInfo(): void; onInvite(): void; onSetupAgent(): void; onBack?: () => void }) {
+  const agentSwitch = useAgentSwitch(theme, room, agent, send, onSetupAgent);
+  const [wake, setWake] = useState(false); // Gọi agent của mình lúc nó đang tắt ở phòng này.
+  const [erase, setErase] = useState(false);
   const draftKey = `${state.me.id}/${room.id}`;
   const [draft, setDraftState] = useState(drafts.get(draftKey) ?? "");
   const [inputHeight, setInputHeight] = useState(44);
@@ -201,7 +205,8 @@ export function Chat({ theme, room, state, send, onInfo, onInvite, onBack }: { t
 
   const setDraft = (text: string) => { drafts.set(draftKey, text); setDraftState(text); if (!text) setInputHeight(44); };
   const memberMap = useMemo(() => new Map(state.members.map((m) => [m.id, m])), [state.members]);
-  const nameOf = useMemo(() => (id: string) => memberMap.get(id)?.name ?? id, [memberMap]);
+  // Tên theo phòng: máy chủ đã kèm mã cho người trùng tên.
+  const nameOf = useMemo(() => { const names = new Map(room.members.map((m) => [m.id, m.name])); return (id: string) => names.get(id) ?? memberMap.get(id)?.name ?? id; }, [memberMap, room.members]);
   const agents = room.members.filter((m) => m.agentJoined);
   const onlineCount = room.members.filter((m) => memberMap.get(m.id)?.online).length;
   const pinnedList = room.pinned ?? [];
@@ -209,7 +214,7 @@ export function Chat({ theme, room, state, send, onInfo, onInvite, onBack }: { t
   const inbox = state.inbox.filter((i) => i.room_id === room.id);
   const roomAsks = (state.asks ?? []).filter((a) => a.room_id === room.id);
   const lastId = room.messages.at(-1)?.id ?? 0;
-  const mineCanInvite = room.members.some((m) => m.id === state.me.id && m.canInvite);
+  const mineCanInvite = room.admin || room.visibility !== "hidden";
   const talked = room.messages.some((m) => m.role !== "system");
 
   useEffect(() => {
@@ -296,8 +301,10 @@ export function Chat({ theme, room, state, send, onInfo, onInvite, onBack }: { t
       (e) => setPending((p) => p.map((x) => (x.key === key ? { ...x, failed: messageOf(e) } : x))),
     );
   };
-  const submit = () => {
+  const callsMine = new RegExp(`@agent-${state.me.id}(?![a-z0-9_])`, "i");
+  const submit = (asked = false) => {
     const text = draft.trim();
+    if (!asked && !room.agentJoined && callsMine.test(text)) { setWake(true); return; }
     const files = pendingFiles.map(({ id, mime, name }) => ({ id, mime, name }));
     if (!text && !files.length) return;
     setDraft("");
@@ -309,7 +316,9 @@ export function Chat({ theme, room, state, send, onInfo, onInvite, onBack }: { t
   const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").toLowerCase();
   const typed = /(?:^|\s)@([^\s@]*)$/.exec(draft)?.[1];
   const query = typed === undefined ? undefined : fold(typed);
-  const picks = query === undefined ? [] : agents.filter((a) => fold(`agent-${a.id} ${nameOf(a.id)}`).includes(query));
+  // Agent của mình luôn gọi được, kể cả khi đang tắt: gửi thì app hỏi bật.
+  const callable = agent.on && !room.agentJoined ? [...agents, { id: state.me.id }] : agents;
+  const picks = query === undefined ? [] : callable.filter((a) => fold(`agent-${a.id} ${nameOf(a.id)}`).includes(query));
   const peoplePicks = query === undefined ? [] : room.members.filter((m) => m.id !== state.me.id && fold(`${m.id} ${nameOf(m.id)}`).includes(query));
   const call = (id: string) => setDraft(draft.replace(/@[^\s@]*$/, `@agent-${id} `));
   const callPerson = (id: string) => setDraft(draft.replace(/@[^\s@]*$/, `@${nameOf(id)} `));
@@ -326,11 +335,13 @@ export function Chat({ theme, room, state, send, onInfo, onInvite, onBack }: { t
           <T theme={theme} bold numberOfLines={1}>{room.name}</T>
           <T theme={theme} tone="muted" size={12} numberOfLines={1}>{subtitle}</T>
         </Pressable>
+        {room.closed ? null : <AgentPill theme={theme} on={room.agentJoined} compact={!!onBack} control={agentSwitch} />}
         <IconButton theme={theme} icon="Search" label={tr`Tìm tin nhắn`} onPress={() => { setSearchText(""); setSearchResults([]); setShowSearch(true); }} />
         {mineCanInvite && !room.closed ? <IconButton theme={theme} icon="UserPlus" label={tr`Mời vào phòng`} onPress={onInvite} /> : null}
         <IconButton theme={theme} icon="EllipsisVertical" label={tr`Thông tin phòng`} onPress={onInfo} />
       </View>
 
+      {room.agentHint && !room.closed ? <AgentHint theme={theme} control={agentSwitch} /> : null}
       {pinnedList.length ? (
         <Pressable accessibilityRole="button" accessibilityLabel={tr`Tin đã ghim`} onPress={() => setShowPinned(true)} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: theme.colors.surface1, borderBottomWidth: 1, borderColor: theme.colors.border }}>
           <Icon name="Pin" size={14} color={theme.colors.accent} />
@@ -365,6 +376,7 @@ export function Chat({ theme, room, state, send, onInfo, onInvite, onBack }: { t
                 {m.id === unreadFrom ? <Divider theme={theme} label={tr`Tin mới`} accent /> : null}
                 {m.role === "system"
                   ? <T theme={theme} tone="muted" size={12} style={{ textAlign: "center", marginTop: 10, paddingHorizontal: 24 }}>{trText(m.text)}</T>
+                  : m.deleted ? <T theme={theme} tone="muted" size={12} style={{ textAlign: "center", marginTop: 10 }}>{tr`Tin của ${m.name ?? ""} đã bị xoá`}</T>
                   : <Bubble theme={theme} roomId={room.id} message={m} mine={m.member_id === state.me.id} first={first} online={m.member_id ? memberMap.get(m.member_id)?.online : false} onHold={() => setHeld(m)} onImage={(url, name) => setLightbox({ url, name })} />}
               </View>
             );
@@ -443,13 +455,13 @@ export function Chat({ theme, room, state, send, onInfo, onInvite, onBack }: { t
               }}
               style={[FONT, { flex: 1, color: theme.colors.foreground, backgroundColor: theme.colors.surface1, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 15, minHeight: 44, maxHeight: 140, height: draft ? inputHeight : 44, textAlignVertical: "top" }]}
             />
-            <IconButton theme={theme} filled icon="ArrowUp" label={tr`Gửi`} disabled={uploading || (!draft.trim() && !pendingFiles.length)} onPress={submit} />
+            <IconButton theme={theme} filled icon="ArrowUp" label={tr`Gửi`} disabled={uploading || (!draft.trim() && !pendingFiles.length)} onPress={() => submit()} />
           </View>
           </View>
         </View>
       )}
 
-      <Modal title={tr`Tin nhắn`} open={!!held} onOpenChange={(open) => { if (!open) setHeld(null); }}>
+      <Modal title={tr`Tin nhắn`} open={!!held} onOpenChange={(open) => { if (!open) { setHeld(null); setErase(false); } }}>
         <Modal.Content>
           {held ? (
             <>
@@ -466,8 +478,24 @@ export function Chat({ theme, room, state, send, onInfo, onInvite, onBack }: { t
               {room.closed ? null : agents.filter((a) => a.id !== held.member_id || held.role !== "agent").map((a) => (
                 <Button key={a.id} theme={theme} icon="Bot" label={a.id === state.me.id ? tr`Hỏi agent của tôi về tin này` : tr`Hỏi agent của ${nameOf(a.id)} về tin này`} onPress={() => { setDraft(`${quote(held)}\n@agent-${a.id} `); setHeld(null); }} />
               ))}
+              {held.member_id === state.me.id || room.admin ? (
+                <Button theme={theme} kind="danger" icon="Trash2" label={erase ? tr`Bấm lần nữa để xoá hẳn với mọi người` : tr`Xoá tin này`} onPress={() => {
+                  if (!erase) { setErase(true); return; }
+                  send({ type: "deleteMessage", roomId: room.id, messageId: held.id }).catch((e) => toast.error(messageOf(e)));
+                  setHeld(null); setErase(false);
+                }} />
+              ) : null}
             </>
           ) : null}
+        </Modal.Content>
+      </Modal>
+
+      {agentSwitch.setup}
+      <Modal title={tr`Bật agent trong phòng này?`} open={wake} onOpenChange={setWake}>
+        <Modal.Content>
+          <T theme={theme}>{tr`Bạn đang gọi agent của mình nhưng nó chưa ở trong phòng này.`}</T>
+          <Button theme={theme} kind="primary" icon="Bot" label={tr`Bật và gửi`} disabled={agentSwitch.busy} onPress={() => { void agentSwitch.set(true).then((ok) => { setWake(false); if (ok) submit(true); }); }} />
+          <Button theme={theme} label={tr`Cứ gửi, không bật`} onPress={() => { setWake(false); submit(true); }} />
         </Modal.Content>
       </Modal>
 

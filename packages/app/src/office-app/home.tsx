@@ -11,7 +11,7 @@ import { useKeyboardShortcutsStore } from "@/stores/keyboard-shortcuts-store";
 import type { ShortcutKey } from "@/utils/format-shortcut";
 import { navigateToAgent } from "@/utils/navigate-to-agent";
 import type { RecentChat } from "./home-store";
-import { givenName, partOfDay } from "./tabs";
+import { partOfDay } from "./tabs";
 import { useOfficeText } from "./text";
 import { useOfficeHome } from "./use-office-home";
 
@@ -52,12 +52,11 @@ export function OfficeGreeting() {
   );
   const text = useOfficeText();
   const hello = text(partOfDay(new Date().getHours()));
-  const called = givenName(home?.name ?? "");
   const recent = home && height >= ROOM_FOR_RECENT ? home.recent : [];
   return (
     <View style={styles.space} onLayout={measure} pointerEvents="box-none">
       <PaseoLogo size={52} />
-      <Text style={styles.greeting}>{called ? `${hello}, ${called}` : hello}</Text>
+      <Text style={styles.greeting}>{hello}</Text>
       {home && recent.length > 0 ? (
         <View style={styles.recent} testID="office-recent">
           {recent.map((chat) => (

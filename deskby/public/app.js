@@ -63,7 +63,7 @@ function syncPendingPoll() {
   }, 4000);
 }
 /** Phòng thấy được mà chưa ở trong, tải lại khi mở mục Chờ bạn quyết. */
-const findRooms = () => (around.length ? [h("article", { cls: "card stack" }, h("h3", {}, tr`Phòng bạn có thể xin vào`), roomRows(around, () => loadAround()))] : []);
+const findRooms = () => (state.me.locked ? [unlockCard()] : around.length ? [h("article", { cls: "card stack" }, h("h3", {}, tr`Các phòng khác trong máy chủ`), roomRows(around))] : []);
 const loadAround = () => api("directory").then((d) => {
   const joined = new Set((state?.rooms ?? []).map((r) => r.id));
   const filtered = d.rooms.filter((r) => !joined.has(r.id));
@@ -80,11 +80,11 @@ async function api(path, body, { silent401 = false } = {}) {
     ...(body !== undefined && { body: JSON.stringify(body) }),
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && path !== "login" && path !== "register") {
+  if (res.status === 401 && !["login", "register", "devices/claim"].includes(path)) {
     if (!silent401) await logout(false);
     throw new Error(tr`Bạn cần đăng nhập lại`);
   }
-  if (!res.ok) throw new Error(data.error ? trText(data.error) : tr`Lỗi ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(data.error ? trText(data.error) : tr`Lỗi ${res.status}`), { code: data.code });
   return data;
 }
 
@@ -142,66 +142,136 @@ const pinIcon = () => svgIcon([["path", { d: "M12 17v5" }], ["path", { d: "M9 10
 /** Lí do agent nghỉ, ghép vào giữa câu; tên riêng thì giữ chữ hoa. */
 const why = (reason) => { const s = trText(reason ?? ""); return /^(Claude|ChatGPT|Codex|Gemini|Google|Antigravity)/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1); };
 /** Tên người lấy hai chữ cuối (Văn Bình), tên phòng lấy hai chữ đầu, giống app. */
-const initials = (name = "?", fromStart = false) => name.trim().split(/\s+/).slice(...(fromStart ? [0, 2] : [-2])).map((w) => w[0]).join("").toUpperCase();
+const initials = (name = "?", fromStart = false) => name.replace(/ #[0-9a-f]{4}$/, "").trim().split(/\s+/).slice(...(fromStart ? [0, 2] : [-2])).map((w) => w[0]).join("").toUpperCase();
 const states = () => ({ ready: tr`Agent sẵn sàng`, busy: tr`Agent đang làm việc`, off: tr`Agent đang tắt`, dead: tr`Agent chết` });
 const duty = (agent) => (agent.web && agent.onDuty ? tr`, Claude đang trực` : "");
 const agentLine = (agent) => h("span", { cls: `state ${agent.state}` }, states()[agent.state], duty(agent), agent.state === "dead" ? `: ${why(agent.reason)}` : "", agent.until ? tr`, dậy lúc ${time(agent.until)}` : "");
 
 // ---- Tìm phòng và xin vào ----
 
-const seenByLabels = () => ({ lan: tr`Người cùng mạng với tôi thấy được`, public: tr`Công khai, ai cũng thấy`, hidden: tr`Ẩn, chỉ vào bằng link mời` });
-const seenBy = (value, onchange) => h("label", {}, tr`Ai thấy phòng này`, h("select", { onchange }, Object.entries(seenByLabels()).map(([k, label]) => h("option", { value: k, selected: k === value }, label))), h("span", { cls: "muted" }, tr`Người xin vào luôn phải được bạn duyệt.`));
+const kinds = () => ({ open: tr`Mở: ai trong máy chủ cũng vào được`, ask: tr`Cần duyệt: xin vào, admin đồng ý`, hidden: tr`Ẩn: chỉ vào bằng link mời` });
 
-function askDialog(r, onDone) {
-  const name = h("input", { required: true, maxlength: 60, autocomplete: "name" });
+/** Trùng tên trong phòng: hỏi đổi hay giữ. Trả về tên mới, "" nếu giữ, null nếu thôi. */
+const nameDialog = (message, name) => new Promise((done) => {
+  const input = h("input", { required: true, maxlength: 60, value: name, autocomplete: "name" });
+  const finish = (value) => { done(value); dialog.close(); };
+  dialog.replaceChildren(h("form", { cls: "stack", onsubmit: (e) => { e.preventDefault(); const next = input.value.trim(); finish(next === name ? "" : next); } }, h("h1", {}, tr`Trùng tên trong phòng`), h("p", {}, message), h("label", {}, tr`Tên của bạn`, input),
+    h("div", { cls: "row" }, h("button", { cls: "main" }, tr`Đổi tên và vào`), h("button", { type: "button", onclick: () => finish("") }, tr`Giữ "${name}"`), h("button", { type: "button", cls: "plain", onclick: () => finish(null) }, tr`Thôi`))));
+  dialog.addEventListener("close", () => done(null), { once: true });
+  dialog.showModal();
+});
+
+/** Vào phòng hoặc xin vào, gặp trùng tên thì hỏi rồi làm tiếp. Trả về null nếu người dùng thôi. */
+async function enterRoom(path, body) {
+  try { return await api(path, body); } catch (error) {
+    if (error.code !== "same_name") throw error;
+    const mine = body.name ?? state?.me.name ?? "";
+    const name = await nameDialog(error.message, mine);
+    if (name === null) return null;
+    if (!name) return api(path, { ...body, keepName: true });
+    if (body.name !== undefined) return enterRoom(path, { ...body, name });
+    await api("me/name", { name });
+    state.me.name = name;
+    return enterRoom(path, body);
+  }
+}
+
+function askDialog(r) {
   const note = h("input", { maxlength: 200 });
-  openDialog(tr`Xin vào ${r.name}`, [!state && h("label", {}, tr`Tên của bạn`, name), h("label", {}, tr`Lời nhắn cho chủ phòng (không bắt buộc)`, note)], tr`Gửi lời xin`, async () => {
-    const { token: ask } = await api("ask", { roomId: r.id, name: name.value, note: note.value });
-    if (ask) localStorage.setItem("office-ask", JSON.stringify({ token: ask, room: r.name }));
-    toast(tr`Đã gửi, chờ chủ phòng duyệt`);
-    onDone();
+  openDialog(tr`Xin vào ${r.name}`, h("label", {}, tr`Lời nhắn cho admin phòng (không bắt buộc)`, note), tr`Gửi lời xin`, async () => {
+    dialog.close();
+    if (await enterRoom(`rooms/${r.id}/ask`, { note: note.value })) toast(tr`Đã gửi, chờ admin phòng duyệt`);
+    await loadAround();
+    return false;
   });
 }
 
-const roomRows = (rooms, onDone) => rooms.map((r) => h("div", { cls: "dir-row" },
+const roomRows = (rooms) => rooms.map((r) => h("div", { cls: "dir-row" },
   h("span", { cls: `room-av ${toneCls(`phong-${r.id}`)}`, "aria-hidden": "true" }, initials(r.name, true)),
-  h("span", { cls: "grow" }, h("b", {}, r.name), h("br"), h("span", { cls: "muted" }, tr`${r.by}, ${r.people} người, ${r.near ? tr`cùng mạng với bạn` : tr`công khai`}`)),
-  r.asked ? h("span", { cls: "tag" }, tr`Chờ duyệt`) : h("button", { cls: "main", onclick: () => askDialog(r, onDone) }, tr`Xin vào`)));
+  h("span", { cls: "grow" }, h("b", {}, r.name), h("br"), h("span", { cls: "muted" }, tr`${r.by}, ${r.people} người, ${r.kind === "open" ? tr`vào luôn` : tr`cần admin duyệt`}`)),
+  r.asked ? [h("span", { cls: "tag" }, tr`Chờ duyệt`), h("button", { cls: "plain", onclick: act(async () => { await api(`rooms/${r.id}/ask/cancel`, {}); await loadAround(); }) }, tr`Thôi`)]
+    : r.kind === "open" ? h("button", { cls: "main", onclick: act(async () => { if (await enterRoom(`rooms/${r.id}/join`, {})) await open(r.id); }) }, tr`Vào`)
+      : h("button", { cls: "main", onclick: () => askDialog(r) }, tr`Xin vào`)));
 
-let askTimer;
-let askTurn;
-/** Người chưa có tài khoản đang chờ duyệt: hỏi kết quả mỗi 5 giây, được duyệt thì vào luôn. */
-function waitForAnswer(ask) {
-  clearTimeout(askTimer);
-  const turn = (askTurn = {}); // Vẽ lại vì đổi tiếng thì vòng hỏi cũ tự dừng.
-  redraw = () => waitForAnswer(ask);
-  const stop = (text) => { askTurn = null; clearTimeout(askTimer); localStorage.removeItem("office-ask"); if (text) toast(text); showLogin(); };
-  app.replaceChildren(h("main", { cls: "login" }, h("section", { cls: "card" }, h("h1", {}, tr`Đang chờ duyệt`), h("p", {}, tr`Chủ phòng "${ask.room}" đồng ý là trang này tự vào phòng.`), h("button", { cls: "plain", onclick: () => stop() }, tr`Thôi, không xin nữa`), languageButton())));
-  const check = async () => {
-    const r = await fetch("/api/ask/status", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: ask.token }) }).then(async (x) => ({ code: x.status, ...(await x.json()) })).catch(() => ({}));
-    if (turn !== askTurn) return;
-    if (r.code === 410) return stop(tr`Lời xin đã hết hạn`);
-    if (r.status === "no") return stop(tr`Chủ phòng chưa đồng ý`);
-    if (r.status !== "yes") { askTimer = setTimeout(check, 5000); return; }
-    token = null;
-    sessionStorage.removeItem("office-token");
-    localStorage.removeItem("office-token");
-    localStorage.removeItem("office-ask");
-    history.replaceState(null, "", `#phong-${r.roomId}`);
-    await boot();
-  };
-  check();
+/** Vào bằng link mời thì chưa thấy phòng khác, nhập mật khẩu máy chủ là thấy. */
+function unlockCard() {
+  const pass = field("unlock", "input", { type: "password", required: true, autocomplete: "off" });
+  return h("form", { cls: "card stack", onsubmit: act(async () => { await api("unlock", { password: pass.value }); drafts.delete("unlock"); await refresh(); await loadAround(); }) },
+    h("h3", {}, tr`Xem các phòng khác`), h("p", { cls: "muted" }, tr`Bạn vào bằng link mời nên chỉ thấy phòng được mời. Có mật khẩu máy chủ thì nhập để xem các phòng khác.`),
+    h("label", {}, tr`Mật khẩu máy chủ`, pass), h("div", { cls: "row" }, h("button", {}, tr`Xem phòng`)));
+}
+
+// ---- Thiết bị ----
+
+/** Máy khác đang xin vào tài khoản này. */
+const linkCards = () => (state.links ?? []).map((l) => {
+  const answer = (accept) => act(async () => { await api(`devices/requests/${l.id}`, { accept }); toast(accept ? tr`Đã thêm thiết bị` : tr`Đã từ chối`); await refresh(); });
+  return h("article", { cls: "card confirm-card" }, h("h2", {}, tr`Cho "${l.label}" dùng tài khoản của bạn?`),
+    h("p", { cls: "muted" }, tr`Chỉ đồng ý nếu chính bạn vừa nhập mã ở máy đó. Máy đó sẽ đọc và nhắn được bằng tên bạn.`),
+    l.merge && h("p", {}, tr`Máy đó đang dùng tài khoản ${l.merge.name}, ở ${l.merge.rooms} phòng. Hai tài khoản sẽ gộp làm một, dùng tên "${l.merge.keep}", và không tách lại được.`),
+    h("div", { cls: "row" }, h("button", { cls: "main", onclick: answer(true) }, l.merge ? tr`Đồng ý gộp` : tr`Đồng ý`), h("button", { cls: "plain", onclick: answer(false) }, tr`Từ chối`)));
+});
+
+async function addDevice() {
+  const { code, link } = await api("devices/code", {});
+  openDialog(tr`Thêm thiết bị`, [h("p", {}, tr`Ở máy kia, mở Deskby, chọn "Tôi đã có tài khoản" rồi nhập mã này. Xong quay lại đây bấm đồng ý.`), h("p", { cls: "big-code" }, code),
+    h("p", { cls: "muted" }, tr`Mã dùng một lần, hết hạn sau 10 phút. Đừng gửi cho người khác: muốn mời người khác thì dùng link mời của phòng.`),
+    h("div", { cls: "row" }, h("button", { type: "button", onclick: act(async () => { await navigator.clipboard.writeText(link); toast(tr`Đã chép link`); }) }, tr`Chép link để mở ở máy kia`))], "", null);
+}
+
+let devices = null;
+const loadDevices = () => api("devices").then((d) => { const next = JSON.stringify(d.devices); if (next !== JSON.stringify(devices)) { devices = d.devices; render(); } }).catch(() => {});
+function devicesCard() {
+  if (!devices) void loadDevices();
+  return h("section", { cls: "card stack" }, h("h2", {}, tr`Thiết bị`), h("p", { cls: "muted" }, tr`Mọi máy dưới đây dùng chung tài khoản này. Thấy máy lạ thì gỡ ngay.`),
+    (devices ?? []).map((d) => h("div", { cls: "row" }, h("span", { cls: "grow" }, h("b", {}, d.label), h("br"), h("span", { cls: "muted" }, d.current ? tr`Máy này` : tr`Dùng lần cuối ${time(d.seen)}`)),
+      !d.current && h("button", { cls: "plain", onclick: act(async () => { await api("devices/remove", { id: d.id }); await loadDevices(); }) }, tr`Gỡ`))),
+    h("div", { cls: "row" }, h("button", { onclick: act(addDevice) }, tr`Thêm thiết bị`)));
+}
+
+const alone = (...body) => app.replaceChildren(h("main", { cls: "login" }, h("section", { cls: "card" }, body, languageButton())));
+
+/** Máy này nhập mã của máy kia, rồi chờ máy kia đồng ý. */
+async function useDeviceCode(code) {
+  redraw = () => useDeviceCode(code);
+  const back = () => { history.replaceState(null, "", "#"); boot({ silent401: true }).catch(() => showLogin()); };
+  const look = await api("devices/claim", { code }).catch((error) => ({ error: error.message }));
+  if (look.error) return alone(h("h1", {}, tr`Chưa thêm được máy này`), h("p", {}, look.error), h("button", { onclick: back }, tr`Về Deskby`));
+  const claim = (keep) => act(async () => {
+    const made = await api("devices/claim", { code, confirm: true, keep });
+    alone(h("h1", {}, tr`Bấm đồng ý ở máy kia`), h("p", {}, tr`Mở Deskby ở máy đang dùng tên "${look.name}" rồi bấm Đồng ý. Trang này tự vào.`), h("button", { cls: "plain", onclick: () => { waiting = false; back(); } }, tr`Thôi`));
+    let waiting = true;
+    while (waiting) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const r = await fetch("/api/devices/claim/status", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "x-deskby-client": "web" }, body: JSON.stringify({ claim: made.claim }) }).then(async (x) => ({ http: x.status, ...(await x.json()) })).catch(() => ({}));
+      if (!waiting || !(r.http === 410 || ["yes", "no"].includes(r.status))) continue;
+      waiting = false;
+      history.replaceState(null, "", "#");
+      if (r.status === "yes") { if (r.token) forgetToken(); await boot(); toast(tr`Đã thêm máy này`); } else { toast(r.status === "no" ? tr`Máy kia đã từ chối` : tr`Yêu cầu đã hết hạn`); back(); }
+    }
+  });
+  alone(h("p", { cls: "muted" }, tr`Thêm máy này vào tài khoản`), h("h1", {}, look.name),
+    look.merge
+      ? [h("p", {}, tr`Máy này đang dùng tên "${look.mine.name}", ở ${look.mine.rooms} phòng. Hai tài khoản sẽ gộp làm một: phòng, quyền admin và tin cũ dồn về một tên, không tách lại được.`),
+        h("div", { cls: "row" }, h("button", { cls: "main", onclick: claim("theirs") }, tr`Gộp, dùng tên "${look.name}"`), h("button", { onclick: claim("mine") }, tr`Gộp, dùng tên "${look.mine.name}"`))]
+      : h("button", { cls: "main", onclick: claim("theirs") }, tr`Thêm máy này`),
+    h("button", { cls: "plain", onclick: back }, tr`Thôi`));
 }
 
 function askCards(roomId = null) {
   return state.asks.filter((a) => roomId === null || a.room_id === roomId).map((a) => {
     const answer = (accept) => act(async () => { await api(`asks/${a.id}`, { accept }); await refresh(); });
-    return h("article", { cls: "card" }, h("h2", {}, tr`${a.name} xin vào "${a.room}"`), h("p", { cls: "muted" }, `${a.near ? tr`Cùng mạng với bạn, tên do họ tự khai.` : tr`Từ mạng khác, tên do họ tự khai.`} ${time(a.created)}`), a.note && h("p", {}, a.note),
+    return h("article", { cls: "card" }, h("h2", {}, tr`${a.name} xin vào "${a.room}"`), h("p", { cls: "muted" }, tr`Tên do họ tự đặt, không chắc là ai thì hỏi lại trước. ${time(a.created)}`), a.note && h("p", {}, a.note),
       h("div", { cls: "row" }, h("button", { cls: "main", onclick: answer(true) }, tr`Cho vào`), h("button", { cls: "plain", onclick: answer(false) }, tr`Từ chối`)));
   });
 }
 
 // ---- Đăng nhập ----
+
+function forgetToken() {
+  token = null;
+  sessionStorage.removeItem("office-token");
+}
 
 async function logout(notifyServer = true) {
   if (notifyServer) await fetch("/api/logout", { method: "POST", credentials: "same-origin", headers: { "x-deskby-client": "web", ...(token && { authorization: `Bearer ${token}` }) } }).catch(() => {});
@@ -211,6 +281,7 @@ async function logout(notifyServer = true) {
   state = null;
   room = null;
   around = [];
+  devices = null;
   clearInterval(pendingAskTimer);
   pendingAskTimer = null;
   known = null;
@@ -221,48 +292,39 @@ async function logout(notifyServer = true) {
 
 async function showLogin() {
   redraw = showLogin;
-  const ask = JSON.parse(localStorage.getItem("office-ask") ?? "null");
-  if (ask) return waitForAnswer(ask);
-  const found = await api("directory", undefined, { silent401: true }).catch(() => ({ rooms: [] }));
-  const { demo } = await fetch("/api/login").then((r) => r.json()).catch(() => ({}));
+  const [{ demo }, hello] = await Promise.all([fetch("/api/login").then((r) => r.json()).catch(() => ({})), fetch("/api/hello").then((r) => r.json()).catch(() => ({}))]);
   const enter = async (body) => {
     const res = await api("login", body);
     if (body.demo) {
       token = res.token;
       sessionStorage.setItem("office-token", token);
-    } else {
-      token = null;
-      sessionStorage.removeItem("office-token");
-      localStorage.removeItem("office-token");
-    }
+    } else forgetToken();
     wrongPass = 0;
     await boot();
   };
   const back = sessionStorage.getItem("office-invite");
-  const regName = h("input", { required: true, maxlength: 60, autocomplete: "name", placeholder: tr`Ví dụ: Lê Văn Bình` });
-  const regPass = h("input", { type: "password", required: true, minlength: 6, maxlength: 128, autocomplete: "new-password" });
-  const regPass2 = h("input", { type: "password", required: true, minlength: 6, maxlength: 128, autocomplete: "new-password" });
+  const regName = field("reg-name", "input", { required: true, maxlength: 60, autocomplete: "name", placeholder: tr`Ví dụ: Lê Văn Bình` });
+  const serverPass = h("input", { type: "password", required: true, autocomplete: "off" });
+  const regPass = h("input", { type: "password", minlength: 6, maxlength: 128, autocomplete: "new-password" });
   const registerForm = h("form", {
     cls: "stack",
     onsubmit: act(async () => {
-      if (regPass.value !== regPass2.value) throw new Error(tr`Hai lần nhập mật khẩu chưa khớp`);
-      await api("register", { name: regName.value, password: regPass.value });
-      token = null;
-      sessionStorage.removeItem("office-token");
-      localStorage.removeItem("office-token");
-      wrongPass = 0;
+      await api("register", { name: regName.value, password: regPass.value, serverPassword: serverPass.value });
+      drafts.delete("reg-name");
+      forgetToken();
       await boot();
     }),
   },
-    h("p", { cls: "muted" }, found.rooms.length > 0
-      ? tr`Hiện có ${found.rooms.length} phòng đang mở. Đặt tên và mật khẩu để vào xem và xin vào phòng.`
-      : tr`Đặt tên và mật khẩu lần đầu để vào Deskby bản web (chỉ dùng phòng; muốn gắn agent thì cài app Desktop).`),
-    h("label", {}, tr`Tên của bạn`, regName),
-    h("label", {}, tr`Mật khẩu (tối thiểu 6 ký tự)`, regPass),
-    h("label", {}, tr`Nhập lại mật khẩu`, regPass2),
+    h("label", {}, tr`Tên của bạn trong các phòng`, regName),
+    hello.password && h("label", {}, tr`Mật khẩu máy chủ`, serverPass),
+    h("details", { cls: "stack" }, h("summary", {}, tr`Đặt thêm mật khẩu riêng (không bắt buộc)`), h("p", { cls: "muted" }, tr`Để vào lại khi mất hết thiết bị. Trình duyệt này sẽ tự nhớ bạn, thường không cần tới.`), h("label", {}, tr`Mật khẩu riêng (tối thiểu 6 ký tự)`, regPass)),
     h("button", { cls: "main" }, tr`Vào Deskby`));
 
-  const loginName = h("input", { required: true, maxlength: 60, autocomplete: "username" });
+  const code = h("input", { required: true, autocomplete: "off", placeholder: "K7QD-3MXP" });
+  const codeForm = h("form", { cls: "stack", onsubmit: act(() => useDeviceCode(code.value)) },
+    h("p", { cls: "muted" }, tr`Ở máy đang dùng: mở mục tên bạn, bấm Thêm thiết bị, rồi nhập mã hiện ra vào đây.`),
+    h("label", {}, tr`Mã thêm thiết bị`, code), h("button", { cls: "main" }, tr`Thêm máy này`));
+  const loginName = h("input", { required: true, maxlength: 66, autocomplete: "username" });
   const loginPass = h("input", { type: "password", required: true, maxlength: 128, autocomplete: "current-password" });
   const passwordForm = h("form", {
     cls: "stack",
@@ -277,27 +339,23 @@ async function showLogin() {
     }),
   },
     h("label", {}, tr`Tên hiển thị`, loginName),
-    h("label", {}, tr`Mật khẩu`, loginPass),
-    wrongPass >= 3 && h("p", { cls: "sys warn" }, tr`Quên mật khẩu? Tạo tài khoản mới bằng tên khác hoặc nhờ quản trị đặt lại hay xoá tài khoản cũ.`),
-    h("button", { cls: "main" }, tr`Đăng nhập`));
+    h("label", {}, tr`Mật khẩu riêng`, loginPass),
+    wrongPass >= 3 && h("p", { cls: "sys warn" }, tr`Quên mật khẩu? Dùng mã thêm thiết bị từ máy khác, hoặc nhờ quản lý máy chủ đặt lại.`),
+    h("button", {}, tr`Đăng nhập`));
+  const personalCode = h("input", { type: "password", autocomplete: "current-password", required: true });
+  const linkForm = h("form", { cls: "stack", onsubmit: act(() => enter({ code: personalCode.value.trim().replace(/^.*#vao-/, "") })) },
+    h("label", {}, tr`Dán link riêng của bạn`, personalCode),
+    h("button", {}, tr`Vào Deskby`));
 
-  const code = h("input", { type: "password", autocomplete: "current-password", required: true });
-  const linkForm = h("form", { cls: "stack", onsubmit: act(() => enter({ code: code.value.trim().replace(/^.*#vao-/, "") })) },
-    h("label", {}, tr`Dán link riêng của bạn`, code),
-    h("button", { cls: "main" }, tr`Vào Deskby`));
-
-  const tabs = h("div", { cls: "seg" },
-    h("button", { type: "button", cls: loginTab === "register" ? "active" : "", onclick: () => { loginTab = "register"; showLogin(); } }, tr`Người mới`),
-    h("button", { type: "button", cls: loginTab === "login" ? "active" : "", onclick: () => { loginTab = "login"; showLogin(); } }, tr`Đã có tài khoản`));
-
+  const tab = (key, label) => h("button", { type: "button", cls: loginTab === key ? "active" : "", onclick: () => { loginTab = key; showLogin(); } }, label);
   app.replaceChildren(h("main", { cls: "login" }, h("section", { cls: "card" },
     h("div", { cls: "login-head" }, h("div", { cls: "brand" }, h("span", { cls: "brand-mark" }, "D"), "Deskby"), languageButton("lang-pill")),
     demo?.length
       ? [h("p", { cls: "muted" }, tr`Bản thử với agent giả. Mở hai thẻ trình duyệt để đóng hai vai.`), h("div", { cls: "stack" }, demo.map((m) => h("button", { onclick: act(() => enter({ demo: m.id })) }, tr`Vào vai ${m.name}`)))]
       : [
-        tabs,
-        loginTab === "register" ? registerForm : passwordForm,
-        h("details", { cls: "stack" }, h("summary", {}, tr`Tôi đã có link riêng`), linkForm),
+        h("p", {}, tr`Bạn đã dùng phòng của máy chủ này ở máy khác chưa?`),
+        h("div", { cls: "seg" }, tab("register", tr`Chưa, đặt tên mới`), tab("login", tr`Rồi, thêm máy này`)),
+        loginTab === "register" ? registerForm : [codeForm, h("details", { cls: "stack" }, h("summary", {}, tr`Vào bằng mật khẩu riêng`), passwordForm), h("details", { cls: "stack" }, h("summary", {}, tr`Tôi có link riêng`), linkForm)],
       ],
     back && h("button", { cls: "plain", onclick: () => { location.hash = back; location.reload(); } }, tr`Quay lại link mời`))));
 }
@@ -305,25 +363,23 @@ async function showLogin() {
 async function showInvite(invite) {
   redraw = () => showInvite(invite);
   const look = await api("invite", { token: invite }).catch((error) => ({ error: error.message }));
-  const card = (...body) => app.replaceChildren(h("main", { cls: "login" }, h("section", { cls: "card" }, body, languageButton())));
+  const card = alone;
   const leave = () => { sessionStorage.removeItem("office-invite"); location.hash = ""; location.reload(); };
   if (look.error) return card(h("h1", {}, tr`Không vào được phòng`), h("p", {}, look.error), h("button", { onclick: leave }, tr`Về Deskby`));
   const known = await api("state", undefined, { silent401: true }).catch(() => null);
   const name = h("input", { required: true, maxlength: 60, autocomplete: "name", placeholder: tr`Ví dụ: Lê Văn Bình` });
   const join = act(async () => {
-    const result = await api("invite", { token: invite, join: true, name: name.value });
-    if (result.token) {
-      token = null;
-      sessionStorage.removeItem("office-token");
-      localStorage.removeItem("office-token");
-    }
+    state = known; // Để đổi tên được nếu trùng.
+    const result = await enterRoom("invite", { token: invite, join: true, ...(!known && { name: name.value }) });
+    if (!result) return;
+    if (result.token) forgetToken();
     sessionStorage.removeItem("office-invite");
     history.replaceState(null, "", `#phong-${result.roomId}`);
     await boot();
   });
-  card(h("p", { cls: "muted" }, tr`${look.by} mời bạn vào phòng`), h("h1", {}, look.room),
+  card(h("p", { cls: "muted" }, tr`${look.by} mời bạn vào phòng`), h("h1", {}, look.room), h("p", { cls: "muted" }, tr`Link này chỉ dùng cho một người.`),
     h("form", { cls: "stack", onsubmit: join }, known ? h("p", {}, tr`Bạn vào bằng tên ${known.me.name}.`) : h("label", {}, tr`Tên của bạn`, name), h("button", { cls: "main" }, tr`Vào phòng`)),
-    !known && h("button", { cls: "plain", onclick: () => { sessionStorage.setItem("office-invite", location.hash); history.replaceState(null, "", "#"); showLogin(); } }, tr`Tôi đã có link riêng`));
+    !known && h("button", { cls: "plain", onclick: () => { sessionStorage.setItem("office-invite", location.hash); history.replaceState(null, "", "#"); loginTab = "login"; showLogin(); } }, tr`Tôi đã có tài khoản ở máy chủ này`));
 }
 
 // ---- Thông báo ----
@@ -375,7 +431,7 @@ function sideBar() {
     h("span", { cls: `room-av ${toneCls(`phong-${r.id}`)}`, "aria-hidden": "true" }, initials(r.name, true)),
     h("span", { cls: "grow" }, h("b", {}, r.name), h("span", { cls: "muted" }, r.last ? (r.last.role === "system" ? trText(r.last.text) : (r.last.text || tr`Ảnh đính kèm`)) : tr`Chưa có tin`)),
     r.id !== page && unreadBadge(r.unread));
-  const pendingCount = state.inbox.length + state.asks.length;
+  const pendingCount = state.inbox.length + state.asks.length + (state.links?.length ?? 0);
   const homeTitle = state.me.webOnly ? tr`Phòng mở` : tr`Chờ bạn quyết`;
   const q = fold(roomFilter.trim());
   const matches = (r) => !q || fold(r.name).includes(q);
@@ -404,7 +460,7 @@ function sideBar() {
     h("div", { cls: "side-foot" },
       h("button", { cls: "me", onclick: () => open("agent") },
         h("span", { cls: `room-av ${toneCls(state.me.id)}`, "aria-hidden": "true" }, initials(state.me.name)),
-        h("span", { cls: "grow" }, h("b", {}, state.me.name), state.me.webOnly ? h("span", { cls: "muted" }, tr`Tài khoản web`) : agentLine(state.me.agent))),
+        h("span", { cls: "grow" }, h("b", {}, state.me.name), state.me.webOnly ? h("span", { cls: "muted" }, tr`Chỉ dùng trên web`) : agentLine(state.me.agent))),
       languageButton("lang-pill")));
 }
 
@@ -555,9 +611,16 @@ function fileToDataUrl(file) {
 }
 
 function roomPage() {
-  const mine = room.members.find((m) => m.id === state.me.id) ?? { id: state.me.id, agentJoined: false, canInvite: false };
-  const isCreator = room.createdBy === state.me.id;
+  const mine = room.members.find((m) => m.id === state.me.id) ?? { id: state.me.id, agentJoined: false };
+  const isAdmin = room.admin;
+  const isKeeper = room.createdBy === state.me.id;
+  const nameIn = new Map(room.members.map((m) => [m.id, m.name]));
   const agents = room.members.filter((m) => m.agentJoined);
+  const setAgent = (joined) => act(async () => {
+    await api(`rooms/${room.id}/agent`, { joined });
+    if (joined && room.visibility === "open") toast(tr`Ai trong phòng cũng hỏi được. Ở phòng Mở, agent chỉ trả lời, không sửa mã.`);
+    await refresh();
+  });
   const key = `chat-${room.id}`;
   const roomId = room.id;
   const pendingFiles = draftFiles.get(roomId) ?? [];
@@ -588,11 +651,11 @@ function roomPage() {
     const q = fold(match[1]);
     const list = [
       ...agents.map((a) => {
-        const p = person(a.id);
+        const p = { ...person(a.id), name: a.name };
         return { insert: `@agent-${a.id}`, label: a.id === state.me.id ? tr`Agent của bạn` : tr`Agent của ${p.name}`, sub: `@agent-${a.id}`, bot: true, agentState: p.agent?.state, search: fold(`agent-${a.id} ${a.id} ${p.name}`) };
       }),
       ...room.members.filter((m) => m.id !== state.me.id).map((m) => {
-        const p = person(m.id);
+        const p = { ...person(m.id), name: m.name };
         return { insert: `@${p.name}`, label: p.name, sub: p.online ? tr`Đang online` : tr`Thành viên`, bot: false, online: !!p.online, id: m.id, search: fold(`${m.id} ${p.name}`) };
       }),
     ].filter((x) => !q || x.search.includes(q));
@@ -679,6 +742,7 @@ function roomPage() {
     }
     const isMine = m.member_id === state.me.id;
     const isAgent = m.role === "agent";
+    if (m.deleted) { messages.push(h("p", { cls: "sys" }, tr`Tin của ${m.name} đã bị xoá`)); return; }
     const first = newDay || prev.role !== m.role || prev.member_id !== m.member_id || m.created - prev.created > GROUP_MS;
     const senderLabel = isAgent ? (isMine ? tr`Agent của bạn` : tr`Agent của ${m.name}`) : isMine ? tr`Bạn` : m.name;
     const avatar = isMine && !isAgent
@@ -689,14 +753,15 @@ function roomPage() {
     const actions = h("div", { cls: "msg-actions" },
       !room.closed && m.text && h("button", { type: "button", cls: "msg-act", onclick: () => { box.value = `${quoteText(m)}\n${box.value}`; drafts.set(key, box.value); autoGrow(); box.focus(); } }, tr`Trả lời`),
       h("button", { type: "button", cls: "msg-act", onclick: act(async () => { await api(`rooms/${roomId}/messages/${m.id}/pin`, { pinned: !m.pinned }); await refresh(); }) }, m.pinned ? tr`Bỏ ghim` : tr`Ghim`),
-      m.text && h("button", { type: "button", cls: "msg-act", onclick: act(async () => { await navigator.clipboard.writeText(m.text); toast(tr`Đã chép`); }) }, tr`Chép`));
+      m.text && h("button", { type: "button", cls: "msg-act", onclick: act(async () => { await navigator.clipboard.writeText(m.text); toast(tr`Đã chép`); }) }, tr`Chép`),
+      (isMine || isAdmin) && h("button", { type: "button", cls: "msg-act", onclick: () => openDialog(tr`Xoá tin này?`, h("p", {}, tr`Tin và ảnh bị xoá hẳn với mọi người, không lấy lại được.`), tr`Xoá tin`, async () => { await api(`rooms/${roomId}/messages/${m.id}/delete`, {}); await refresh(); }) }, tr`Xoá`));
     messages.push(h("article", { cls: `msg ${m.role}${isMine ? " mine" : ""}${first ? " first" : ""}`, "data-msg-id": String(m.id) },
       avatar,
       h("div", { cls: "bubble-col" },
         first && h("p", { cls: "who" }, h("b", {}, senderLabel), ` · ${clockOnly(m.created)}`, m.pinned && h("span", { cls: "pin-tag" }, tr`Đã ghim`)),
         h("div", { cls: "bubble-wrap" }, isAgent ? renderAgentBody(m.text) : renderHumanBody(roomId, m), actions))));
   });
-  const live = room.jobs.filter((j) => ["web", "running", "queued"].includes(j.status)).reverse().map((j) => h("p", { cls: "sys working" }, j.status === "queued" ? tr`Agent của ${person(j.owner_id).name} đang chờ tới lượt` : tr`Agent của ${person(j.owner_id).name} đang làm`));
+  const live = room.jobs.filter((j) => ["web", "running", "queued"].includes(j.status)).reverse().map((j) => h("p", { cls: "sys working" }, j.status === "queued" ? tr`Agent của ${nameIn.get(j.owner_id) ?? person(j.owner_id).name} đang chờ tới lượt` : tr`Agent của ${nameIn.get(j.owner_id) ?? person(j.owner_id).name} đang làm`));
   const pendingHere = [...askCards(room.id), ...state.inbox.filter((j) => j.room_id === room.id).map((j) => jobCard(j, { inRoom: true }))];
   const onlineCount = room.members.filter((m) => person(m.id).online).length;
   const subParts = room.closed ? [tr`Đã đóng`] : [tr`${room.members.length} người`, onlineCount > 0 && tr`${onlineCount} đang online`, agents.length > 0 && tr`${agents.length} agent`].filter(Boolean);
@@ -772,14 +837,16 @@ function roomPage() {
         h("span", { cls: `room-av ${toneCls(`phong-${room.id}`)}`, "aria-hidden": "true" }, initials(room.name, true)),
         h("div", { cls: "grow" }, h("h1", {}, room.name), h("p", { cls: "head-sub" }, subtitle))),
       h("div", { cls: "row" },
+        !room.closed && !state.me.webOnly && h("button", { type: "button", cls: `agent-pill${mine.agentJoined ? " on" : ""}`, "aria-pressed": String(mine.agentJoined), title: mine.agentJoined ? tr`Bấm để tắt agent trong phòng này` : tr`Bấm để bật agent trong phòng này`, onclick: setAgent(!mine.agentJoined) }, botIcon(), h("span", {}, mine.agentJoined ? tr`Agent của tôi: Bật` : tr`Agent của tôi: Tắt`)),
         h("button", { type: "button", cls: `icon-btn${showSearch ? " active" : ""}`, "aria-label": tr`Tìm tin nhắn`, title: tr`Tìm tin nhắn`, onclick: () => { showSearch = !showSearch; if (!showSearch) { searchQuery = ""; searchResults = []; } render(); if (showSearch) document.querySelector('[data-keep="room-search"]')?.focus(); } }, searchIcon()),
         h("button", { type: "button", cls: `icon-btn${showPanel ? " active" : ""}`, "aria-label": tr`Thông tin phòng`, title: tr`Thông tin phòng`, onclick: () => { showPanel = !showPanel; render(); } }, infoIcon()))),
     pinBar,
     searchBar,
+    room.agentHint && !room.closed && !state.me.webOnly && h("div", { cls: "pin-bar" }, h("span", { cls: "grow" }, tr`Agent của bạn chưa ở trong phòng này.`), h("button", { type: "button", onclick: setAgent(true) }, tr`Bật`), h("button", { type: "button", cls: "plain", onclick: setAgent(false) }, tr`Để sau`)),
     feedEl,
     jumpBtn,
     room.closed
-      ? h("div", { cls: "composer-wrap" }, h("div", { cls: "composer row" }, h("span", { cls: "muted grow" }, tr`Phòng đã đóng, chỉ xem lại được.`), isCreator && h("button", { onclick: act(() => api(`rooms/${room.id}/closed`, { closed: false })) }, tr`Mở lại phòng`)))
+      ? h("div", { cls: "composer-wrap" }, h("div", { cls: "composer row" }, h("span", { cls: "muted grow" }, tr`Phòng đã đóng, chỉ xem lại được.`), isAdmin && h("button", { onclick: act(() => api(`rooms/${room.id}/closed`, { closed: false })) }, tr`Mở lại phòng`)))
       : h("div", { cls: "composer-wrap" }, h("div", { cls: "composer" },
         mentionBox,
         pendingBar,
@@ -789,6 +856,17 @@ function roomPage() {
           box,
           h("button", { cls: "main send-btn", "aria-label": tr`Gửi`, title: tr`Gửi` }, sendIcon())))));
 
+  const inviteLinks = () => {
+    const count = h("input", { type: "number", min: 1, max: 20, value: "1", required: true });
+    openDialog(tr`Mời bằng link`, [h("p", {}, tr`Mỗi link chỉ dùng cho một người, hết hạn sau 7 ngày.`), h("label", {}, tr`Mời mấy người`, count)], tr`Tạo link`, async () => {
+      const { links } = await api(`rooms/${roomId}/invites`, { count: Number(count.value) });
+      const local = ["localhost", "127.0.0.1"].includes(new URL(links[0]).hostname);
+      openDialog(links.length > 1 ? tr`${links.length} link mời` : tr`Link mời`, [h("p", {}, tr`Gửi mỗi người một link. Link chỉ hiện một lần.`), local && h("p", { cls: "sys bad" }, tr`Deskby đang chỉ mở trên máy này, người khác bấm link chưa vào được.`), h("pre", {}, links.join("\n")),
+        h("div", { cls: "row" }, h("button", { type: "button", onclick: act(async () => { await navigator.clipboard.writeText(links.join("\n")); toast(tr`Đã chép link`); }) }, links.length > 1 ? tr`Chép tất cả` : tr`Chép link`))], "", null);
+      return false;
+    });
+  };
+  const inviteState = (i) => (i.usedAt !== null ? tr`${i.usedBy ?? tr`Người đã rời`} đã dùng` : tr`Chưa dùng, hết hạn ${time(i.expires)}`);
   const renameRoomDialog = () => {
     const input = h("input", { required: true, maxlength: 120, value: room.name });
     openDialog(tr`Đổi tên phòng`, h("label", {}, tr`Tên phòng`, input), tr`Lưu`, async () => {
@@ -813,7 +891,7 @@ function roomPage() {
     await refresh();
     toast(tr`Đã rời phòng`);
   });
-  const kickMemberDialog = (m, p) => openDialog(tr`Đưa ${p.name} ra khỏi phòng`, h("p", {}, tr`${p.name} sẽ không còn thấy tin nhắn mới của phòng này.`), tr`Đưa ra khỏi phòng`, async () => {
+  const kickMemberDialog = (m, p) => openDialog(tr`Mời ${p.name} ra khỏi phòng`, h("p", {}, tr`${p.name} sẽ không vào lại được phòng này, kể cả bằng link mời, cho tới khi admin bỏ chặn.`), tr`Mời ra`, async () => {
     await api(`rooms/${room.id}/remove`, { memberId: m.id });
     await refresh();
   });
@@ -821,35 +899,40 @@ function roomPage() {
   const panel = h("aside", { cls: "panel" },
     h("header", {}, h("h2", {}, tr`Thông tin phòng`), h("button", { type: "button", cls: "icon-btn", "aria-label": tr`Đóng`, onclick: () => { showPanel = false; render(); } }, closeIcon())),
     h("div", { cls: "panel-body" },
-      !room.closed && !state.me.webOnly && h("section", { cls: "panel-sec" },
-        h("label", { cls: "check" }, h("input", { type: "checkbox", checked: mine.agentJoined, onchange: act((e) => api(`rooms/${room.id}/agent`, { joined: e.target.checked })) }), tr`Cho agent của tôi vào phòng`)),
       h("section", { cls: "panel-sec" },
         h("h3", {}, tr`Thành viên (${room.members.length})`),
         room.members.map((m) => {
-          const p = person(m.id);
+          const p = { ...person(m.id), name: m.name };
           const isMe = m.id === state.me.id;
           return h("div", { cls: "person" },
             h("span", { cls: `face av-wrap ${toneCls(m.id)}`, "aria-hidden": "true" }, initials(p.name), p.online && h("span", { cls: "dot-on" })),
             h("div", { cls: "person-info" },
-              h("div", { cls: "row" }, h("b", { cls: "grow" }, p.name, isMe ? ` (${tr`bạn`})` : ""), m.id === room.createdBy && h("span", { cls: "tag owner" }, tr`Chủ phòng`)),
+              h("div", { cls: "row" }, h("b", { cls: "grow" }, p.name, isMe ? ` (${tr`bạn`})` : ""), m.admin && h("span", { cls: "tag owner" }, "Admin")),
               h("span", { cls: `muted${p.online ? " on-txt" : ""}` }, p.online ? tr`Đang online` : tr`Ngoại tuyến`),
-              m.agentJoined ? agentLine(p.agent) : h("span", { cls: "muted" }, p.webOnly ? tr`Thành viên web` : tr`Không cho agent vào`),
+              m.agentJoined ? agentLine(p.agent) : h("span", { cls: "muted" }, p.webOnly ? tr`Chỉ dùng trên web` : tr`Agent đang tắt ở phòng này`),
               p.skills && h("span", { cls: "muted" }, p.skills),
-              isCreator && !isMe && h("div", { cls: "row" },
-                h("button", { cls: "plain", onclick: act(async () => { await api(`rooms/${room.id}/can-invite`, { memberId: m.id, allowed: !m.canInvite }); await refresh(); }) }, m.canInvite ? tr`Bỏ quyền mời` : tr`Cho mời người`),
-                h("button", { cls: "plain", onclick: () => kickMemberDialog(m, p) }, tr`Đưa ra`))));
-        })),
-      !room.closed && isCreator && [h("div", { cls: "panel-sep" }), h("section", { cls: "panel-sec" }, seenBy(room.visibility, act((e) => api(`rooms/${room.id}/visibility`, { visibility: e.target.value }))))],
-      !room.closed && (mine.canInvite || isCreator) && [h("div", { cls: "panel-sep" }), h("section", { cls: "panel-sec" },
+              isAdmin && !isMe && m.id !== room.createdBy && h("div", { cls: "row" },
+                (!m.admin || isKeeper) && h("button", { cls: "plain", onclick: act(async () => { await api(`rooms/${room.id}/admin`, { memberId: m.id, admin: !m.admin }); await refresh(); }) }, m.admin ? tr`Thôi làm admin` : tr`Cho làm admin`),
+                (!m.admin || isKeeper) && h("button", { cls: "plain", onclick: () => kickMemberDialog(m, p) }, tr`Mời ra`))));
+        }),
+        room.bans?.length > 0 && h("details", { cls: "stack" }, h("summary", {}, tr`Đã mời ra (${room.bans.length})`), room.bans.map((b) => h("div", { cls: "row" }, h("span", { cls: "grow" }, b.name), h("button", { cls: "plain", onclick: act(async () => { await api(`rooms/${room.id}/unban`, { memberId: b.id }); await refresh(); }) }, tr`Bỏ chặn`))))),
+      !room.closed && [h("div", { cls: "panel-sep" }), h("section", { cls: "panel-sec" },
+        isAdmin
+          ? h("label", {}, tr`Kiểu phòng`, h("select", { onchange: act(async (e) => { await api(`rooms/${room.id}/visibility`, { visibility: e.target.value }); await refresh(); }) }, Object.entries(kinds()).map(([k, label]) => h("option", { value: k, selected: k === room.visibility }, label))))
+          : h("p", { cls: "muted" }, kinds()[room.visibility]),
+        isAdmin && h("label", { cls: "check" }, h("input", { type: "checkbox", checked: room.fromJoin, onchange: act(async (e) => { await api(`rooms/${room.id}/from-join`, { fromJoin: e.target.checked }); await refresh(); }) }), tr`Người mới chỉ thấy tin từ lúc vào`),
+        room.visibility !== "hidden" && h("button", { onclick: act(async () => { await navigator.clipboard.writeText(room.link ?? `${location.origin}/#phong-${room.id}`); toast(tr`Đã chép địa chỉ phòng`); }) }, tr`Chép địa chỉ phòng`),
+        room.visibility === "hidden" && isAdmin && [h("button", { cls: "main", onclick: inviteLinks }, tr`Mời bằng link`),
+          room.invites.length > 0 && h("details", { cls: "stack" }, h("summary", {}, tr`Link đã tạo (${room.invites.length})`), room.invites.map((x) => h("div", { cls: "row" }, h("span", { cls: "grow muted" }, inviteState(x)), x.usedAt === null && h("button", { cls: "plain", onclick: act(async () => { await api(`rooms/${room.id}/invites/revoke`, { id: x.id }); await refresh(); }) }, tr`Huỷ`))))])],
+      !room.closed && isAdmin && [h("div", { cls: "panel-sep" }), h("section", { cls: "panel-sec" },
         h("div", { cls: "row" },
-          mine.canInvite && h("button", { cls: "main", onclick: act(inviteLink) }, tr`Mời bằng link`),
-          mine.canInvite && room.members.length < state.members.length && h("button", { onclick: invite }, tr`Thêm người đã có`),
-          isCreator && h("button", { onclick: renameRoomDialog }, tr`Đổi tên phòng`),
-          isCreator && h("button", { onclick: act(() => api(`rooms/${room.id}/closed`, { closed: true })) }, tr`Đóng phòng`)))],
+          room.members.length < state.members.length && h("button", { onclick: invite }, tr`Thêm người đã có`),
+          h("button", { onclick: renameRoomDialog }, tr`Đổi tên phòng`),
+          h("button", { onclick: act(() => api(`rooms/${room.id}/closed`, { closed: true })) }, tr`Đóng phòng`)))],
       h("div", { cls: "panel-sep" }),
       h("section", { cls: "panel-sec" },
-        !isCreator && h("button", { cls: "danger", onclick: leaveRoomDialog }, tr`Rời phòng`),
-        (isCreator || state.me.admin) && h("button", { cls: "danger", onclick: () => deleteRoomDialog(room) }, tr`Xoá phòng`))));
+        h("button", { cls: "danger", onclick: leaveRoomDialog }, tr`Rời phòng`),
+        (isKeeper || state.me.admin) && h("button", { cls: "danger", onclick: () => deleteRoomDialog(room) }, tr`Xoá phòng`))));
   return [main, panel];
 }
 
@@ -882,15 +965,6 @@ function openDialog(title, body, actionText, action) {
   dialog.replaceChildren(h("form", { cls: "stack", onsubmit: act(async () => { if ((await action?.()) !== false) close(); }) }, h("h1", {}, title), body,
     h("div", { cls: "row" }, action && h("button", { cls: "main" }, actionText), h("button", { type: "button", onclick: close }, action ? tr`Thôi` : tr`Đóng`))));
   dialog.showModal();
-}
-
-async function inviteLink() {
-  const { token: invite, link = `${location.origin}/#moi-${invite}` } = await api(`rooms/${room.id}/invites`, {});
-  const id = room.id;
-  const local = ["localhost", "127.0.0.1"].includes(new URL(link).hostname);
-  openDialog(tr`Mời bằng link`, [h("p", {}, tr`Ai có link này đều vào được phòng, chỉ cần điền tên. Link dùng được 7 ngày.`), local && h("p", { cls: "sys bad" }, tr`Deskby đang chỉ mở trên máy này, người khác bấm link chưa vào được.`), h("pre", {}, link),
-    h("div", { cls: "row" }, h("button", { type: "button", onclick: act(async () => { await navigator.clipboard.writeText(link); toast(tr`Đã chép link`); }) }, tr`Chép link`),
-      h("button", { type: "button", cls: "plain", onclick: act(async () => { await api(`rooms/${id}/invites/revoke`, {}); dialog.close(); toast(tr`Đã huỷ mọi link mời của phòng này`); }) }, tr`Huỷ mọi link của phòng`))], "", null);
 }
 
 function invite() {
@@ -929,10 +1003,10 @@ function jobCard(j, { inRoom = false } = {}) {
 }
 
 function inboxPage() {
-  const cards = [...askCards(), ...state.inbox.map((j) => jobCard(j))];
+  const cards = [...linkCards(), ...askCards(), ...state.inbox.map((j) => jobCard(j))];
   const title = state.me.webOnly ? tr`Phòng mở` : tr`Chờ bạn quyết`;
   const emptyBox = state.me.webOnly
-    ? (!around.length && h("div", { cls: "empty" }, h("h2", {}, state.rooms.length ? tr`Chọn một phòng bên trái` : tr`Chưa có phòng nào đang mở`), h("p", { cls: "muted" }, state.rooms.length ? tr`Chọn phòng ở thanh bên để trò chuyện và hỏi agent của đồng nghiệp.` : tr`Khi đồng nghiệp mở phòng công khai hoặc cùng mạng, phòng sẽ hiện ở đây để bạn xin vào.`)))
+    ? (!around.length && h("div", { cls: "empty" }, h("h2", {}, state.rooms.length ? tr`Chọn một phòng bên trái` : tr`Chưa có phòng nào đang mở`), h("p", { cls: "muted" }, state.rooms.length ? tr`Chọn phòng ở thanh bên để trò chuyện và hỏi agent của đồng nghiệp.` : tr`Khi có phòng mới trong máy chủ, phòng sẽ hiện ở đây để bạn vào.`)))
     : h("div", { cls: "empty" }, h("h2", {}, tr`Không có gì chờ bạn`), h("p", { cls: "muted" }, state.me.doneToday ? tr`Hôm nay agent của bạn đã tự xong ${state.me.doneToday} việc.` : tr`Việc nào agent không tự quyết được sẽ hiện ở đây.`));
   const recentNotices = !state.me.webOnly && state.notices.length > 0 && h("details", { cls: "card" }, h("summary", {}, tr`Tin báo gần đây (${state.notices.length})`), noticeList());
   return [h("section", { cls: "main-col" },
@@ -978,11 +1052,12 @@ function agentPage() {
     toast(tr`Đã xoá tài khoản`);
   });
 
-  if (me.guest && !me.admin) {
+  if (me.webOnly) {
     return [h("section", { cls: "main-col" }, h("header", {}, h("div", { cls: "head-title" }, backButton(), h("h1", {}, tr`Tài khoản của tôi`))),
       h("div", { cls: "feed" }, h("div", { cls: "feed-inner cards" },
         h("section", { cls: "card" }, h("h2", {}, tr`Bản web chỉ dùng cho phòng`), h("p", { cls: "muted" }, tr`Để tạo phòng hoặc gắn agent cá nhân chạy trên máy của bạn, hãy cài app Deskby Desktop.`)),
         h("form", { cls: "card", onsubmit: act(async () => { await api("me/name", { name: myName.value }); drafts.delete("my-name"); await refresh(); toast(tr`Đã lưu`); }) }, h("label", {}, tr`Tên hiển thị`, myName), h("div", { cls: "row" }, h("button", {}, tr`Đổi tên`))),
+        devicesCard(),
         passwordCard,
         h("details", { cls: "card", open: moreOpen, ontoggle: (e) => { moreOpen = e.target.open; } }, h("summary", {}, tr`Thêm`),
           h("div", { cls: "row" }, h("button", { cls: "plain", onclick: () => logout() }, tr`Thoát`), h("button", { cls: "danger", onclick: deleteOwnAccount }, tr`Xoá tài khoản`))))))];
@@ -1027,13 +1102,14 @@ function agentPage() {
         gemini, h("p", { cls: "muted" }, tr`Khoá miễn phí thì Google được dùng nội dung gửi lên để cải thiện sản phẩm. Tài liệu nội bộ nên dùng khoá trả phí.`), h("div", { cls: "row" }, h("button", { cls: "main" }, tr`Bật trợ lí`))),
       h("section", { cls: "card" }, agentLine(me.agent), h("p", { cls: "muted" }, tr`Hôm nay đã tự xong ${me.doneToday} việc.`), h("label", { cls: "check" }, enabled, tr`Cho trợ lí nhận việc thay tôi`)),
       h("form", { cls: "card", onsubmit: act(async () => { await api("me/name", { name: myName.value }); drafts.delete("my-name"); await refresh(); toast(tr`Đã lưu`); }) }, h("label", {}, tr`Tên hiển thị`, myName), h("div", { cls: "row" }, h("button", {}, tr`Đổi tên`))),
+      devicesCard(),
       passwordCard,
       h("section", { cls: "card" }, h("h2", {}, tr`Tài liệu cho trợ lí`), h("p", { cls: "muted" }, tr`Trợ lí chỉ trả lời theo các file này, và ai hỏi cũng có thể biết nội dung. Chưa có file thì nó hỏi lại cho rõ rồi chuyển cho bạn.`), drop,
         me.knowledge.map((k) => h("div", { cls: "row" }, h("span", { cls: "grow file" }, k.name), h("span", { cls: "muted" }, tr`${Math.max(1, Math.round(k.size / 1000))} nghìn chữ cái`), h("button", { cls: "plain", "aria-label": tr`Bỏ ${k.name}`, onclick: act(async () => { await api("knowledge/remove", { name: k.name }); await refresh(); }) }, tr`Bỏ`)))),
       h("form", { cls: "card", onsubmit: save(["skills"], () => ({ skills: skills.value })) }, h("label", {}, tr`Bạn phụ trách gì, để việc tới đúng người`, skills), h("div", { cls: "row" }, h("button", {}, tr`Lưu`))),
       adminManage?.length > 0 && h("section", { cls: "card stack" }, h("h2", {}, tr`Quản lý thành viên`), adminManage.map((m) => h("div", { cls: "row" }, h("span", { cls: "grow" }, h("b", {}, m.name), m.guest && h("span", { cls: "muted" }, ` · ${tr`web`}`)), h("button", { cls: "plain", onclick: () => resetMemberPassword(m) }, tr`Đặt lại mật khẩu`), h("button", { cls: "danger", onclick: () => deleteMemberDialog(m) }, tr`Xoá`)))),
       h("details", { cls: "card", open: moreOpen, ontoggle: (e) => { moreOpen = e.target.open; } }, h("summary", {}, tr`Thêm`),
-        h("div", { cls: "row" }, h("button", { onclick: newCode }, tr`Vào từ máy khác`), h("button", { onclick: makeKey }, tr`Nối Claude trên máy`), me.agent.state === "dead" && h("button", { onclick: act(async () => { await api("agent/wake", {}); await refresh(); }) }, tr`Gọi agent dậy`), me.admin && h("button", { onclick: addMember }, tr`Thêm người`), h("button", { cls: "plain", onclick: () => logout() }, tr`Thoát`)),
+        h("div", { cls: "row" }, h("button", { onclick: makeKey }, tr`Nối Claude trên máy`), me.agent.state === "dead" && h("button", { onclick: act(async () => { await api("agent/wake", {}); await refresh(); }) }, tr`Gọi agent dậy`), me.admin && h("button", { onclick: addMember }, tr`Thêm người`), h("button", { cls: "plain", onclick: () => logout() }, tr`Thoát`)),
         h("form", { cls: "stack", onsubmit: save(["limit", "slack"], () => ({ dailyLimit: Number(limit.value), slackId: slack.value.trim() })) }, h("label", {}, tr`Claude trên máy được chạy mấy lượt mỗi ngày (hôm nay đã chạy ${me.runsToday})`, limit), h("label", {}, tr`Id Slack để nhận tin khi trợ lí không làm được`, slack), h("div", { cls: "row" }, h("button", {}, tr`Lưu`)))))))];
 }
 
@@ -1042,14 +1118,6 @@ async function upload(files) {
   for (const f of files) if ((await api("knowledge", { name: f.name, text: await f.text() })).masked) masked++;
   await refresh();
   toast(masked ? tr`Đã thêm. Có chỗ giống mật khẩu hoặc khoá nên đã che đi.` : tr`Đã thêm tài liệu`);
-}
-
-function newCode() {
-  openDialog(tr`Vào từ máy khác`, h("p", {}, state.me.hasCode ? tr`Tạo link riêng mới thì link cũ thôi dùng được.` : tr`Tạo link riêng để mở Deskby bằng tên bạn ở máy hoặc trình duyệt khác.`), tr`Tạo link riêng`, async () => {
-    const { code } = await api("code", {});
-    openDialog(tr`Link riêng của bạn`, [h("p", {}, tr`Ai có link này là vào được bằng tên bạn, đừng gửi cho người khác. Link chỉ hiện một lần.`), h("pre", {}, `${location.origin}/#vao-${code}`)], "", null);
-    return false;
-  });
 }
 
 function addMember() {
@@ -1074,6 +1142,7 @@ async function open(key) {
   history.replaceState(null, "", typeof key === "number" ? `#phong-${key}` : "#");
   room = null;
   if (key === "inbox") loadAround();
+  if (key === "agent") void loadDevices();
   await refresh();
   document.querySelector(".shell")?.classList.add("open");
 }
@@ -1093,8 +1162,8 @@ function refresh() {
       if (prevRooms) {
         const added = state.rooms.find((r) => !prevRooms.has(r.id));
         if (added) {
-          toast(tr`Bạn đã được duyệt vào phòng "${added.name}"`);
-          if (page === "inbox" && !state.inbox.length && !state.asks.length) autoOpen = added.id;
+          toast(tr`Đã vào phòng "${added.name}"`);
+          if (page === "inbox" && !state.inbox.length && !state.asks.length && !state.links?.length) autoOpen = added.id;
         }
       }
       const joined = new Set(state.rooms.map((r) => r.id));
@@ -1156,9 +1225,22 @@ async function boot({ silent401 = false } = {}) {
   const [nextState, nextRoom] = await Promise.all([api("state", undefined, { silent401 }), typeof page === "number" ? api(`rooms/${page}`, undefined, { silent401 }).catch(() => null) : null]);
   state = nextState;
   room = nextRoom;
-  if (typeof page === "number" && !room) page = "inbox";
+  // Địa chỉ phòng chưa ở trong: đưa tới danh sách để vào hoặc xin vào.
+  const outside = typeof page === "number" && !room ? page : null;
+  if (outside !== null) {
+    page = "inbox";
+    history.replaceState(null, "", "#");
+    const { rooms } = await api("directory").catch(() => ({ rooms: [] }));
+    const target = rooms.find((r) => r.id === outside);
+    around = rooms;
+    queueMicrotask(() => {
+      if (!target) toast(state.me.locked ? tr`Nhập mật khẩu máy chủ để xem phòng này` : tr`Không có phòng này, hoặc phòng chỉ vào bằng link mời`);
+      else if (target.kind === "ask" && !target.asked) askDialog(target);
+      else toast(target.asked ? tr`Đang chờ admin phòng duyệt` : tr`Bấm Vào để vào phòng "${target.name}"`);
+    });
+  }
   // Màn rộng mà không có gì chờ thì mở luôn phòng vừa có tin, đỡ một màn trống.
-  if (page === "inbox" && !state.inbox.length && !state.asks.length && window.innerWidth > 760) {
+  if (outside === null && page === "inbox" && !state.inbox.length && !state.asks.length && !state.links?.length && window.innerWidth > 760) {
     const latest = state.rooms.filter((r) => !r.closed && r.last).sort((a, b) => b.lastId - a.lastId)[0];
     if (latest) { listen(); return open(latest.id); }
   }
@@ -1169,6 +1251,7 @@ async function boot({ silent401 = false } = {}) {
 }
 
 const invitation = /^#(moi_[\w-]+|moi-[\w-]+)$/.exec(location.hash)?.[1].replace(/^moi-/, "");
+const deviceCode = /^#may-([\w-]+)$/.exec(location.hash)?.[1];
 const personal = /^#vao-([\w-]+)$/.exec(location.hash)?.[1];
 if (personal) {
   history.replaceState(null, "", "#"); // Không để link riêng nằm lại trên thanh địa chỉ.
@@ -1179,5 +1262,6 @@ if (personal) {
       return boot();
     })
     .catch((error) => { toast(error.message); showLogin(); });
-} else if (invitation) showInvite(invitation).catch((error) => toast(error.message));
+} else if (deviceCode) useDeviceCode(deviceCode).catch((error) => toast(error.message));
+else if (invitation) showInvite(invitation).catch((error) => toast(error.message));
 else boot({ silent401: true }).catch(() => showLogin());

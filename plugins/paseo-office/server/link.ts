@@ -1,21 +1,23 @@
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { join } from "node:path";
-import { FIRST_SERVER } from "../shared/server.ts";
-import type { AgentEngine, AgentMode, DirectoryRoom, InboxItem, Lesson, LocalAgent, Message, OfficeState, Room, View, Work } from "../shared/office";
+import type { AgentEngine, AgentMode, Device, DeviceLook, DirectoryRoom, Found, InboxItem, Lesson, LocalAgent, Message, OfficeState, Room, View, Work } from "../shared/office";
 import { Builder } from "./builder.mjs";
 import { readJson, writeJson } from "./json-file.ts";
 import { readEvents } from "./sse.mjs";
 import { runStation, shareKnowledge } from "./station.mjs";
 import { tr, trText } from "../shared/text.ts";
 
-type Config = { url: string; token: string; stationKey: string; agent: { on: boolean; engine: AgentEngine; repo: string; hidden: string[]; mode: AgentMode; repos: string[] }; muted: number[]; lessons: Lesson[]; ask?: { url: string; token: string; room: string } | null };
+type Config = { url: string; token: string; stationKey: string; agent: { on: boolean; engine: AgentEngine; repo: string; hidden: string[]; mode: AgentMode; repos: string[] }; lessons: Lesson[]; claim?: { url: string; claim: string; name: string } | null };
 export type Notice = { title: string; body: string; key: string; roomId: number; room: string };
-type Options = { dataDir: string; notify?: (notice: Notice) => void; log?: (text: string) => void; engine?: string; askMs?: number };
+type Options = { dataDir: string; notify?: (notice: Notice) => void; log?: (text: string) => void; engine?: string; claimMs?: number };
 
 type Plan = { repo: string; plan: string; situation: string; approved: boolean };
 /** Cách sửa đã đề xuất, lời đồng ý và các bản sửa. Giữ trên máy này, không gửi server. */
 type Code = { plans: Record<string, Plan>; works: Work[] };
-const EMPTY: Config = { url: "", token: "", stationKey: "", agent: { on: false, engine: "claude", repo: "", hidden: [], mode: "read", repos: [] }, muted: [], lessons: [] };
+const EMPTY: Config = { url: "", token: "", stationKey: "", agent: { on: false, engine: "claude", repo: "", hidden: [], mode: "read", repos: [] }, lessons: [] };
+/** Phải khớp `API` ở deskby/server.mjs. */
+const API = 2;
 const MAX_LESSONS = 200;
 const MOVE_RETRY = 5 * 60_000;
 const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((done) => {
@@ -23,17 +25,26 @@ const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((done) => {
   signal.addEventListener("abort", () => { clearTimeout(timer); done(); }, { once: true });
 });
 
-/** Tách địa chỉ server và mã từ thứ người dùng dán vào. */
-export function parseLink(text: string, current = ""): { url: string; invite?: string; code?: string } {
+/** Tách địa chỉ máy chủ và mã từ thứ người dùng nhập. Gõ thiếu https:// cũng được; máy trong nhà thì thử http. */
+export function parseLink(text: string): { url: string; invite?: string; code?: string; device?: string } {
   const at = text.trim();
   const hash = at.indexOf("#");
-  const url = /^https?:\/\//i.test(at) ? new URL(at).origin : current;
-  const key = (hash >= 0 ? at.slice(hash + 1) : at).replace(/^(moi|vao)-/, "");
-  if (!url) throw new Error("Dán cả link, gồm địa chỉ server Deskby");
-  if (/^moi_[\w-]+$/.test(key)) return { url, invite: key };
-  if (/^nguoi_[\w-]+$/.test(key)) return { url, code: key };
-  throw new Error("Link này không phải link mời hay link riêng của Deskby");
+  const address = (hash >= 0 ? at.slice(0, hash) : at).trim();
+  let url: string;
+  try {
+    const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(address);
+    const parsed = new URL(/^https?:\/\//i.test(address) ? address : `${local ? "http" : "https"}://${address}`);
+    if (!/^https?:$/.test(parsed.protocol) || !/[.:]|^localhost$/.test(parsed.hostname)) throw new Error();
+    url = parsed.origin;
+  } catch { throw new Error("Đây chưa phải địa chỉ máy chủ. Ví dụ: phong.cong-ty.vn"); }
+  const key = hash >= 0 ? at.slice(hash + 1) : "";
+  if (/^moi-moi_[\w-]+$/.test(key)) return { url, invite: key.slice(4) };
+  if (/^vao-nguoi_[\w-]+$/.test(key)) return { url, code: key.slice(4) };
+  if (/^may-[A-Z0-9-]+$/i.test(key)) return { url, device: key.slice(4) };
+  return { url };
 }
+
+const LABEL = hostname().slice(0, 60);
 
 /** Ai mở được địa chỉ này: chỉ máy này, mạng nội bộ, hay mọi nơi. */
 export function reachOf(url: string): View["reach"] {
@@ -54,9 +65,9 @@ export class OfficeLink {
   private station: AbortController | null = null;
   private status: View["status"] = "unset";
   private movedAt = 0;
-  private askTimer: ReturnType<typeof setTimeout> | null = null;
+  private claimTimer: ReturnType<typeof setTimeout> | null = null;
   private stationStatus: LocalAgent["status"] = "off";
-  private seen: { talk: Map<number, number>; inbox: Set<number>; asks: Set<number> } | null = null;
+  private seen: { talk: Map<number, number>; inbox: Set<number>; asks: Set<number>; links: Set<number> } | null = null;
 
   constructor(options: Options) {
     this.options = options;
@@ -71,7 +82,7 @@ export class OfficeLink {
   }
 
   start(): void {
-    this.watchAsk();
+    this.watchClaim();
     if (!this.config.token) return;
     this.status = "connecting";
     void this.listen(this.life.signal);
@@ -79,7 +90,7 @@ export class OfficeLink {
   }
 
   stop(): void {
-    if (this.askTimer) clearTimeout(this.askTimer);
+    if (this.claimTimer) clearTimeout(this.claimTimer);
     this.life.abort();
     this.station?.abort();
     this.watchers.clear();
@@ -94,7 +105,7 @@ export class OfficeLink {
     let state: OfficeState | null = null;
     if (this.config.token && this.status !== "denied") try { state = await this.request<OfficeState>("/api/state"); } catch { /* trạng thái nối nói lên lí do */ }
     return {
-      status: this.status, url: this.config.url, state, muted: this.config.muted, reach: reachOf(state?.url ?? this.config.url), waiting: this.config.ask ? { room: this.config.ask.room } : null,
+      status: this.status, url: this.config.url, state, muted: state?.rooms.filter((r) => r.muted).map((r) => r.id) ?? [], reach: reachOf(state?.url ?? this.config.url), claiming: this.config.claim ? { name: this.config.claim.name } : null,
       agent: { ...this.config.agent, status: this.stationStatus, lessons: this.config.lessons, works: this.code.works },
     };
   }
@@ -115,65 +126,105 @@ export class OfficeLink {
     return `data:${mime};base64,${buf.toString("base64")}`;
   }
 
-  /** Phòng thấy được mà chưa ở trong. Chưa vào Office lần nào thì hỏi server mặc định. */
-  async directory(): Promise<{ rooms: DirectoryRoom[] }> {
-    const { rooms } = await call<{ rooms: DirectoryRoom[] }>(this.config.url || FIRST_SERVER, this.config.token, "/api/directory");
-    return { rooms };
+  /** Phòng thấy được mà chưa ở trong. */
+  directory(): Promise<{ rooms: DirectoryRoom[] }> { return this.request<{ rooms: DirectoryRoom[] }>("/api/directory"); }
+
+  devices(): Promise<{ devices: Device[] }> { return this.request<{ devices: Device[] }>("/api/devices"); }
+
+  /** Phiên đang có chỉ được gửi về đúng máy chủ đã cấp nó. */
+  private tokenFor(url: string): string { return url === this.config.url && this.status !== "denied" ? this.config.token : ""; }
+
+  /** Nhập gì cũng được: địa chỉ, link mời, link thêm thiết bị, link riêng. Hỏi thử để biết chắc là máy chủ Deskby. */
+  async check(text: string): Promise<Found> {
+    const { url, invite, code, device } = parseLink(text);
+    const hello = await call<{ deskby?: boolean; api?: number; password?: boolean }>(url, "", "/api/hello").catch((error: Error) => {
+      if (error instanceof CallError) throw new Error(error.status === 421 ? error.message : "Địa chỉ này có người trả lời nhưng không phải máy chủ phòng của Deskby, hoặc máy chủ đã quá cũ.");
+      throw error;
+    });
+    if (!hello.deskby || !hello.api) throw new Error("Địa chỉ này có người trả lời nhưng không phải máy chủ phòng của Deskby, hoặc máy chủ đã quá cũ.");
+    if (hello.api !== API) throw new Error(hello.api > API ? "Máy chủ này mới hơn app. Hãy cập nhật Deskby trên máy này." : "Máy chủ này cũ hơn app. Nhờ người giữ máy chủ cập nhật.");
+    if (invite) {
+      const look = await call<{ room: string; by: string; inside: boolean }>(url, this.tokenFor(url), "/api/invite", { token: invite });
+      return { kind: "invite", url, link: text.trim(), ...look };
+    }
+    if (device) return { kind: "device", url, code: device, look: await this.lookDevice(url, device) };
+    if (code) return { kind: "personal", url, link: text.trim() };
+    return { kind: "server", url, password: !!hello.password };
   }
 
-  async askIn(roomId: number, room: string, name: string, note: string): Promise<void> {
-    const url = this.config.url || FIRST_SERVER;
-    const { token } = await call<{ token?: string }>(url, this.config.token, "/api/ask", { roomId, name, note });
-    if (token) this.save({ ...this.config, ask: { url, token, room } });
-    this.watchAsk();
+  lookDevice(url: string, code: string): Promise<DeviceLook> { return call<DeviceLook>(url, this.tokenFor(url), "/api/devices/claim", { code }); }
+
+  async register(url: string, name: string, serverPassword: string): Promise<void> {
+    const { token } = await call<{ token: string }>(url, "", "/api/register", { name, serverPassword, app: true, device: LABEL });
+    await this.enter(url, token);
+  }
+
+  /** Máy này nhập mã của máy khác. Máy kia đồng ý thì tự vào, kể cả khi người dùng đã đóng màn hình này. */
+  async claim(url: string, code: string, keep: "mine" | "theirs", name: string): Promise<void> {
+    const { claim } = await call<{ claim: string }>(url, this.tokenFor(url), "/api/devices/claim", { code, keep, confirm: true, app: true, device: LABEL });
+    this.save({ ...this.config, claim: { url, claim, name } });
+    this.watchClaim();
     this.emit(null);
   }
 
-  cancelAsk(): void {
-    this.save({ ...this.config, ask: null });
-    this.watchAsk();
+  cancelClaim(): void {
+    this.save({ ...this.config, claim: null });
+    this.watchClaim();
     this.emit(null);
   }
 
-  /** Người chưa có tài khoản: hỏi kết quả đều đặn, được duyệt thì nhận phiên và vào luôn. */
-  private watchAsk(): void {
-    if (this.askTimer) clearTimeout(this.askTimer);
-    this.askTimer = null;
-    const { ask } = this.config;
-    if (!ask) return;
-    this.askTimer = setTimeout(() => {
-      call<{ status: string; token?: string; roomId?: number }>(ask.url, "", "/api/ask/status", { token: ask.token }).then((r) => {
-        if (this.config.ask?.token !== ask.token) return;
-        if (r.status === "wait") { this.watchAsk(); return; }
-        if (r.status === "yes" && r.token) {
-          this.save({ ...this.config, ask: null, url: ask.url, token: r.token, stationKey: "", muted: [] });
-          this.restart();
-          this.options.notify?.({ title: tr`Bạn đã được vào "${ask.room}"`, body: tr`Chủ phòng vừa đồng ý.`, key: `vao-${r.roomId}`, roomId: r.roomId ?? 0, room: ask.room });
-        } else {
-          this.save({ ...this.config, ask: null });
-          this.options.notify?.({ title: tr`Chưa vào được "${ask.room}"`, body: tr`Chủ phòng chưa đồng ý.`, key: `tuchoi-${Date.now()}`, roomId: 0, room: "" });
-        }
+  private watchClaim(): void {
+    if (this.claimTimer) clearTimeout(this.claimTimer);
+    this.claimTimer = null;
+    const { claim } = this.config;
+    if (!claim) return;
+    this.claimTimer = setTimeout(() => {
+      call<{ status: string; token?: string; merged?: boolean }>(claim.url, "", "/api/devices/claim/status", { claim: claim.claim }).then(async (r) => {
+        if (this.config.claim?.claim !== claim.claim) return;
+        if (r.status === "wait") { this.watchClaim(); return; }
+        this.save({ ...this.config, claim: null });
+        if (r.status === "yes") {
+          if (r.token) await this.enter(claim.url, r.token);
+          else this.restart(); // Gộp thì khoá cũ của máy này dùng tiếp, chỉ là đã thuộc tài khoản chung.
+          this.options.notify?.({ title: tr`Máy này đã dùng chung tài khoản phòng "${claim.name}"`, body: tr`Mở mục Phòng để xem.`, key: `may-xong-${Date.now()}`, roomId: 0, room: "moi" });
+        } else this.options.notify?.({ title: tr`Máy kia đã từ chối`, body: tr`Muốn thử lại thì tạo mã mới ở máy đó.`, key: `may-khong-${Date.now()}`, roomId: 0, room: "moi" });
         this.emit(null);
       }, (error: Error) => {
-        if (/hết hạn/.test(error.message) && this.config.ask?.token === ask.token) this.cancelAsk();
-        else this.watchAsk();
+        if (error instanceof CallError && error.status === 410 && this.config.claim?.claim === claim.claim) this.cancelClaim();
+        else this.watchClaim();
       });
-    }, this.options.askMs ?? 10_000);
-    (this.askTimer as { unref?: () => void }).unref?.();
+    }, this.options.claimMs ?? 2500);
+    (this.claimTimer as { unref?: () => void }).unref?.();
   }
 
-  async connect(link: string, name: string): Promise<number | null> {
-    const { url, invite, code } = parseLink(link, this.config.url);
-    // Phiên cũ chỉ được gửi về đúng server đã cấp nó.
-    const token = url === this.config.url ? this.config.token : "";
+  /** Nhận khoá của một máy chủ và chuyển hẳn sang đó. Agent đang bật thì nối lại bằng khoá trực mới. */
+  private async enter(url: string, token: string): Promise<void> {
+    this.save({ ...this.config, url, token, stationKey: "" });
+    this.restart();
+    if (this.config.agent.on) await this.saveAgent(this.config.agent);
+    this.emit(null);
+  }
+
+  /** Thôi dùng máy chủ này ở máy này. Tài khoản vẫn còn ở các máy khác. */
+  async leaveServer(): Promise<void> {
+    await this.request("/api/logout", {}).catch(() => undefined);
+    this.station?.abort();
+    this.station = null;
+    this.stationStatus = "off";
+    this.save({ ...this.config, url: "", token: "", stationKey: "", agent: { ...this.config.agent, on: false }, claim: null });
+    this.status = "unset";
+    this.restart();
+    this.emit(null);
+  }
+
+  async connect(link: string, name: string, keepName = false): Promise<number | null> {
+    const { url, invite, code } = parseLink(link);
+    const device = { app: true, device: LABEL };
+    if (!invite && !code) throw new Error("Link này không phải link mời hay link riêng của Deskby");
     const result = invite
-      ? await call<{ token?: string; roomId: number }>(url, token, "/api/invite", { token: invite, join: true, name })
-      : await call<{ token: string; roomId?: number }>(url, "", "/api/login", { code });
-    if (result.token) {
-      this.save({ ...this.config, url, token: result.token, stationKey: "", muted: url === this.config.url ? this.config.muted : [] });
-      this.restart();
-      if (this.config.agent.on) await this.saveAgent(this.config.agent);
-    }
+      ? await call<{ token?: string; roomId: number }>(url, this.tokenFor(url), "/api/invite", { token: invite, join: true, name, keepName, ...device })
+      : await call<{ token: string; roomId?: number }>(url, "", "/api/login", { code, ...device });
+    if (result.token) await this.enter(url, result.token);
     this.emit(null);
     return result.roomId ?? null;
   }
@@ -189,6 +240,7 @@ export class OfficeLink {
       }
     }
     let { stationKey } = this.config;
+    // Tắt rồi bật lại ở máy này là giành quyền trực về đây, nên xin khoá mới khi khoá cũ đã bị thay.
     if (agent.on && !stationKey) stationKey = (await this.request<{ key: string }>("/api/agent/key", {})).key;
     this.save({ ...this.config, stationKey, agent });
     this.startStation();
@@ -230,12 +282,6 @@ export class OfficeLink {
 
   forget(index: number): void {
     this.save({ ...this.config, lessons: this.config.lessons.filter((_, i) => i !== index) });
-    this.emit(null);
-  }
-
-  mute(roomId: number, muted: boolean): void {
-    const rest = this.config.muted.filter((id) => id !== roomId);
-    this.save({ ...this.config, muted: muted ? [...rest, roomId] : rest });
     this.emit(null);
   }
 
@@ -317,18 +363,23 @@ export class OfficeLink {
     if (await this.follow(state)) return;
     if (!this.options.notify) return;
     const first = !this.seen;
-    const seen = (this.seen ??= { talk: new Map(), inbox: new Set(), asks: new Set() });
+    const seen = (this.seen ??= { talk: new Map(), inbox: new Set(), asks: new Set(), links: new Set() });
     for (const room of state.rooms) {
       const { last } = room;
       if (!last || last.id <= (seen.talk.get(room.id) ?? 0)) continue;
       seen.talk.set(room.id, last.id);
-      if (first || last.memberId === state.me.id || this.config.muted.includes(room.id)) continue;
+      if (first || last.memberId === state.me.id || room.muted) continue;
       this.options.notify({ title: room.name, body: `${last.role === "agent" ? tr`Agent của ${last.name}` : last.name}: ${last.role === "system" ? trText(last.text) : last.text}`, key: `tin-${last.id}`, roomId: room.id, room: room.name });
     }
     for (const a of state.asks ?? []) {
       if (seen.asks.has(a.id)) continue;
       seen.asks.add(a.id);
       if (!first) this.options.notify({ title: tr`${a.name} xin vào phòng`, body: `"${a.room}"${a.note ? `: ${a.note}` : ""}`, key: `xin-${a.id}`, roomId: 0, room: "moi" });
+    }
+    for (const l of state.links ?? []) {
+      if (seen.links.has(l.id)) continue;
+      seen.links.add(l.id);
+      this.options.notify({ title: tr`"${l.label}" xin dùng tài khoản phòng của bạn`, body: tr`Mở mục Phòng để đồng ý hoặc từ chối.`, key: `may-${l.id}`, roomId: 0, room: "moi" });
     }
     for (const item of state.inbox) {
       if (seen.inbox.has(item.id)) continue;
@@ -363,9 +414,20 @@ export class OfficeLink {
     };
     void runStation(config, {
       signal: stop.signal, workdir: this.workdir, log: this.options.log,
-      onStatus: (status: LocalAgent["status"]) => { if (this.station === stop) { this.stationStatus = status; this.emit(null); } },
+      onStatus: (status: LocalAgent["status"]) => {
+        if (this.station !== stop) return;
+        this.stationStatus = status;
+        if (status === "stopped") this.save({ ...this.config, stationKey: "", agent: { ...this.config.agent, on: false } });
+        this.emit(null);
+      },
     }).catch((error: Error) => this.options.log?.(`Agent dừng: ${error.message}`));
   }
+}
+
+export class CallError extends Error {
+  readonly status: number;
+  readonly code?: string;
+  constructor(message: string, status: number, code?: string) { super(message); this.status = status; this.code = code; }
 }
 
 async function call<T>(url: string, token: string, path: string, body?: unknown): Promise<T> {
@@ -376,8 +438,8 @@ async function call<T>(url: string, token: string, path: string, body?: unknown)
       headers: { ...(token && { authorization: `Bearer ${token}` }), ...(body !== undefined && { "content-type": "application/json" }) },
       ...(body !== undefined && { body: JSON.stringify(body) }),
     });
-  } catch { throw new Error("Không nối được server Deskby"); }
-  const data = await res.json().catch(() => ({})) as { error?: string };
-  if (!res.ok) throw new Error(data.error ?? `Server Deskby trả lỗi ${res.status}`);
+  } catch { throw new Error("Không nối được máy chủ. Kiểm tra địa chỉ và mạng, hoặc máy chủ đang tắt."); }
+  const data = await res.json().catch(() => ({})) as { error?: string; code?: string };
+  if (!res.ok) throw new CallError(data.error ?? `Server Deskby trả lỗi ${res.status}`, res.status, data.code);
   return data as T;
 }

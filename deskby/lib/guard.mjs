@@ -15,15 +15,11 @@ export function defaultGateway(table = () => readFileSync("/proc/net/route", "ut
   } catch { return null; }
 }
 
-/** Hai người cùng khoá này là đang cùng mạng: cùng mạng nội bộ, hoặc cùng một địa chỉ ra Internet (cùng wifi). */
-const networkOf = (ip) => (isIP(ip) === 6 ? `ip:${ip.toLowerCase().split(":").slice(0, 4).join(":")}` : `ip:${ip}`);
-
 /**
- * @param {{ publicUrl?: string | null, gateway?: string | null, proxies?: string[], lanIps?: string[], now?: () => number }} options
+ * @param {{ publicUrl?: string | null, gateway?: string | null, proxies?: string[], now?: () => number }} options
  * `proxies`: địa chỉ của chính máy chủ và các container trên đó; tận cùng bằng dấu chấm là cả dải.
- * `lanIps`: địa chỉ Internet của công ty, để người vào qua tunnel từ công ty vẫn tính là cùng mạng nội bộ.
  */
-export function createGuard({ publicUrl = null, gateway = null, proxies = [], lanIps = [], now = Date.now } = {}) {
+export function createGuard({ publicUrl = null, gateway = null, proxies = [], now = Date.now } = {}) {
   const publicHost = publicUrl ? new URL(publicUrl).host.toLowerCase() : null;
   const middle = (ip) => ip === gateway || proxies.some((p) => (p.endsWith(".") ? ip.startsWith(p) : ip === p));
   const buckets = new Map();
@@ -37,11 +33,11 @@ export function createGuard({ publicUrl = null, gateway = null, proxies = [], la
       // Chỉ tin địa chỉ do tunnel trên chính máy này báo; người khác tự ghi thì coi như người lạ, theo địa chỉ thật của kết nối.
       const claimed = plain(String(req.headers["cf-connecting-ip"] ?? "").trim());
       const ip = proxy && isIP(claimed) ? claimed : socket;
-      return { ip, lan: false, network: lanIps.includes(ip) ? "lan" : proxy && isIP(claimed) ? networkOf(ip) : null };
+      return { ip, lan: false };
     }
     // Đi qua máy chủ mà không khai địa chỉ thật thì không biết là ai: không cho hưởng quyền cùng mạng.
     const lan = isLoopback(socket) || (isPrivate(socket) && !middle(socket));
-    return { ip: socket, lan, network: lan ? "lan" : middle(socket) ? null : networkOf(socket) };
+    return { ip: socket, lan };
   }
 
   /** Chặn trang web lạ mượn trình duyệt của người trong công ty để đọc Office (DNS rebinding), và tên miền chưa khai. */
@@ -63,5 +59,11 @@ export function createGuard({ publicUrl = null, gateway = null, proxies = [], la
     bucket.count += 1;
     return bucket.count <= max;
   }
-  return { client, hostAllowed, allow };
+
+  /** Đã chạm mức chưa, mà không tính thêm một lần. */
+  function full(key, max) {
+    const bucket = buckets.get(key);
+    return !!bucket && bucket.until > now() && bucket.count >= max;
+  }
+  return { client, hostAllowed, allow, full };
 }

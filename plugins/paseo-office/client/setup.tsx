@@ -3,29 +3,14 @@ import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { connect, saveAgent, type AgentEngine, type AgentMode, type LocalAgent, type OfficeState, type Work } from "../shared/office";
+import { saveAgent, type AgentEngine, type AgentMode, type LocalAgent, type OfficeState, type Work } from "../shared/office";
 import type { Send } from "./data";
 import { Button, Card, Field, IconButton, T, Toggle, messageOf, shortTime, type Theme } from "./ui";
 import { useWork } from "./work-data";
 import { tr, trText } from "../shared/text.ts";
 
-export function ConnectForm({ theme, first, onDone }: { theme: Theme; first: boolean; onDone(roomId: number | null): void }) {
-  const [link, setLink] = useState("");
-  const [name, setName] = useState("");
-  const send = useRpc(connect);
-  const join = useMutation({ mutationFn: () => send({ link, name }), onSuccess: (r) => { setLink(""); onDone(r.roomId); } });
-  return (
-    <View style={{ gap: 14 }}>
-      <Field theme={theme} label={tr`Link mời`} hint={first ? tr`Có link riêng của bạn thì dán vào đây cũng được` : undefined} placeholder="https://.../#moi-..." value={link} onChangeText={setLink} />
-      {first ? <Field theme={theme} label={tr`Tên của bạn`} autoCapitalize="words" value={name} onChangeText={setName} /> : null}
-      {join.error ? <T theme={theme} tone="danger" size={13} accessibilityRole="alert">{messageOf(join.error)}</T> : null}
-      <Button theme={theme} kind="primary" icon="LogIn" label={tr`Vào phòng`} disabled={!link.trim() || join.isPending} onPress={() => join.mutate()} />
-    </View>
-  );
-}
-
 export const AGENT_STATUS: Record<LocalAgent["status"], string> = {
-  get off() { return tr`Đang tắt`; }, get ready() { return tr`Đang trực`; }, get working() { return tr`Đang làm một việc`; }, get offline() { return tr`Chờ nối server Deskby`; }, get stopped() { return tr`Đã dừng vì agent này vừa được nối từ máy khác`; },
+  get off() { return tr`Đang tắt`; }, get ready() { return tr`Đang trực`; }, get working() { return tr`Đang làm một việc`; }, get offline() { return tr`Chờ nối server Deskby`; }, get stopped() { return tr`Đã dừng vì máy khác của bạn vừa nhận trực. Bật lại để trực ở máy này`; },
 };
 
 export const ENGINES: Record<AgentEngine, string> = {
@@ -78,22 +63,9 @@ export function AgentForm({ theme, agent, state, host, openChat, send, onSaved }
   });
   const changed = engine !== (agent.engine ?? "claude") || repo !== agent.repo || hidden !== agent.hidden.join("\n") || mode !== agent.mode || allRepos.join("|") !== agent.repos.join("|");
   const { me } = state;
-  const [myName, setMyName] = useState(me.name);
-  const rename = useMutation({
-    mutationFn: () => send({ type: "renameMe", name: myName }),
-    onSuccess: () => onSaved(),
-  });
-  const nameChanged = myName.trim() !== me.name && myName.trim().length > 0;
   const dead = agent.on && me.agent.state === "dead";
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16, maxWidth: 680, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
-      <Card theme={theme}>
-        <Field theme={theme} label={tr`Tên hiển thị`} autoCapitalize="words" value={myName} onChangeText={setMyName} />
-        {rename.error ? <T theme={theme} tone="danger" size={13} accessibilityRole="alert">{messageOf(rename.error)}</T> : null}
-        <View style={{ flexDirection: "row" }}>
-          <Button theme={theme} label={rename.isPending ? tr`Đang lưu` : tr`Đổi tên`} disabled={rename.isPending || !nameChanged} onPress={() => rename.mutate()} />
-        </View>
-      </Card>
       <Card theme={theme} accent={agent.on && !dead}>
         <Toggle theme={theme} label={tr`Agent của tôi`} hint={dead ? tr`Đang nghỉ: ${trText(me.agent.reason ?? "")}` : AGENT_STATUS[agent.status]} value={on} disabled={save.isPending} onChange={(next) => { setOn(next); setSaved(false); save.mutate(next); }} />
         {agent.on ? <T theme={theme} tone="muted" size={13}>{tr`Hôm nay làm xong `}{me.doneToday}{tr` việc. Đã chạy `}{me.runsToday}{tr` trên `}{me.dailyLimit}{tr` lượt cho phép mỗi ngày.`}</T> : <T theme={theme} tone="muted" size={13}>{tr`Bật lên thì agent trả lời thay bạn những việc nhỏ, việc khó mới hỏi bạn.`}</T>}
@@ -147,13 +119,6 @@ export function AgentForm({ theme, agent, state, host, openChat, send, onSaved }
       <Field theme={theme} multiline label={tr`Giấu với người trong phòng`} placeholder="kien-thuc/03-ai-lam-gi.md" hint={tr`Mỗi dòng một file hoặc thư mục. Agent không thấy các mục này nên không thể nói ra.`} value={hidden} onChangeText={(v) => { setHidden(v); setSaved(false); }} />
       {save.error ? <T theme={theme} tone="danger" accessibilityRole="alert">{messageOf(save.error)}</T> : null}
       <Button theme={theme} kind="primary" label={save.isPending ? tr`Đang lưu` : saved && !changed ? tr`Đã lưu` : tr`Lưu`} disabled={save.isPending || !changed} onPress={() => save.mutate(on)} />
-      {(me.sessions ?? 0) > 1 ? (
-        <Card theme={theme}>
-          <T theme={theme} bold size={14}>{tr`Đang đăng nhập ở `}{me.sessions}{tr` nơi`}</T>
-          <T theme={theme} tone="muted" size={13}>{tr`Thấy lạ thì đăng xuất hết các nơi khác. Link riêng cũ của bạn cũng thôi dùng được.`}</T>
-          <View style={{ flexDirection: "row" }}><Button theme={theme} icon="LogOut" label={tr`Đăng xuất nơi khác`} onPress={() => { void send({ type: "endSessions" }); }} /></View>
-        </Card>
-      ) : null}
       <View style={{ gap: 8 }}>
         <T theme={theme} bold>{tr`Câu bạn đã dạy (`}{agent.lessons.length})</T>
         {agent.lessons.length ? null : <T theme={theme} tone="muted" size={13}>{tr`Khi trả lời thay agent, bật "Agent nhớ câu này" để lần sau nó tự trả lời.`}</T>}

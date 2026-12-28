@@ -9,16 +9,14 @@ import Animated, {
 } from "react-native-reanimated";
 import { StyleSheet } from "react-native-unistyles";
 import { PaseoLogo } from "@/components/icons/paseo-logo";
-import { givenName, partOfDay } from "../tabs";
+import { partOfDay } from "../tabs";
 import { useOfficeText } from "../text";
-import { useOfficeHome } from "../use-office-home";
 
 const ENTER_MS = 900;
 
 /** Màn mở đầu: biểu tượng và lời chào hiện trên cảnh rồi tan đi. */
 export function SceneIntro({ holdMs, leaveMs }: { holdMs: number; leaveMs: number }) {
   const text = useOfficeText();
-  const name = givenName(useOfficeHome()?.name ?? "");
   const enter = useSharedValue(0);
   const leave = useSharedValue(0);
   useEffect(() => {
@@ -41,7 +39,7 @@ export function SceneIntro({ holdMs, leaveMs }: { holdMs: number; leaveMs: numbe
           <PaseoLogo size={104} color="#ffffff" />
         </Animated.View>
         <Animated.View style={words}>
-          <Text style={styles.words}>{name ? `${hello}, ${name}` : hello}</Text>
+          <Text style={styles.words}>{hello}</Text>
         </Animated.View>
       </View>
     </View>

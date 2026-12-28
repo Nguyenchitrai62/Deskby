@@ -4,7 +4,7 @@ import { useCallback, useEffect } from "react";
 import { act, changes, getRoom, getView } from "../shared/office";
 
 export type Action = Parameters<ReturnType<typeof useRpc<typeof act["input"], typeof act["output"]>>>[0];
-export type Send = (input: Action) => Promise<{ id?: number; link?: string; agentId?: string; file?: { id: string; mime: string; name: string } }>;
+export type Send = (input: Action) => Promise<{ id?: number; link?: string; links?: string[]; code?: string; sameName?: string; agentId?: string; file?: { id: string; mime: string; name: string } }>;
 
 /** Dữ liệu phòng của một máy; tự tải lại mỗi khi server Office báo có gì mới. */
 export function useOffice(hostId: string, roomId: number | null) {

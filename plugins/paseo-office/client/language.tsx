@@ -6,8 +6,8 @@ import { useLocale } from "../shared/work";
 /** Tên các mục trong menu do app vẽ nên phải khai theo cách của app. */
 export const names = defineTranslations({
   resources: {
-    en: { news: "What's new", rooms: "Rooms", schedule: "Schedule", projects: "Projects", chats: "Chats", chatsHint: "Chats by day, one tap to open" },
-    vi: { news: "Có gì mới", rooms: "Phòng", schedule: "Lịch", projects: "Dự án", chats: "Trò chuyện", chatsHint: "Danh sách chat theo ngày, bấm là vào thẳng" },
+    en: { news: "Notifications", rooms: "Rooms", schedule: "Schedule", projects: "Projects", chats: "Chats", chatsHint: "Chats by day, one tap to open" },
+    vi: { news: "Thông báo", rooms: "Phòng", schedule: "Lịch", projects: "Dự án", chats: "Trò chuyện", chatsHint: "Danh sách chat theo ngày, bấm là vào thẳng" },
   },
 });
 

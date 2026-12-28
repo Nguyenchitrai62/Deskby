@@ -259,3 +259,9 @@ details > * + * { margin-top: 12px; }
 .tone-5 { background: #a6496b; color: #fff; }
 .tone-6 { background: #4969a8; color: #fff; }
 .tone-7 { background: #8f6b24; color: #fff; }
+
+/* Nút agent ở đầu phòng, và mã thêm thiết bị. */
+.agent-pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 5px 12px 5px 8px; font-size: 13px; color: var(--muted); }
+.agent-pill.on { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+@media (max-width: 760px) { .agent-pill span { display: none; } .agent-pill { padding: 6px; } }
+.big-code { font: 700 30px/1.3 ui-monospace, monospace; letter-spacing: .08em; text-align: center; user-select: all; }

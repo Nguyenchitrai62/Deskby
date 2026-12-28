@@ -11,7 +11,7 @@ type ChatState = "asking" | "done" | "running" | "idle";
 /** App Office vẽ màn chính và chấm đỏ ở thanh tab từ những gì báo ở đây; app Paseo gốc không có cửa này. */
 const publish = (officeApp as { publish?(home: object): void } | undefined)?.publish;
 
-/** Báo tên, số việc mới của từng tab và ba chat đáng mở lại nhất: cần mình trước, rồi vừa xong, rồi mới nhất. */
+/** Báo số việc mới của từng tab và ba chat đáng mở lại nhất: cần mình trước, rồi vừa xong, rồi mới nhất. */
 export function usePublishHome(hostId: string, news: number): void {
   const { needs, done, busy } = useChats();
   const all = useAgents({ where: isMain, orderBy: ["lastActivityAt", "desc"] });
@@ -25,9 +25,8 @@ export function usePublishHome(hostId: string, news: number): void {
   const state = office?.state;
   const home = JSON.stringify({
     serverId: hostId,
-    name: state?.me.name ?? "",
     chats: needs.length + done.length,
-    rooms: (state?.inbox.length ?? 0) + (state?.asks?.length ?? 0) + (state?.rooms.filter((r) => r.unread > 0 && !office!.muted.includes(r.id)).length ?? 0),
+    rooms: (state?.inbox.length ?? 0) + (state?.asks?.length ?? 0) + (state?.links?.length ?? 0) + (state?.rooms.filter((r) => r.unread > 0 && !office!.muted.includes(r.id)).length ?? 0),
     schedule: jobs.filter((j) => j.runs[0]?.status === "asking").length,
     news,
     projects: 0,

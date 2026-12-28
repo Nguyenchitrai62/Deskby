@@ -86,10 +86,12 @@ export async function runStation(config, { signal, log = console.log, workdir, o
     // Những câu chủ đã tự trả lời và bảo agent nhớ; luôn đọc bản mới nhất.
     const lessons = config.lessons?.();
     if (lessons) writeFileSync(join(workdir, "DA-DAY.md"), maskSecrets(lessons));
-    const code = builder ? await builder.snapshot(repos, cleanCopy) : [];
-    const result = await engine.run(job, { ...config, repos: [...names.keys()], folders: [...(config.folders ?? []), ...code], cwd: workdir, signal });
+    // Phòng Mở ai cũng vào được: agent chỉ đọc folder tri thức, không đụng tới mã.
+    const canCode = builder && !job.readOnly;
+    const code = canCode ? await builder.snapshot(repos, cleanCopy) : [];
+    const result = await engine.run(job, { ...config, repos: canCode ? [...names.keys()] : [], folders: [...(config.folders ?? []), ...code], cwd: workdir, signal });
     if (result.kind !== "fix") return result;
-    if (!names.has(result.repo) || !result.suggestion) return { kind: "owner", situation: result.situation, suggestion: "" };
+    if (!canCode || !names.has(result.repo) || !result.suggestion) return { kind: "owner", situation: result.situation, suggestion: "" };
     const plan = { repo: result.repo, plan: result.suggestion, situation: result.situation };
     if (config.mode === "fix") return fix(job, plan, signal, SMALL);
     config.code.propose(job.id, plan);
@@ -106,7 +108,7 @@ export async function runStation(config, { signal, log = console.log, workdir, o
     let result;
     try {
       // Lời đồng ý phải do chính chủ bấm trên máy này; server nói "đã duyệt" thôi thì chưa đủ.
-      const approved = job.build ? config.code?.approved(job.id) : null;
+      const approved = job.build && !job.readOnly ? config.code?.approved(job.id) : null;
       if (job.build && !approved) result = { kind: "owner", situation: "Máy này chưa thấy lời đồng ý của bạn cho việc sửa mã.", suggestion: "" };
       else result = approved && builder ? await fix(job, approved, stop.signal, null) : await investigate(job, stop.signal);
       if (stop.signal.aborted) result = { kind: "error", reason: "Chạy quá lâu" };

@@ -12,7 +12,6 @@ export interface RecentChat {
 export interface OfficeHome {
   serverId: string;
   /** Tên người dùng trong Office, rỗng khi chưa vào Office. */
-  name: string;
   chats: number;
   rooms: number;
   schedule: number;

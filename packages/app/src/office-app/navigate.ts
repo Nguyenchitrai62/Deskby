@@ -38,7 +38,11 @@ export function openOfficeHome(serverId: string): void {
   router.dismissTo(buildNewWorkspaceRoute({ serverId }) as Href);
 }
 
-function officeScreenRoute(serverId: string, screenId: string, params?: PluginScreenParams): Href {
+export function officeScreenRoute(
+  serverId: string,
+  screenId: string,
+  params?: PluginScreenParams,
+): Href {
   return buildPluginSurfaceRoute(
     serverId,
     OFFICE_PLUGIN_ID,
