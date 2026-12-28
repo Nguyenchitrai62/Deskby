@@ -8,7 +8,16 @@ extraResources:
   - { from: ../artifacts/web, to: web }
   # Phần nền do scripts/dung-nen.mjs dựng; build-deskby.mjs đặt DESKBY_NEN là thư mục vừa dựng.
   - { from: "${env.DESKBY_NEN}", to: nen, filter: [paseo.cmd, package.json] }
-  - { from: "${env.DESKBY_NEN}/node_modules", to: nen/node_modules, filter: ["**/*"] }
+  # Bỏ thứ không bao giờ chạy: Claude đi kèm SDK (313 MB, Deskby luôn gọi Claude Code đã cài trên máy), phần của
+  # hệ máy khác, và file chỉ để gỡ lỗi.
+  - from: "${env.DESKBY_NEN}/node_modules"
+    to: nen/node_modules
+    filter:
+      - "**/*"
+      - "!@anthropic-ai/claude-agent-sdk-*/**"
+      - "!node-pty/prebuilds/{darwin,linux,win32-arm64}*/**"
+      - "!**/*.{pdb,map}"
+electronLanguages: [en-US, vi]
 win:
   icon: icon.ico
   artifactName: Deskby-Setup.${ext}
@@ -21,4 +30,5 @@ nsis:
     createDesktopShortcut: true,
     shortcutName: Deskby,
     deleteAppDataOnUninstall: false,
+    differentialPackage: false,
   }

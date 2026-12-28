@@ -1,13 +1,14 @@
 // Dựng app Deskby cho điện thoại và máy tính trên Windows: node scripts/build-deskby.mjs [apk] [web] [desktop]
 // Không ghi gì thì dựng cả ba. Cần F:\Android (jdk, sdk, gradle/gradle.properties chứa khoá ký).
 // Kết quả ở artifacts/. Bản mới cũng được để ở ~/.deskby-app: app trên điện thoại và máy tính tự lấy từ đó.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
   renameSync,
@@ -31,7 +32,9 @@ const counter = path.join(app, "src", "deskby-app", "build.json");
 const { version } = JSON.parse(
   readFileSync(path.join(app, "src", "deskby-app", "version.json"), "utf8"),
 );
-const build = JSON.parse(readFileSync(counter, "utf8")).build + 1;
+// Bản Android dựng song song là một tiến trình con, dùng chung số với bản đang dựng.
+const shared = Number(process.env.DESKBY_BUILD) || null;
+const build = shared ?? JSON.parse(readFileSync(counter, "utf8")).build + 1;
 const notes = readFileSync(path.join(root, "scripts", "deskby-moi.txt"), "utf8").trim();
 
 const base = Object.fromEntries(
@@ -99,7 +102,6 @@ function buildApk() {
 function buildDesktop() {
   const builder = path.join(root, "node_modules/.bin/electron-builder");
   const backend = path.join(artifacts, `nen-${build}`);
-  run("npm run build:server", root);
   run(`node scripts/dung-nen.mjs "${backend}"`, root);
   run(
     `"${builder}" --win --x64 --config electron-builder.yml --publish never`,
@@ -124,10 +126,27 @@ function buildDesktop() {
   );
 }
 
-writeFileSync(counter, `{ "build": ${build} }\n`);
+/** Chạy cùng lúc với bộ cài Windows; lời in ra nằm ở artifacts/apk.log. */
+function buildApkAside() {
+  const log = openSync(path.join(artifacts, "apk.log"), "w");
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "apk"], {
+    env: { ...process.env, DESKBY_BUILD: String(build) },
+    stdio: ["ignore", log, log],
+  });
+  return new Promise((resolve) => child.once("exit", resolve));
+}
+
+if (!shared) writeFileSync(counter, `{ "build": ${build} }\n`);
 mkdirSync(artifacts, { recursive: true });
 mkdirSync(latest, { recursive: true });
 if (wants("web")) buildWeb();
-if (wants("apk")) buildApk();
+// Metro đọc mã đã biên dịch của các gói dùng chung, nên phần này xong rồi mới chạy song song.
+if (wants("desktop")) run("npm run build:server", root);
+const aside = wants("apk") && wants("desktop") ? buildApkAside() : null;
+if (wants("apk") && !aside) buildApk();
 if (wants("desktop")) buildDesktop();
+if (aside && (await aside) !== 0) {
+  console.error("Dựng Android hỏng, xem artifacts/apk.log");
+  process.exit(1);
+}
 console.log(`Xong Deskby v${version}, bản ${build}`);
