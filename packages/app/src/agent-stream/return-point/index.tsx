@@ -8,10 +8,17 @@ import { useStableEvent } from "@/hooks/use-stable-event";
 import type { StreamItem } from "@/types/stream";
 import type { NearBottom } from "../near-bottom";
 import type { StreamViewportHandle } from "../strategy";
-import { findReturnTarget, justSent, latestPoint, previousPrompt, type ReturnPoint } from "./model";
+import {
+  findReturnTarget,
+  justSent,
+  latestPoint,
+  previousPrompt,
+  promptAbove,
+  type ReturnPoint,
+} from "./model";
 import { readReturnPoint, saveReturnPoint } from "./storage";
 
-export { rowsAfterLastPrompt } from "./model";
+export { hasPromptToJumpTo } from "./model";
 
 /** Vừa ẩn app một chút rồi quay lại thì để nguyên, đừng giật màn hình. */
 const MIN_AWAY_MS = 10_000;
@@ -20,6 +27,10 @@ const WAIT_FOR_NEWS_MS = 15_000;
 /** Ngay lúc quay lại thì vị trí cuộn chưa nói lên ý người dùng; sau đó mới coi là họ tự kéo đi. */
 const SETTLE_MS = 3_000;
 const JUMP_FRAMES = 90;
+/** Nhảy xong chừng này thì danh sách đã đứng yên, lúc đó mới ghi lại đang đọc dòng nào. */
+const LANDED_MS = 500;
+/** Tin trước đó có thể nằm sau một lượt rất dài; tải quá chừng này trang mà chưa thấy thì thôi. */
+const MAX_PAGES = 8;
 
 export interface UnseenMarker {
   set: (itemId: string | null) => void;
@@ -76,8 +87,11 @@ export function useReturnPoint(input: {
   viewportRef: RefObject<StreamViewportHandle | null>;
   /** Chat dài chỉ hiện phần cuối; dòng cần tới mà chưa hiện thì mở thêm lịch sử tới đó. */
   reveal: (itemId: string) => boolean;
-}): { marker: UnseenMarker; jumpToPreviousPrompt: () => void } {
-  const { chatKey, items, ready, nearBottom, viewportRef, reveal } = input;
+  /** Phần cũ còn nằm ở máy chạy agent. */
+  hasOlder: boolean;
+  loadOlder: () => Promise<boolean>;
+}): { marker: UnseenMarker; jumpToPreviousPrompt: () => void; isSearching: boolean } {
+  const { chatKey, items, ready, nearBottom, viewportRef, reveal, hasOlder, loadOlder } = input;
   const panelActive = useRetainedPanelActive();
   const appVisible = useAppVisible();
   const visible = panelActive && appVisible;
@@ -86,7 +100,9 @@ export function useReturnPoint(input: {
   // Khung chat này còn sống suốt lúc vắng mặt: đang đọc dở chỗ nào thì vẫn ở chỗ đó.
   const keptAlive = useRef(false);
   const frame = useRef<number | null>(null);
-  const jumpedTo = useRef<string | null>(null);
+  // `reading`: dòng ở đầu màn hình sau khi nhảy xong; undefined là chưa đứng yên.
+  const jumped = useRef<{ id: string; reading: string | null | undefined } | null>(null);
+  const landed = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cancelJump = useStableEvent(() => {
     if (frame.current !== null) cancelAnimationFrame(frame.current);
@@ -121,7 +137,6 @@ export function useReturnPoint(input: {
     waiting.current = null;
     marker.set(target.firstUnseenId);
     if (keepsPlace) return;
-    jumpedTo.current = target.targetId;
     jump(target.targetId);
   });
 
@@ -180,24 +195,66 @@ export function useReturnPoint(input: {
     knownPromptId.current = lastPromptId;
   }, [lastPromptId, marker, nearBottom]);
 
-  // Về cuối rồi thì lần bấm sau lại bắt đầu từ tin gần nhất.
   useEffect(
-    () =>
-      nearBottom.subscribe(() => {
-        if (nearBottom.get()) jumpedTo.current = null;
-      }),
-    [nearBottom],
+    () => () => {
+      if (landed.current !== null) clearTimeout(landed.current);
+    },
+    [],
   );
 
+  // Phía trên chưa tải về: tải từng trang cho tới khi gặp một tin người dùng rồi nhảy tới.
+  const [searching, setSearching] = useState<{ from: string; pages: number } | null>(null);
+  const lookFurther = useStableEvent(async (search: { from: string; pages: number }) => {
+    const found = promptAbove(items, search.from, null);
+    if (found) goTo(found);
+    const isLost = !items.some((item) => item.id === search.from);
+    if (found || isLost || !hasOlder || search.pages >= MAX_PAGES) {
+      setSearching(null);
+      return;
+    }
+    const loaded = await loadOlder().catch(() => false);
+    setSearching((now) => {
+      if (now !== search) return now;
+      return loaded ? { from: search.from, pages: search.pages + 1 } : null;
+    });
+  });
+  useEffect(() => {
+    if (!searching) return;
+    // Trang vừa tải cần một nhịp để vào danh sách.
+    const timer = setTimeout(() => void lookFurther(searching), searching.pages ? 60 : 0);
+    return () => clearTimeout(timer);
+  }, [lookFurther, searching]);
+
   const jumpToPreviousPrompt = useStableEvent(() => {
-    const next = previousPrompt(items, jumpedTo.current) ?? previousPrompt(items, null);
-    if (!next) return;
+    const viewport = viewportRef.current;
+    viewport?.interruptScroll?.();
+    const reading = viewport?.getReadingRowId?.() ?? null;
+    const last = jumped.current;
+    const stillThere = last && (last.reading === undefined || last.reading === reading);
+    const next = promptAbove(items, reading, stillThere ? last.id : null);
+    viewport?.playJump?.("up");
+    if (next) goTo(next);
+    else if (hasOlder && !searching) {
+      const from = (stillThere ? last.id : reading) ?? items[0]?.id;
+      if (from) setSearching({ from, pages: 0 });
+    }
+  });
+
+  const goTo = useStableEvent((next: string) => {
     waiting.current = null;
-    jumpedTo.current = next;
+    const now: { id: string; reading: string | null | undefined } = {
+      id: next,
+      reading: undefined,
+    };
+    jumped.current = now;
+    if (landed.current !== null) clearTimeout(landed.current);
+    landed.current = setTimeout(() => {
+      now.reading = viewportRef.current?.getReadingRowId?.() ?? null;
+    }, LANDED_MS);
     jump(next);
   });
 
-  return { marker, jumpToPreviousPrompt };
+  return { marker, jumpToPreviousPrompt, isSearching: searching !== null };
 }
 
 const styles = StyleSheet.create((theme) => ({

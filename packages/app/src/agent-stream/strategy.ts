@@ -59,6 +59,13 @@ export interface StreamViewportHandle {
   scrollToBottom: (reason?: BottomAnchorLocalRequest["reason"]) => void;
   prepareForViewportChange: () => void;
   /**
+   * A press on a jump button takes over from momentum: stop the list so the jump is not dropped.
+   * A finger still on the list keeps it.
+   */
+  interruptScroll?: () => void;
+  /** Show that the content moved, since a jump itself lands in one frame. */
+  playJump?: (direction: "up" | "down") => void;
+  /**
    * Run a disclosure's state change so the row that owns its trigger keeps the edge the trigger
    * sits on in place. Following output stops; it resumes if the change leaves the list at its end.
    */

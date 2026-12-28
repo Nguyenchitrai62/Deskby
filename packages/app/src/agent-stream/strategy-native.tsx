@@ -257,6 +257,7 @@ function NativeStreamViewport(
     contentMeasuredForKey: null as string | null,
   });
   const isUserScrollActiveRef = useRef(false);
+  const isFingerDownRef = useRef(false);
   // Older messages sit at the content start.
   const scrollKeyboardDismiss = useFlickKeyboardDismiss({ farEnd: "start" });
   const userScrollEndFrameIdRef = useRef<number | null>(null);
@@ -598,6 +599,19 @@ function NativeStreamViewport(
     },
     [],
   );
+  const interruptScroll = useStableEvent(() => {
+    if (!isUserScrollActiveRef.current || isFingerDownRef.current) return;
+    clearPendingUserScrollEnd();
+    isUserScrollActiveRef.current = false;
+    isReleasedAtEndRef.current = false;
+    bottomAnchorController.endUserScroll({ isAtEnd: false });
+    // A scroll command is what ends a fling on both platforms.
+    (listRef.current?.getNativeScrollRef() as ScrollView | undefined)?.scrollTo({
+      y: streamViewportMetricsRef.current.offsetY,
+      animated: false,
+    });
+    drawDistanceExpansion.resumeAfterScroll();
+  });
   const scrollToMessage = useStableEvent((messageId: string): boolean => {
     if (!isListPlacedRef.current || !rowIndexById.has(messageId)) return false;
     cancelDisclosureHold();
@@ -637,7 +651,13 @@ function NativeStreamViewport(
       },
       holdRow,
       scrollToMessage,
-      getReadingRowId: () => lastReadingAnchorRef.current?.key ?? null,
+      interruptScroll,
+      getReadingRowId: () =>
+        lastReadingAnchorRef.current?.key ??
+        (isListPlacedRef.current
+          ? listRef.current?.anchorVisibleContent({ hold: false })?.key
+          : null) ??
+        null,
       isScrollable: () => {
         const { contentHeight, viewportHeight } = streamViewportMetricsRef.current;
         return contentHeight > viewportHeight + 48;
@@ -649,7 +669,7 @@ function NativeStreamViewport(
         viewportRef.current = null;
       }
     };
-  }, [agentId, bottomAnchorController, holdRow, scrollToMessage, viewportRef]);
+  }, [agentId, bottomAnchorController, holdRow, interruptScroll, scrollToMessage, viewportRef]);
 
   // The scroll-to-bottom button shows whenever following would not resume on its own. A detached
   // list resumes only from the end, so the button shows anywhere short of it. While following, the
@@ -780,6 +800,7 @@ function NativeStreamViewport(
     finishInitialFill();
     clearPendingUserScrollEnd();
     isUserScrollActiveRef.current = true;
+    isFingerDownRef.current = true;
     scrollKeyboardDismiss.onScrollBeginDrag(event);
     // The gesture takes the viewport from a disclosure hold. Size changes from a streaming row can
     // keep the hold's quiet frames from ever passing, and a held row that scrolls away would leave
@@ -803,6 +824,7 @@ function NativeStreamViewport(
   // Drag end is deferred a frame so momentum can take ownership.
   const handleScrollEndDrag = useStableEvent((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrollKeyboardDismiss.onScrollEndDrag(event);
+    isFingerDownRef.current = false;
     isReleasedAtEndRef.current = isScrollEventAtEnd(event);
 
     clearPendingUserScrollEnd();

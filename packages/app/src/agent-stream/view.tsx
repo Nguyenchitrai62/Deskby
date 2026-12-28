@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import {
   View,
   Text,
+  ActivityIndicator,
   Pressable,
   Platform,
   type PressableStateCallbackType,
@@ -130,7 +131,7 @@ import { isWeb } from "@/constants/platform";
 import type { Theme } from "@/styles/theme";
 import { recordRenderProfileReasons } from "@/utils/render-profiler";
 import { useRetainedPanelActive } from "@/components/retained-panel";
-import { rowsAfterLastPrompt, UnseenDivider, useReturnPoint } from "./return-point";
+import { hasPromptToJumpTo, UnseenDivider, useReturnPoint } from "./return-point";
 import { useStreamHistoryWindow } from "./use-stream-history-window";
 import { PluginTimelineItemView, useInstalledTimelineTransform } from "@/plugins/timeline";
 import { PluginChatFooterItems, useInsidePluginChatFooter } from "@/plugins/chat-footer-items";
@@ -388,11 +389,18 @@ function useTurnCollapseControl(input: {
 
 // Keep entry/exit animations off on Android due to RN dispatchDraw crashes
 // tracked in react-native-reanimated#8422.
-// Ít dòng hơn thế thì tin đã giao còn nằm trên màn hình.
-const MIN_ROWS_FOR_PROMPT_JUMP = 2;
 const shouldDisableEntryExitAnimations = Platform.OS === "android";
 const scrollIndicatorFadeIn = shouldDisableEntryExitAnimations ? undefined : FadeIn.duration(200);
 const scrollIndicatorFadeOut = shouldDisableEntryExitAnimations ? undefined : FadeOut.duration(200);
+
+const jumpButtonStyle = ({
+  pressed,
+  hovered,
+}: PressableStateCallbackType & { hovered?: boolean }) => [
+  stylesheet.scrollToBottomButton,
+  hovered && stylesheet.jumpButtonHovered,
+  pressed && stylesheet.jumpButtonPressed,
+];
 
 /** Lên tin mình đã giao (bấm tiếp thì lên tin cũ hơn), và xuống cuối. */
 function ChatJumpButtons({
@@ -401,6 +409,7 @@ function ChatJumpButtons({
   canJumpToPrompt: hasEarlierPrompt,
   viewportRef,
   bottomOffset,
+  isSearching,
   onJumpToPrompt,
   onPress,
 }: {
@@ -409,6 +418,7 @@ function ChatJumpButtons({
   canJumpToPrompt: boolean;
   viewportRef: RefObject<StreamViewportHandle | null>;
   bottomOffset: number;
+  isSearching: boolean;
   onJumpToPrompt: () => void;
   onPress: () => void;
 }) {
@@ -424,15 +434,23 @@ function ChatJumpButtons({
     [bottomOffset, isCompact],
   );
   const showDown = !isNearBottom || isTimelineDetached;
-  // Chat ngắn nằm gọn trên màn hình thì không cần nút. Đo lại sau mỗi lần nội dung đổi.
+  // Chat ngắn nằm gọn trên màn hình thì không cần nút. Đo lại sau khi nội dung đổi; chữ đang chảy vào
+  // liên tục thì vẫn đo đều, không đợi tới lúc ngừng.
   const [isScrollable, setIsScrollable] = useState(false);
+  const measuring = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    const timer = setTimeout(
-      () => setIsScrollable(viewportRef.current?.isScrollable?.() ?? false),
-      250,
-    );
-    return () => clearTimeout(timer);
+    measuring.current ??= setTimeout(() => {
+      measuring.current = null;
+      setIsScrollable(viewportRef.current?.isScrollable?.() ?? false);
+    }, 250);
   });
+  useEffect(
+    () => () => {
+      if (measuring.current !== null) clearTimeout(measuring.current);
+      measuring.current = null;
+    },
+    [],
+  );
   const canJumpToPrompt = hasEarlierPrompt && isScrollable;
   if (!showDown && !canJumpToPrompt) return null;
   return (
@@ -444,18 +462,24 @@ function ChatJumpButtons({
       >
         {canJumpToPrompt ? (
           <Pressable
-            style={stylesheet.scrollToBottomButton}
+            style={jumpButtonStyle}
+            hitSlop={6}
             onPress={onJumpToPrompt}
             accessibilityRole="button"
             accessibilityLabel={t("agentStream.jumpToPrompt")}
             testID="jump-to-prompt-button"
           >
-            <ChevronUp size={22} color={stylesheet.scrollToBottomIcon.color} />
+            {isSearching ? (
+              <ActivityIndicator size="small" color={stylesheet.scrollToBottomIcon.color} />
+            ) : (
+              <ChevronUp size={22} color={stylesheet.scrollToBottomIcon.color} />
+            )}
           </Pressable>
         ) : null}
         {showDown ? (
           <Pressable
-            style={stylesheet.scrollToBottomButton}
+            style={jumpButtonStyle}
+            hitSlop={6}
             onPress={onPress}
             accessibilityRole="button"
             accessibilityLabel={t("agentStream.scrollToBottom")}
@@ -800,10 +824,12 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
     );
 
     const scrollToBottom = useCallback(() => {
-      if (!isTimelineDetached) {
-        viewportRef.current?.scrollToBottom("jump-to-bottom");
-        return;
-      }
+      const viewport = viewportRef.current;
+      viewport?.interruptScroll?.();
+      viewport?.playJump?.("down");
+      // Phần cuối còn phải tải thì cứ xuống cuối phần đang có trước, để bấm là thấy chạy ngay.
+      viewport?.scrollToBottom("jump-to-bottom");
+      if (!isTimelineDetached) return;
       void returnToTimelineTail({
         fetchTail: () =>
           getHostRuntimeStore().fetchAgentTimeline(resolvedServerId, agentId, {
@@ -1230,6 +1256,8 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
       chatKey: `${resolvedServerId}:${agentId}`,
       items: loadedItems,
       reveal: revealLoadedHistory,
+      hasOlder,
+      loadOlder,
       ready: isAuthoritativeHistoryReady && !isInitialHistoryLoading,
       nearBottom,
       viewportRef,
@@ -1427,10 +1455,11 @@ const AgentStreamViewComponent = forwardRef<AgentStreamViewHandle, AgentStreamVi
             <ChatJumpButtons
               nearBottom={nearBottom}
               isTimelineDetached={isTimelineDetached}
-              canJumpToPrompt={rowsAfterLastPrompt(loadedItems) >= MIN_ROWS_FOR_PROMPT_JUMP}
+              canJumpToPrompt={hasPromptToJumpTo(loadedItems, hasOlder)}
               viewportRef={viewportRef}
               bottomOffset={scrollToBottomOffset}
               onJumpToPrompt={returnPoint.jumpToPreviousPrompt}
+              isSearching={returnPoint.isSearching}
               onPress={scrollToBottom}
             />
           </AssistantSelectionCopySurface>
@@ -2040,6 +2069,13 @@ const stylesheet = StyleSheet.create((theme) => ({
     alignItems: "center",
     justifyContent: "center",
     ...theme.shadow.sm,
+  },
+  jumpButtonHovered: {
+    backgroundColor: theme.colors.surfacePopover,
+  },
+  jumpButtonPressed: {
+    opacity: 0.7,
+    transform: [{ scale: 0.92 }],
   },
   scrollToBottomIcon: {
     color: theme.colors.foreground,

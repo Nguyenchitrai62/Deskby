@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import type { StreamItem } from "@/types/stream";
 import {
   findReturnTarget,
+  hasPromptToJumpTo,
   justSent,
   latestPoint,
   previousPrompt,
+  promptAbove,
   rowsAfterLastPrompt,
   type ReturnPoint,
 } from "./model";
@@ -52,6 +54,24 @@ describe("return point", () => {
   it("câu trả lời viết dở lúc rời đi, giờ dài thêm, vẫn là phần mới", () => {
     const grown = [row("user_message", 1), row("assistant_message", 2, 9)];
     expect(findReturnTarget(grown, seen(4))?.targetId).toBe("user_message-1");
+  });
+
+  it("mũi tên lên đi theo chỗ đang đọc, không theo lần nhảy cũ", () => {
+    // Đang ở cuối: tin gần nhất phía trên; tin đó đã ở đầu màn hình thì lên tin cũ hơn.
+    expect(promptAbove(chat, "assistant_message-6", null)).toBe("user_message-3");
+    expect(promptAbove(chat, "user_message-3", null)).toBe("user_message-1");
+    // Tự kéo lên giữa chat rồi bấm: không bị kéo ngược xuống tin mới nhất.
+    expect(promptAbove(chat, "assistant_message-2", null)).toBe("user_message-1");
+    // Vừa nhảy tới mà dòng sát trên còn lấp ló: vẫn đi tiếp lên.
+    expect(promptAbove(chat, "assistant_message-6", "user_message-3")).toBe("user_message-1");
+    expect(promptAbove(chat, "user_message-1", null)).toBeNull();
+  });
+
+  it("mũi tên lên hiện cả khi tin đã giao còn nằm ở phần chưa tải", () => {
+    expect(hasPromptToJumpTo(chat, false)).toBe(true);
+    expect(hasPromptToJumpTo(chat.slice(0, 2), true)).toBe(false);
+    expect(hasPromptToJumpTo(chat.slice(3), true)).toBe(true);
+    expect(hasPromptToJumpTo(chat.slice(3), false)).toBe(false);
   });
 
   it("không có gì mới, hoặc lịch sử đã thay, thì để yên", () => {

@@ -82,10 +82,31 @@ export function previousPrompt(items: readonly StreamItem[], fromId: string | nu
   return null;
 }
 
+/**
+ * Tin để mũi tên lên nhảy tới: tin gần nhất nằm phía trên chỗ đang đọc. `jumped`: tin vừa nhảy tới mà
+ * màn hình vẫn đứng yên ở đó, thì đi tiếp lên tin cũ hơn.
+ */
+export function promptAbove(
+  items: readonly StreamItem[],
+  readingId: string | null,
+  jumped: string | null,
+): string | null {
+  return previousPrompt(items, jumped ?? readingId);
+}
+
 /** Số dòng sau tin gần nhất của người dùng: ít thì tin đó còn trên màn hình, chưa cần nút nhảy. */
 export function rowsAfterLastPrompt(items: readonly StreamItem[]): number {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     if (items[index].kind === "user_message") return items.length - 1 - index;
   }
   return 0;
+}
+
+/** Ít dòng hơn thế thì tin đã giao còn nằm trên màn hình. */
+const MIN_ROWS_FOR_PROMPT_JUMP = 2;
+
+/** Có nên hiện mũi tên lên. Một lượt dài hơn cả phần đã tải thì tin đã giao nằm ở phần cũ, vẫn hiện. */
+export function hasPromptToJumpTo(items: readonly StreamItem[], hasOlder: boolean): boolean {
+  if (rowsAfterLastPrompt(items) >= MIN_ROWS_FOR_PROMPT_JUMP) return true;
+  return hasOlder && items.length > 0 && previousPrompt(items, null) === null;
 }

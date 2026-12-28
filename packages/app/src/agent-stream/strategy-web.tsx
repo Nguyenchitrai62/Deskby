@@ -1623,6 +1623,19 @@ function WebStreamViewport(props: StreamRenderInput & { isMobileBreakpoint: bool
         apply();
       },
       scrollToMessage,
+      playJump: (direction) => {
+        const container = scrollContainerRef.current;
+        if (!container || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        // Moves the container, not the scroll position, so the jump still lands exactly.
+        const from = direction === "up" ? -28 : 28;
+        container.animate(
+          [
+            { transform: `translateY(${from}px)`, opacity: 0.35 },
+            { transform: "none", opacity: 1 },
+          ],
+          { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+        );
+      },
       getReadingRowId: () =>
         readingAnchor.getReadingRowId(scrollContainerRef.current?.scrollTop ?? 0),
       isScrollable: () => {

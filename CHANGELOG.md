@@ -31,6 +31,7 @@ Less typing, and the small annoyances of 0.0.3 fixed. Installs over 0.0.3.
 - Changing the language did nothing until a restart if a new version had been built on the same computer
 - Menus over a scene let the text below show through, and labels on the new chat screen were hard to read
 - Switches that are off no longer look like they are on
+- The up and down arrows in a chat: up goes to the message above what you are reading and loads older ones when needed, and a tap while the phone is still scrolling is no longer lost
 - Limits kept showing the old percentage for minutes after they had reset
 - A chat waiting for its limit to reset could lose its turn when a background task finished
 
