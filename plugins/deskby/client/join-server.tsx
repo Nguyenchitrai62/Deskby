@@ -37,6 +37,8 @@ export function JoinServer({ theme, url = "", myName, onDone }: { theme: Theme; 
     await claim({ url: found.url, code: found.code, keep, name: found.look.name });
     onDone(null);
   });
+  const lookCode = (url: string) => { void look(`${url}/#may-${code.trim().replace(/\s+/g, "-")}`); };
+  const signUp = (url: string) => { void run(async () => { await create({ url, name, password }); onDone(null); }); };
   const button = (label: string, onPress: () => void, disabled = false, primary = true) => <Button theme={theme} kind={primary ? "primary" : "plain"} label={state.busy && primary ? tr`Đang kiểm tra...` : label} disabled={state.busy || disabled} onPress={onPress} />;
   const nameField = <Field theme={theme} label={tr`Tên của bạn trong các phòng`} autoCapitalize="words" hint={tr`Chỉ dùng trong máy chủ này, đổi được bất cứ lúc nào.`} value={name} onChangeText={setName} />;
 
@@ -78,19 +80,19 @@ export function JoinServer({ theme, url = "", myName, onDone }: { theme: Theme; 
       <T theme={theme} tone="accent">{tr`Đã thấy máy chủ ${hostOf(found.url)}`}</T>
       <T theme={theme}>{tr`Bạn đã dùng phòng của máy chủ này ở máy khác chưa?`}</T>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-        <Button theme={theme} kind={had ? "plain" : "primary"} label={tr`Chưa, đặt tên mới`} onPress={() => setHad(false)} />
-        <Button theme={theme} kind={had ? "primary" : "plain"} label={tr`Rồi, thêm máy này`} onPress={() => setHad(true)} />
+        <Button theme={theme} kind={had ? "plain" : "primary"} grow label={tr`Chưa, đặt tên mới`} onPress={() => setHad(false)} />
+        <Button theme={theme} kind={had ? "primary" : "plain"} grow label={tr`Rồi, thêm máy này`} onPress={() => setHad(true)} />
       </View>
       {had ? (
         <>
-          <Field theme={theme} label={tr`Mã thêm thiết bị`} placeholder="K7QD-3MXP" autoCapitalize="characters" hint={tr`Ở máy đang dùng: mở Phòng, vào Tài khoản và thiết bị, bấm Thêm thiết bị.`} value={code} onChangeText={setCode} />
-          {button(tr`Tiếp tục`, () => { void look(`${found.url}/#may-${code.trim().replace(/\s+/g, "-")}`); }, !code.trim())}
+          <Field theme={theme} label={tr`Mã thêm thiết bị`} placeholder="K7QD-3MXP" autoCapitalize="characters" hint={tr`Ở máy đang dùng: mở Phòng, vào Tài khoản và thiết bị, bấm Thêm thiết bị.`} value={code} onChangeText={setCode} onSubmitEditing={() => { if (code.trim()) lookCode(found.url); }} />
+          {button(tr`Tiếp tục`, () => lookCode(found.url), !code.trim())}
         </>
       ) : (
         <>
           {nameField}
-          {found.password ? <Field theme={theme} label={tr`Mật khẩu máy chủ`} secureTextEntry hint={tr`Hỏi người giữ máy chủ. Chỉ cần nhập một lần.`} value={password} onChangeText={setPassword} /> : null}
-          {button(tr`Vào máy chủ`, () => { void run(async () => { await create({ url: found.url, name, password }); onDone(null); }); }, !name.trim() || (found.password && !password))}
+          {found.password ? <Field theme={theme} label={tr`Mật khẩu máy chủ`} secureTextEntry hint={tr`Hỏi người giữ máy chủ. Chỉ cần nhập một lần.`} value={password} onChangeText={setPassword} onSubmitEditing={() => { if (name.trim() && password) signUp(found.url); }} /> : null}
+          {button(tr`Vào máy chủ`, () => signUp(found.url), !name.trim() || (found.password && !password))}
         </>
       )}
     </>

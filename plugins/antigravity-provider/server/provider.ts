@@ -1,9 +1,12 @@
 import { parseTurnError } from "./turn-error.js";
+import { existsSync } from "node:fs";
 import { stat } from "node:fs/promises";
+import path from "node:path";
 import { execCommand } from "@getpaseo/plugin/server";
 import {
   runAcpProvider,
   type AcpModeMetadata,
+  type AcpSessionStore,
   type AcpTransformer,
 } from "@getpaseo/plugin/server/acp";
 import type {
@@ -14,6 +17,7 @@ import type {
 import { z } from "zod";
 import { mapToolCall, mapToolCallTimeline } from "./tool-calls.js";
 import { createAntigravitySubagentObserver } from "./subagents.js";
+import { resolveAntigravityAppDataDir } from "./subagent-transcript.js";
 
 const legacySession = z.object({
   version: z.literal(1),
@@ -221,6 +225,23 @@ export function antigravityLoadReplayEndsAtResponse(
   return major > 1 || (major === 1 && (minor > 5 || (minor === 5 && patch >= 15)));
 }
 
+/**
+ * The Antigravity app and the IDE each keep their sessions beside the CLI's, in the same format.
+ * `agy acp` reads one folder per process.
+ */
+function siblingStore(id: string): AcpSessionStore {
+  return {
+    id,
+    args: ["--app-data-dir", id],
+    exists({ args, env }) {
+      const own = resolveAntigravityAppDataDir({ command: "agy", args: [...args], env });
+      // Someone who chose another folder gets that folder only.
+      if (!own || path.basename(own) !== "antigravity-cli") return false;
+      return existsSync(path.join(path.dirname(own), id, "conversations"));
+    },
+  };
+}
+
 export function createAntigravityProvider(): ProviderRegistration {
   const provider = runAcpProvider({
     id: "antigravity",
@@ -229,6 +250,7 @@ export function createAntigravityProvider(): ProviderRegistration {
     icon: "icon.svg",
     command: ["agy", "acp"],
     acpOptions: {
+      extraSessionStores: [siblingStore("antigravity"), siblingStore("antigravity-ide")],
       // agy 1.5.14 lists thinking options for the selected model only, and none for Orchestrator.
       perModelThinkingOptions: true,
       waitForInitialCommands: true,

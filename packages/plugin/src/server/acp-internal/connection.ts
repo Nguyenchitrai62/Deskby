@@ -52,6 +52,7 @@ import type {
   AcpTransformer,
   AcpTurnEndContext,
   AcpVendorUpdate,
+  AcpSessionStore,
   RunAcpProviderOptions,
 } from "../acp.js";
 import { AcpFormElicitation } from "./elicitation.js";
@@ -494,14 +495,24 @@ async function listSessions(
   await withRequestRuntime(state, {
     boundarySessionId: "sessions",
     signal,
-    run: (runtime) =>
-      runtime.listSessions({ cwd: input.cwd, limit: input.limit, extraScanDeadline }),
+    async run(runtime) {
+      const query = { cwd: input.cwd, limit: input.limit, extraScanDeadline };
+      const [own, ...others] = await Promise.all([
+        runtime.listSessions(query),
+        ...availableStores(state).map((store) => listExtraStore(state, store, query, signal)),
+      ]);
+      if (others.length === 0) return own.map((session) => ({ session, store: undefined }));
+      return [own.map((session) => ({ session, store: undefined })), ...others]
+        .flat()
+        .sort((a, b) => sessionUpdatedAt(b.session) - sessionUpdatedAt(a.session))
+        .slice(0, input.limit ?? SESSION_SCAN_LIMIT);
+    },
     publish(selected) {
       state.emit({
         type: "sessions",
         requestId: input.requestId,
-        sessions: selected.map((session) => ({
-          persistence: nativePersistence(session.sessionId),
+        sessions: selected.map(({ session, store }) => ({
+          persistence: nativePersistence(session.sessionId, store),
           cwd: session.cwd,
           title: session.title ?? undefined,
           updatedAt: session.updatedAt ?? undefined,
@@ -509,6 +520,61 @@ async function listSessions(
       });
     },
   });
+}
+
+interface StoredSession {
+  session: SessionInfo;
+  store: string | undefined;
+}
+
+const EXTRA_STORE_TIMEOUT_MS = 15_000;
+
+function availableStores(state: AcpConnectionState): AcpSessionStore[] {
+  const { launch, options } = state;
+  if (!launch) return [];
+  return (options.acpOptions?.extraSessionStores ?? []).filter((store) => store.exists(launch));
+}
+
+/** One store that cannot be read must not hide the agent's own sessions. */
+async function listExtraStore(
+  state: AcpConnectionState,
+  store: AcpSessionStore,
+  query: { cwd?: string; limit?: number; extraScanDeadline: number },
+  signal: AbortSignal,
+): Promise<StoredSession[]> {
+  let runtime: AcpRuntime | null = null;
+  try {
+    runtime = await AcpRuntime.start({
+      options: state.options,
+      launch: launchForStore(state, store.id),
+      clientInfo: state.clientInfo,
+      boundarySessionId: "sessions",
+      env: {},
+      emit: state.emit,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(EXTRA_STORE_TIMEOUT_MS)]),
+    });
+    const sessions = await withTimeout(
+      runtime.listSessions(query),
+      EXTRA_STORE_TIMEOUT_MS,
+      "Session store timed out",
+    );
+    return sessions.map((session) => ({ session, store: store.id }));
+  } catch (error) {
+    if (!signal.aborted) console.error(`Failed to list sessions in ${store.id}`, error);
+    return [];
+  } finally {
+    await runtime?.close().catch(() => undefined);
+  }
+}
+
+function launchForStore(
+  state: AcpConnectionState,
+  storeId: string | undefined,
+): ProviderLaunch | undefined {
+  if (storeId === undefined || !state.launch) return state.launch;
+  const store = state.options.acpOptions?.extraSessionStores?.find(({ id }) => id === storeId);
+  if (!store) throw new Error(`Unknown session store: ${storeId}`);
+  return { ...state.launch, args: [...state.launch.args, ...store.args] };
 }
 
 function sessionUpdatedAt(session: SessionInfo): number {
@@ -522,9 +588,11 @@ async function openSession(
   if (state.sessions.has(input.sessionId))
     throw new Error(`Session already exists: ${input.sessionId}`);
   state.discardWarmProbe();
+  const store = readSessionStore(input.persistence);
   const runtime = await AcpRuntime.start({
     options: state.options,
-    launch: state.launch,
+    launch: launchForStore(state, store),
+    store,
     clientInfo: state.clientInfo,
     boundarySessionId: input.sessionId,
     cwd: input.config.cwd,
@@ -568,6 +636,8 @@ function requireSession(state: AcpConnectionState, sessionId: string): AcpBounda
 
 interface StartRuntimeOptions {
   launch?: ProviderLaunch;
+  /** The extra session store `launch` opens; kept with the session so it reopens there. */
+  store?: string;
   clientInfo?: ProviderClientInfo;
   options: RunAcpProviderOptions;
   boundarySessionId: string;
@@ -984,7 +1054,7 @@ class AcpRuntime {
       sessionId: input.sessionId,
       capabilities: sessionCapabilities,
       restoration: "core",
-      persistence: nativePersistence(this.nativeSessionId),
+      persistence: nativePersistence(this.nativeSessionId, this.options.store),
       title: input.config.title,
       cwd: input.config.cwd,
     });
@@ -3357,8 +3427,14 @@ function toAcpPrompt(prompt: ProviderPrompt): ContentBlock[] {
   });
 }
 
-function nativePersistence(sessionId: string): ProviderPersistence {
-  return { version: 1, data: { sessionId } };
+function nativePersistence(sessionId: string, store?: string): ProviderPersistence {
+  return { version: 1, data: { sessionId, ...(store === undefined ? {} : { store }) } };
+}
+
+function readSessionStore(persistence: ProviderPersistence | undefined): string | undefined {
+  const data = persistence?.data;
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return undefined;
+  return typeof data.store === "string" ? data.store : undefined;
 }
 
 function readNativeSessionId(persistence: ProviderPersistence | undefined): string | null {

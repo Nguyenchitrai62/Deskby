@@ -1,11 +1,12 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { deskbyApp } from "./app-update";
-import { Icon, Modal, ScrollView } from "@getpaseo/plugin/client/ui";
+import { Icon, Modal } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import type { RoomRow, View as DeskbyView, Visibility } from "../shared/deskby";
 import { Chat } from "./chat";
 import { useDeskby, type Send } from "./data";
+import { FormScroll } from "./keyboard";
 import { Account, DeviceCard } from "./account";
 import { AskCard, FindRooms, VISIBILITY, VisibilityPicker } from "./directory";
 import { JoinServer } from "./join-server";
@@ -80,7 +81,7 @@ function Rooms({ theme, view, hostId, send, roomId, tab, go, onAdd }: { theme: T
   const state = view.state!;
   const dead = view.agent.on && state.me.agent.state === "dead";
   return (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 8, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+    <FormScroll contentContainerStyle={{ padding: 8, paddingBottom: 24 }}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 12, minHeight: 48 }}>
         {/* App Deskby đã ghi "Phòng" ở đầu màn. */}
         {deskbyApp ? <T theme={theme} tone="muted" size={13} style={{ flex: 1 }}>{tr`${state.rooms.length} phòng`}</T> : <T theme={theme} bold size={17} style={{ flex: 1 }}>{tr`Phòng`}</T>}
@@ -116,7 +117,7 @@ function Rooms({ theme, view, hostId, send, roomId, tab, go, onAdd }: { theme: T
         </View>
         <Icon name="ChevronRight" size={18} color={theme.colors.foregroundMuted} />
       </Pressable>
-    </ScrollView>
+    </FormScroll>
   );
 }
 
@@ -154,14 +155,14 @@ export function DeskbyScreen({ theme, host, layout, params, openScreen, navigati
   if (!view) return <View style={{ ...page, padding: 20 }}><T theme={theme} tone={deskby.view.error ? "danger" : "muted"}>{deskby.view.error ? messageOf(deskby.view.error) : tr`Đang mở...`}</T></View>;
   if (!view.state || view.status === "denied") {
     return (
-      <ScrollView style={page} contentContainerStyle={{ padding: 20, gap: 16, maxWidth: 520, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+      <FormScroll style={page} contentContainerStyle={{ padding: 20, gap: 16, maxWidth: 520, width: "100%", alignSelf: "center" }}>
         <Icon name="MessagesSquare" size={36} color={theme.colors.accent} />
         <T theme={theme} bold size={20}>{tr`Phòng chung cho người và agent`}</T>
         <T theme={theme} tone={view.status === "denied" || view.status === "offline" ? "danger" : "muted"}>{STATUS[view.status] || tr`Nhờ một việc trong phòng, agent của người phụ trách xem ngay. Phòng nằm trên một máy chủ riêng, nhập địa chỉ để vào.`}</T>
         {view.claiming ? <Claiming theme={theme} name={view.claiming.name} send={deskby.send} />
           : view.status === "unset" || view.status === "denied" ? <JoinServer key={view.status} theme={theme} url={view.url} onDone={(id) => { void deskby.refresh(); go(id ? { room: String(id) } : {}); }} />
           : <Button theme={theme} label={tr`Đổi máy chủ`} onPress={() => { void deskby.send({ type: "leaveServer" }); }} />}
-      </ScrollView>
+      </FormScroll>
     );
   }
 
@@ -174,10 +175,10 @@ export function DeskbyScreen({ theme, host, layout, params, openScreen, navigati
   const detail = tab === "account" ? (
     <View style={{ flex: 1 }}>
       {top(tr`Tài khoản và thiết bị`)}
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 16, maxWidth: 680, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+      <FormScroll contentContainerStyle={{ padding: 16, gap: 16, maxWidth: 680, width: "100%", alignSelf: "center" }}>
         {view.claiming ? <Claiming theme={theme} name={view.claiming.name} send={deskby.send} /> : null}
         <Account theme={theme} state={state} url={view.url} hostId={host.id} send={deskby.send} onLeft={() => go({})} />
-      </ScrollView>
+      </FormScroll>
     </View>
   ) : tab === "agent" ? (
     <View style={{ flex: 1 }}>

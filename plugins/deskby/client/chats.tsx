@@ -1,12 +1,13 @@
 import type { PluginAgentSnapshot } from "@getpaseo/plugin";
 import type { AgentRef, PluginClientContext, PluginSidebarViewProps } from "@getpaseo/plugin/client";
-import { useAgent, useAgents, usePaseo, useWorkspace, useWorkspaces } from "@getpaseo/plugin/client";
-import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
+import { useAgent, useAgents, usePaseo, useRpc, useWorkspace, useWorkspaces } from "@getpaseo/plugin/client";
+import { Icon, Modal, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { deskbyApp } from "./app-update";
 import { Approval } from "./approval";
-import { T, dayKey, messageOf } from "./ui";
+import { removeChat } from "../shared/work";
+import { Button, T, dayKey, messageOf } from "./ui";
 import { tr } from "../shared/text.ts";
 
 const DAY = 864e5;
@@ -26,12 +27,18 @@ function groupOf(a: PluginAgentSnapshot, pinned: Set<string>): Group {
   return Date.now() - at < 7 * DAY ? "week" : "older";
 }
 
+const REMOVE_NOTE = () => tr`Phiên gốc trong Claude, Codex và file trên máy không bị đụng tới. Cần lại thì vào Mở phiên cũ để nhập.`;
+
 /** Một chat một dòng: tên bên trái, bên phải là dấu trạng thái, không có gì thì là tên dự án. */
 function ChatRow({ reference, active, theme, open }: { reference: AgentRef; active: boolean; theme: PluginSidebarViewProps["theme"]; open(ref: AgentRef): void }) {
   const agent = useAgent(reference);
   const workspace = useWorkspace(agent?.workspace ?? reference.id, (w) => ({ ref: w.ref, project: w.projectDisplayName, pinned: !!w.pinnedAt, asking: w.indicator === "needs_input" }));
   const paseo = usePaseo();
   const toast = useToast();
+  const drop = useRpc(removeChat);
+  const [menu, setMenu] = useState(false);
+  const [sure, setSure] = useState(false);
+  const [busy, setBusy] = useState(false);
   if (!agent) return null;
   const running = agent.status === "running" || agent.status === "initializing";
   // Chat đang mở xem thì Paseo không đánh dấu "cần để ý", nên phải hỏi thêm trạng thái của workspace.
@@ -41,12 +48,19 @@ function ChatRow({ reference, active, theme, open }: { reference: AgentRef; acti
   const title = agent.title?.trim() || tr`Chat chưa đặt tên`;
   const pin = () => {
     if (!workspace) return;
+    setMenu(false);
     paseo.workspaces.ref(workspace.ref).setPinned(!workspace.pinned).then(() => toast.show(workspace.pinned ? tr`Đã bỏ ghim` : tr`Đã ghim`), (e: unknown) => toast.error(messageOf(e)));
+  };
+  const remove = async () => {
+    setBusy(true);
+    try { await drop({ agentId: reference.id }); toast.show(tr`Đã bỏ khỏi Deskby`); } catch (e) { toast.error(messageOf(e)); }
+    setBusy(false);
+    setMenu(false);
   };
   return (
     <>
       <Pressable
-        accessibilityRole="button" accessibilityLabel={title} accessibilityHint={tr`Giữ để ghim`} accessibilityState={{ selected: active }} onPress={() => open(reference)} onLongPress={pin} delayLongPress={350}
+        accessibilityRole="button" accessibilityLabel={title} accessibilityHint={tr`Giữ để ghim hoặc bỏ`} accessibilityState={{ selected: active }} onPress={() => open(reference)} onLongPress={() => { setSure(false); setMenu(true); }} delayLongPress={350}
         style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: 14, borderRadius: 14, backgroundColor: active || pressed ? theme.colors.surface2 : "transparent" })}
       >
         <T theme={theme} numberOfLines={1} bold={fresh || needs} size={16} style={{ flex: 1 }}>{title}</T>
@@ -56,6 +70,23 @@ function ChatRow({ reference, active, theme, open }: { reference: AgentRef; acti
               : <T theme={theme} tone="muted" size={12} numberOfLines={1} style={{ maxWidth: 96 }}>{workspace?.project ?? ""}</T>}
       </Pressable>
       {asking ? <Approval theme={theme} agent={agent} /> : null}
+      <Modal title={title} open={menu} onOpenChange={setMenu}>
+        <Modal.Content>
+          {sure ? (
+            <>
+              <T theme={theme}>{running ? tr`Bỏ chat này khỏi Deskby? Agent đang chạy sẽ dừng.` : tr`Bỏ chat này khỏi Deskby?`}</T>
+              <T theme={theme} tone="muted" size={13}>{REMOVE_NOTE()}</T>
+              <Button theme={theme} kind="danger" icon="Trash2" label={busy ? tr`Đang bỏ...` : tr`Bỏ`} disabled={busy} onPress={() => { void remove(); }} />
+              <Button theme={theme} label={tr`Thôi`} disabled={busy} onPress={() => setMenu(false)} />
+            </>
+          ) : (
+            <>
+              <Button theme={theme} icon={workspace?.pinned ? "PinOff" : "Pin"} label={workspace?.pinned ? tr`Bỏ ghim` : tr`Ghim`} onPress={pin} />
+              <Button theme={theme} kind="danger" icon="Trash2" label={tr`Bỏ khỏi Deskby`} onPress={() => setSure(true)} />
+            </>
+          )}
+        </Modal.Content>
+      </Modal>
     </>
   );
 }

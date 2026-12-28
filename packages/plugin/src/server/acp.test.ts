@@ -8067,6 +8067,76 @@ describe("ACP tool call rows", () => {
     }
   });
 
+  it("lists every session store and reopens a session in the store it came from", async () => {
+    const executable = await fakeAcp(`
+const readline = require("node:readline");
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const at = process.argv.indexOf("--store");
+const store = at === -1 ? "own" : process.argv[at + 1];
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  const message = JSON.parse(line);
+  let result;
+  if (message.method === "initialize") {
+    if (store === "broken") process.exit(1);
+    result = {
+      protocolVersion: 1,
+      agentCapabilities: { loadSession: true, sessionCapabilities: { list: {} } },
+    };
+  } else if (message.method === "session/list") {
+    const updatedAt = store === "own" ? "2026-01-01T00:00:00Z" : "2026-02-01T00:00:00Z";
+    result = { sessions: [{ sessionId: "s1", cwd: "/repo", title: store, updatedAt }] };
+  } else if (message.method === "session/load") {
+    const option = { value: store, name: store };
+    result = {
+      configOptions: [
+        { id: "model", name: "Model", category: "model", type: "select", currentValue: store, options: [option] },
+      ],
+    };
+  } else return;
+  send({ jsonrpc: "2.0", id: message.id, result });
+});`);
+    const store = (id: string, exists = true) => ({
+      id,
+      args: ["--store", id],
+      exists: () => exists,
+    });
+    const connection = await runAcpProvider({
+      id: "stores",
+      label: "Stores",
+      command: ["agent"],
+      acpOptions: { extraSessionStores: [store("app"), store("broken"), store("absent", false)] },
+    }).connect({
+      versions: [1],
+      capabilities: ["prompt.message", "session.list", "session.persistence"],
+      launch: { command: process.execPath, args: [executable], env: {} },
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      await connection.send({ type: "sessions", requestId: "list" });
+      const listed = await waitForEvent(events, (event) => event.type === "sessions");
+      const fromApp = { version: 1, data: { sessionId: "s1", store: "app" } };
+      expect(listed).toMatchObject({
+        sessions: [
+          { title: "app", persistence: fromApp },
+          { title: "own", persistence: { version: 1, data: { sessionId: "s1" } } },
+        ],
+      });
+      const input = openInput();
+      input.config.cwd = path.dirname(executable);
+      input.persistence = fromApp;
+      await connection.send(input);
+      expect(await waitForEvent(events, (event) => event.type === "session.opened")).toMatchObject({
+        persistence: fromApp,
+      });
+      expect(await waitForEvent(events, (event) => event.type === "session.config")).toMatchObject({
+        config: { model: "app" },
+      });
+    } finally {
+      await connection.close();
+    }
+  });
+
   it("lists sessions across every page the agent returns", async () => {
     const pages: Record<string, { sessions: unknown[]; nextCursor?: string }> = {
       first: {

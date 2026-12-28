@@ -12,6 +12,18 @@ const TEXT = {
   news: { vi: "Thông báo", en: "Notifications" },
   more: { vi: "Thêm", en: "More" },
   settings: { vi: "Cài đặt", en: "Settings" },
+  cancel: { vi: "Thôi", en: "Cancel" },
+  removeChat: { vi: "Bỏ khỏi Deskby", en: "Remove from Deskby" },
+  removeChatTitle: { vi: "Bỏ chat này khỏi Deskby?", en: "Remove this chat from Deskby?" },
+  removeChatConfirm: { vi: "Bỏ", en: "Remove" },
+  removeChatRunning: {
+    vi: "Agent đang chạy sẽ dừng.",
+    en: "The running agent will stop.",
+  },
+  removeChatNote: {
+    vi: "Phiên gốc trong Claude, Codex và file trên máy không bị đụng tới. Cần lại thì vào Mở phiên cũ để nhập.",
+    en: "The original session in Claude or Codex and the files on disk are not touched. To get it back, import the session again.",
+  },
   badgeSection: { vi: "Thanh điều hướng", en: "Navigation bar" },
   badgeStyle: { vi: "Huy hiệu thông báo", en: "Notification badge" },
   badgeStyleHint: {

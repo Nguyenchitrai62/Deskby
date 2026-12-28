@@ -35,6 +35,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { Shortcut } from "@/components/ui/shortcut";
+import { RemoveChatItem } from "@/deskby-app/remove-chat";
 import { OpenInFileManagerMenuItem } from "@/workspace/open-in-file-manager/menu-item";
 import { resolveSidebarWorkspaceAccessibilityLabel } from "@/components/sidebar/sidebar-workspace-title";
 import { bySizing } from "@/components/ui/control-geometry";
@@ -301,6 +302,13 @@ function SidebarWorkspaceMenuItems({
         >
           {archiveLabel ?? t("sidebar.workspace.actions.archive")}
         </WorkspaceMenuItem>
+      ) : null}
+      {serverId && workspaceId ? (
+        <RemoveChatItem
+          Item={surface === "context" ? ContextMenuItem : DropdownMenuItem}
+          serverId={serverId}
+          workspaceId={workspaceId}
+        />
       ) : null}
     </>
   );

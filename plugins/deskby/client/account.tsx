@@ -42,11 +42,13 @@ export function Account({ theme, state, url, hostId, send, onLeft }: { theme: Th
     try { await work(); if (done) toast.show(done); } catch (e) { toast.error(messageOf(e)); }
     setBusy(false);
   };
+  const canRename = !busy && !!name.trim() && name.trim() !== me.name;
+  const rename = () => { void run(() => send({ type: "renameMe", name }), tr`Đã lưu`); };
   return (
     <>
       <Card theme={theme}>
-        <Field theme={theme} label={tr`Tên của bạn trong các phòng`} autoCapitalize="words" hint={tr`Mã của bạn: #${me.tag}. Phòng chỉ hiện mã khi có người trùng tên.`} value={name} onChangeText={setName} />
-        <View style={{ flexDirection: "row" }}><Button theme={theme} label={tr`Đổi tên`} disabled={busy || !name.trim() || name.trim() === me.name} onPress={() => { void run(() => send({ type: "renameMe", name }), tr`Đã lưu`); }} /></View>
+        <Field theme={theme} label={tr`Tên của bạn trong các phòng`} autoCapitalize="words" hint={tr`Mã của bạn: #${me.tag}. Phòng chỉ hiện mã khi có người trùng tên.`} value={name} onChangeText={setName} onSubmitEditing={() => { if (canRename) rename(); }} />
+        <View style={{ flexDirection: "row" }}><Button theme={theme} label={tr`Đổi tên`} disabled={!canRename} onPress={rename} /></View>
       </Card>
       <Card theme={theme}>
         <T theme={theme} bold>{tr`Thiết bị (${devices.length}/${me.maxDevices})`}</T>

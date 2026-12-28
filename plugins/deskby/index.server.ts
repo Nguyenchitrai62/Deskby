@@ -8,7 +8,7 @@ import { AutoResume } from "./server/resume";
 import { Schedule, type Result } from "./server/schedule";
 import { AppUpdates } from "./server/app-update";
 import { Startup } from "./server/startup";
-import { getUpdate, getUpdatePart, getLook, getWork, lookChanges, saveLook, useLocale, workAct, workChanges, type Look, type Place } from "./shared/work";
+import { getUpdate, getUpdatePart, getLook, getWork, lookChanges, removeChat, saveLook, useLocale, workAct, workChanges, type Look, type Place } from "./shared/work";
 import { act, changes, checkServer, claimDevice, connect, getDevices, getDirectory, getRoom, getRoomFile, getView, register, saveAgent, searchRoom, type Attachment } from "./shared/deskby";
 
 export default function contribute(server: PluginServerContext) {
@@ -166,6 +166,18 @@ export default function contribute(server: PluginServerContext) {
     return [...found.values()].slice(0, 8);
   };
 
+  server.handle(removeChat, async ({ agentId }) => {
+    const place = (await read(agentId))?.workspaceId;
+    if (resume.isWaiting(agentId)) resume.cancel(agentId);
+    await agents.ref(agentId).delete();
+    // Chỗ làm trống thì cất luôn cho khỏi còn một dòng rỗng. Worktree thì để lại, vì cất là xoá thư mục mã.
+    if (!place) return {};
+    const { workspaces, terminals } = server.paseo;
+    const [{ entries }, open, workspace] = await Promise.all([agents.list(), terminals.list({ workspaceId: place }), workspaces.ref(place).refresh()]);
+    const empty = !entries.some((e) => e.agent.workspaceId === place && !e.agent.archivedAt) && !open.entries.length;
+    if (empty && workspace && workspace.workspaceKind !== "worktree") await workspaces.ref(place).archive({ force: true });
+    return {};
+  });
   server.addHook("agent.turn.before", async ({ agent }) => { resume.onTurnStart(agent.id); });
   server.addHook("agent.turn.after", async ({ agent, outcome }) => { resume.onTurnEnd(agent, outcome); });
   server.addHook("agent.archive.after", async ({ agent }) => { if (resume.isWaiting(agent.id)) resume.cancel(agent.id); });

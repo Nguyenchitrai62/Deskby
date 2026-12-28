@@ -1,8 +1,9 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
-import type { ComponentProps, ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { Platform, Pressable, Switch, Text, View, type TextProps } from "react-native";
 import { tr, trText } from "../shared/text.ts";
+import { useReveal } from "./keyboard";
 
 export type Theme = PluginScreenProps["theme"];
 
@@ -15,13 +16,13 @@ export function T({ theme, tone, bold, size = 15, style, ...rest }: { theme: The
   return <Text {...rest} style={[FONT, { color, fontSize: size, lineHeight: Math.round(size * 1.42), fontWeight: bold ? "700" : "400" }, style]} />;
 }
 
-export function Button({ theme, label, icon, onPress, kind = "plain", disabled }: { theme: Theme; label: string; icon?: string; onPress(): void; kind?: "primary" | "plain" | "danger"; disabled?: boolean }) {
+export function Button({ theme, label, icon, onPress, kind = "plain", disabled, grow }: { theme: Theme; label: string; icon?: string; onPress(): void; kind?: "primary" | "plain" | "danger"; disabled?: boolean; grow?: boolean }) {
   const color = kind === "primary" ? theme.colors.accentForeground : kind === "danger" ? theme.colors.statusDanger : theme.colors.foreground;
   return (
     <Pressable
       accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => ({
-        minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16, borderRadius: 12, opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
+        minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16, borderRadius: 12, opacity: disabled ? 0.45 : pressed ? 0.75 : 1, ...(grow && { flexGrow: 1 }),
         backgroundColor: kind === "primary" ? theme.colors.accent : theme.colors.surface2,
       })}
     >
@@ -43,16 +44,26 @@ export function IconButton({ theme, icon, label, onPress, active, filled, disabl
 }
 
 export function Field({ theme, label, hint, ...input }: { theme: Theme; label: string; hint?: string } & ComponentProps<typeof TextInput>) {
+  const box = useRef<View>(null);
+  const reveal = useReveal();
+  // Mật khẩu gõ trên điện thoại rất dễ sai, nên xem lại được.
+  const [shown, setShown] = useState(false);
+  const secret = !!input.secureTextEntry;
   return (
-    <View style={{ gap: 6 }}>
+    <View ref={box} collapsable={false} style={{ gap: 6 }}>
       <T theme={theme} bold size={14}>{label}</T>
+      <View>
       <TextInput
-        accessibilityLabel={label} placeholderTextColor={theme.colors.foregroundMuted} autoCapitalize="none" autoCorrect={false} {...input}
+        accessibilityLabel={label} placeholderTextColor={theme.colors.foregroundMuted} autoCapitalize="none" autoCorrect={false} {...input} secureTextEntry={secret && !shown}
+        onFocus={(e) => { input.onFocus?.(e); reveal?.(box.current); }}
+        onBlur={(e) => { input.onBlur?.(e); reveal?.(null); }}
         style={[FONT, {
           color: theme.colors.foreground, backgroundColor: theme.colors.surface1, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 12, fontSize: 15,
-          paddingHorizontal: 14, paddingVertical: 11, minHeight: input.multiline ? 92 : 46, textAlignVertical: input.multiline ? "top" : "center",
+          paddingLeft: 14, paddingRight: secret ? 50 : 14, paddingVertical: 11, minHeight: input.multiline ? 92 : 46, textAlignVertical: input.multiline ? "top" : "center",
         }]}
       />
+      {secret ? <View style={{ position: "absolute", right: 2, top: 2 }}><IconButton theme={theme} icon={shown ? "EyeOff" : "Eye"} label={shown ? tr`Ẩn mật khẩu` : tr`Hiện mật khẩu`} onPress={() => setShown(!shown)} /></View> : null}
+      </View>
       {hint ? <T theme={theme} tone="muted" size={13}>{hint}</T> : null}
     </View>
   );

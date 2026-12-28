@@ -56,7 +56,18 @@ export interface AcpStream {
 
 export type AcpConnector = () => AcpStream | Promise<AcpStream>;
 
+/**
+ * Another place the agent keeps sessions, read by launching it with more arguments. Its sessions
+ * are listed with the agent's own and reopened with the same arguments.
+ */
+export interface AcpSessionStore {
+  id: string;
+  args: readonly string[];
+  exists(launch: Pick<ProviderLaunch, "args" | "env">): boolean;
+}
+
 export interface AcpOptions {
+  extraSessionStores?: readonly AcpSessionStore[];
   protocol?: "auto" | "v1";
   startupTimeoutMs?: number;
   /** How long Stop waits for an in-flight prompt to settle after `session/cancel` before retiring the process. Defaults to 10_000ms. */

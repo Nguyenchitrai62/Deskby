@@ -1,10 +1,11 @@
 import { useRpc } from "@getpaseo/plugin/client";
-import { Icon, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
+import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { saveAgent, type AgentEngine, type AgentMode, type LocalAgent, type DeskbyState, type Work } from "../shared/deskby";
 import type { Send } from "./data";
+import { FormScroll } from "./keyboard";
 import { Button, Card, Field, IconButton, T, Toggle, messageOf, shortTime, type Theme } from "./ui";
 import { useWork } from "./work-data";
 import { tr, trText } from "../shared/text.ts";
@@ -65,7 +66,7 @@ export function AgentForm({ theme, agent, state, host, openChat, send, onSaved }
   const { me } = state;
   const dead = agent.on && me.agent.state === "dead";
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 16, maxWidth: 680, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
+    <FormScroll contentContainerStyle={{ padding: 16, gap: 16, maxWidth: 680, width: "100%", alignSelf: "center" }}>
       <Card theme={theme} accent={agent.on && !dead}>
         <Toggle theme={theme} label={tr`Agent của tôi`} hint={dead ? tr`Đang nghỉ: ${trText(me.agent.reason ?? "")}` : AGENT_STATUS[agent.status]} value={on} disabled={save.isPending} onChange={(next) => { setOn(next); setSaved(false); save.mutate(next); }} />
         {agent.on ? <T theme={theme} tone="muted" size={13}>{tr`Hôm nay làm xong `}{me.doneToday}{tr` việc. Đã chạy `}{me.runsToday}{tr` trên `}{me.dailyLimit}{tr` lượt cho phép mỗi ngày.`}</T> : <T theme={theme} tone="muted" size={13}>{tr`Bật lên thì agent trả lời thay bạn những việc nhỏ, việc khó mới hỏi bạn.`}</T>}
@@ -131,6 +132,6 @@ export function AgentForm({ theme, agent, state, host, openChat, send, onSaved }
           </Card>
         ))}
       </View>
-    </ScrollView>
+    </FormScroll>
   );
 }

@@ -33,8 +33,6 @@ const kind = z.enum(["android", "windows"]).default("android");
 export const getUpdate = defineRpc({ name: "app.update", permissions, input: z.object({ kind }), output: z.custom<{ latest: AppUpdate | null }>() });
 export const getUpdatePart = defineRpc({ name: "app.part", permissions, input: z.object({ kind, build: z.number(), offset: z.number().int().min(0) }), output: z.object({ data: z.string(), next: z.number() }) });
 
-/** Link ghép cho vào máy với đủ quyền, nên đòi đúng quyền mà Paseo đòi khi ghép thiết bị. */
-
 /** Thông báo đẩy do máy tính soạn, nên máy cần biết điện thoại đang dùng tiếng gì. */
 export const useLocale = defineRpc({ name: "app.locale", permissions, input: z.object({ locale: z.string().max(20) }), output: z.object({}) });
 
@@ -44,6 +42,9 @@ export type Look = z.infer<typeof lookSchema>;
 export const getLook = defineRpc({ name: "look.get", permissions, input: z.object({}), output: z.object({ look: lookSchema.nullable() }) });
 export const saveLook = defineRpc({ name: "look.save", permissions, input: lookSchema, output: z.object({}) });
 export const lookChanges = defineSubscription({ name: "look.changes", permissions, input: z.object({}), event: lookSchema });
+
+/** Bỏ hẳn một chat khỏi Deskby. Phiên gốc của Claude, Codex vẫn còn nên nhập lại được. */
+export const removeChat = defineRpc({ name: "chat.remove", permissions: ["workspace.write"], input: z.object({ agentId: z.string() }), output: z.object({}) });
 
 export const getWork = defineRpc({ name: "work.view", permissions, input: z.object({ places: z.boolean().default(false) }), output: z.custom<WorkView>() });
 export const jobInput = z.object({

@@ -70,12 +70,13 @@ export function FindRooms({ theme, hostId, me, send, onRoom }: { theme: Theme; h
   const join = (r: DirectoryRoom) => run(async () => { if (await enter(me.name, ({ keepName }) => send({ type: "join", roomId: r.id, keepName }), rename)) onRoom(r.id, r.name); });
   const ask = (r: DirectoryRoom) => run(async () => { if (await enter(me.name, ({ keepName }) => send({ type: "askIn", roomId: r.id, note, keepName }), rename)) { setPicked(null); setNote(""); } });
   const error = state.error ? <T theme={theme} tone="danger" size={13} accessibilityRole="alert" style={{ paddingHorizontal: 12 }}>{state.error}</T> : null;
+  const unlock = () => { void run(() => send({ type: "unlock", password })); };
   if (me.locked) return (
     <View style={{ gap: 10, padding: 12 }}>
       <T theme={theme} tone="muted" size={13}>{tr`Bạn vào bằng link mời nên chỉ thấy phòng được mời. Có mật khẩu máy chủ thì nhập để xem các phòng khác.`}</T>
-      <Field theme={theme} label={tr`Mật khẩu máy chủ`} secureTextEntry value={password} onChangeText={setPassword} />
+      <Field theme={theme} label={tr`Mật khẩu máy chủ`} secureTextEntry value={password} onChangeText={setPassword} onSubmitEditing={() => { if (password) unlock(); }} />
       {error}
-      <Button theme={theme} label={tr`Xem các phòng khác`} disabled={state.busy || !password} onPress={() => { void run(() => send({ type: "unlock", password })); }} />
+      <Button theme={theme} label={tr`Xem các phòng khác`} disabled={state.busy || !password} onPress={unlock} />
     </View>
   );
   const rooms = found.data?.rooms ?? [];

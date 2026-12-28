@@ -646,6 +646,8 @@ export interface PaseoAgentHandle {
    */
   commands(options?: PaseoAgentCommandsOptions): Promise<PaseoAgentCommandsResult>;
   archive(): Promise<{ archivedAt: string }>;
+  /** Removes the agent and its history from the host. The provider keeps its own session. */
+  delete(): Promise<void>;
   detach(): Promise<void>;
   subscribe(handler: (update: PaseoAgentUpdate) => void): () => void;
 }
@@ -1574,6 +1576,7 @@ function createAgentHandleFactory(
         }
         return result;
       },
+      delete: () => daemonClient.deleteAgent(id),
       detach: async () => {
         await daemonClient.detachAgent(id);
       },
