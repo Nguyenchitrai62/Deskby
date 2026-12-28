@@ -13,6 +13,7 @@ const ssh = (command, input) => {
   if (r.status !== 0) { console.error(r.stderr); process.exit(1); }
   return r.stdout;
 };
+const put = (name, body) => ssh(`docker exec -i deskby sh -c 'mkdir -p /data/app && cd /data/app && cat > ${name}.moi && mv ${name}.moi ${name}'`, body);
 const APPS = {
   android: { note: "ban-moi.json", name: "deskby.apk" },
   windows: { note: "ban-moi-windows.json", name: "Deskby-Setup.exe" },
@@ -25,7 +26,7 @@ for (const [kind, { note, name }] of Object.entries(APPS)) {
   const body = readFileSync(file);
   const text = JSON.stringify({ ...latest, size: body.length, sha256: createHash("sha256").update(body).digest("hex") });
   // Chép xong mới thay file rồi thay giấy báo. Máy nào lấy đúng lúc đang thay sẽ thấy mã băm không khớp và tự lấy lại.
-  ssh(`mkdir -p ~/src/deskby/data/app && cd ~/src/deskby/data/app && cat > ${name}.moi && mv ${name}.moi ${name}`, body);
-  ssh(`cd ~/src/deskby/data/app && cat > ${note}.moi && mv ${note}.moi ${note}`, text);
+  put(name, body);
+  put(note, text);
   console.log(`Server đang có bản ${latest.build} cho ${kind}`);
 }

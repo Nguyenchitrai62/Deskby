@@ -11,11 +11,9 @@ agent chết thì chuyển tin sang Slack của chủ.
 
 ## Đặt server trên máy chủ
 
-Máy chủ cần Docker và vào được bằng SSH. Chép `noi-bo.example.json` thành `noi-bo.json`, điền tên máy, địa chỉ mọi người mở và cổng, rồi chạy `node tools/dua-server.mjs`.
-Trên máy chủ, thư mục `~/src/deskby` có `.env` (cấu hình), `data/` (dữ liệu phòng), `app/` (mã). Container tự bật lại khi máy khởi động.
+Clone repo trên máy chủ, chép `deskby/.env.example` thành `.env`, đặt mật khẩu rồi `docker compose up -d`. Đầy đủ ở [hosting](../docs/deskby/hosting.md). Mọi cấu hình nằm trong `.env`, dữ liệu nằm trong volume `deskby_data`.
 
-- Khoá Gemini: thêm dòng `GEMINI_API_KEY=` vào `.env` đó rồi chạy `docker compose up -d`.
-- Báo sang Slack khi agent nghỉ: thêm `SLACK_BOT_TOKEN=`.
+- Cập nhật từ máy của bạn: chép `noi-bo.example.json` thành `noi-bo.json`, điền tên máy SSH, rồi `node tools/dua-server.mjs`. Repo phải nằm ở `~/src/deskby` trên máy chủ.
 - Đưa file cài app lên cho mọi người cập nhật: `node tools/dua-app.mjs`. Cài lần đầu ở `<địa chỉ server>/deskby.apk` và `<địa chỉ server>/Deskby-Setup.exe`, chỉ tải được khi cùng mạng.
 - **Mở ra Internet:** làm theo `BAO-MAT.md`. Chưa có HTTPS thì chỉ dùng trong mạng nội bộ.
 
