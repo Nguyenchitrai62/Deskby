@@ -83,7 +83,7 @@ function Rooms({ theme, view, hostId, send, roomId, tab, go, onAdd }: { theme: T
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 8, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
       <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 12, minHeight: 48 }}>
         {/* App Deskby đã ghi "Phòng" ở đầu màn. */}
-        {deskbyApp ? <T theme={theme} tone="muted" size={13} style={{ flex: 1 }}>{state.rooms.length}{tr` phòng`}</T> : <T theme={theme} bold size={17} style={{ flex: 1 }}>{tr`Phòng`}</T>}
+        {deskbyApp ? <T theme={theme} tone="muted" size={13} style={{ flex: 1 }}>{tr`${state.rooms.length} phòng`}</T> : <T theme={theme} bold size={17} style={{ flex: 1 }}>{tr`Phòng`}</T>}
         <IconButton theme={theme} icon="Plus" label={tr`Thêm phòng`} onPress={onAdd} />
       </View>
       {STATUS[view.status] ? <T theme={theme} tone="danger" size={13} style={{ paddingHorizontal: 12, paddingBottom: 8 }}>{STATUS[view.status]}</T> : null}

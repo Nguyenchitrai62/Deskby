@@ -5,7 +5,8 @@ let english = false;
 export const setLocale = (locale: string): void => { english = !locale.toLowerCase().startsWith("vi"); };
 export const isEnglish = (): boolean => english;
 
-const fill = (text: string, values: readonly unknown[]) => text.replace(/\{(\d+)\}/g, (_, i: string) => String(values[Number(i)] ?? ""));
+/** `{1|room|rooms}`: chọn chữ số ít hay số nhiều theo giá trị thứ 1. */
+const fill = (text: string, values: readonly unknown[]) => text.replace(/\{(\d+)\|([^|}]*)\|([^}]*)\}/g, (_, i: string, one: string, many: string) => (Number(values[Number(i)]) === 1 ? one : many)).replace(/\{(\d+)\}/g, (_, i: string) => String(values[Number(i)] ?? ""));
 
 /** Mọi chữ người dùng thấy đều viết dạng tr`Chào ${tên}`. Câu tiếng Việt là khoá, bản tiếng Anh nằm ở en.ts. */
 export function tr(parts: TemplateStringsArray, ...values: unknown[]): string {
