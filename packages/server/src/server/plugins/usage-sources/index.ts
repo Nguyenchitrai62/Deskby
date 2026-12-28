@@ -160,6 +160,9 @@ export interface UsageObservation {
   planLabel?: string;
 }
 
+/** The vendor may still answer with the old numbers right at a reset. */
+const AFTER_RESET_MS = 5_000;
+
 // A failed fetch is retried sooner than a successful one is refreshed, doubling up to the TTL.
 // A failure with `retryAt` is not retried before then.
 const ERROR_RETRY_MS = 30_000;
@@ -1600,6 +1603,14 @@ export class UsageSourceRegistry {
         : retryAt;
       const nextCheck = Math.min(retryAt, graceExpiresAt);
       return Number.isFinite(nextCheck) ? Math.max(0, nextCheck - now) : ttlMs;
+    }
+    if (entry.report.status === "available") {
+      // The numbers are void once a limit resets, so they are not served past that moment.
+      const now = this.now();
+      const resets = (entry.report.windows ?? [])
+        .map(({ resetsAt }) => Date.parse(resetsAt ?? "") + AFTER_RESET_MS - now)
+        .filter((wait) => wait > 0);
+      return Math.min(ttlMs, ...resets);
     }
     if (entry.report.status !== "error") return ttlMs;
     const failures = Math.max(1, this.failures.get(cacheKey) ?? 1);

@@ -3237,6 +3237,39 @@ test("observeUsage promotes an elapsed transient backoff to error without waitin
   expect(announced[0]?.refreshDeferred).toBeUndefined();
 });
 
+test("a report is not served from the cache once one of its limits has reset", async () => {
+  const start = Date.parse("2026-12-07T08:00:00.000Z");
+  let now = start;
+  let fetches = 0;
+  const registry = new UsageSourceRegistry(() => now, 300_000);
+  registry.register({
+    id: "claude",
+    label: "Claude",
+    discover: async () => [{ key: "work", input: "work" }],
+    fetch: async () => {
+      fetches += 1;
+      const resetsAt = new Date(start + (fetches === 1 ? 60_000 : 18_000_000)).toISOString();
+      return {
+        status: "available",
+        windows: [
+          { id: "five_hour", label: "Session", usedPct: fetches === 1 ? 100 : 0, resetsAt },
+        ],
+      };
+    },
+  });
+  await registry.listReports();
+  now = start + 50_000;
+  await registry.listReports();
+  expect(fetches).toBe(1);
+  now = start + 66_000;
+  const [entry] = await registry.listReports();
+  expect(fetches).toBe(2);
+  expect(entry?.report).toMatchObject({ windows: [{ usedPct: 0 }] });
+  now = start + 200_000;
+  await registry.listReports();
+  expect(fetches).toBe(2);
+});
+
 test("grace-deadline timer promotes and announces a sustained error even when no polls or observations arrive", async () => {
   vi.useFakeTimers();
   try {

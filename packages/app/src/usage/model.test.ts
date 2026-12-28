@@ -343,6 +343,23 @@ describe("nextUsagePollDelayMs", () => {
     ).toBe(30_000);
   });
 
+  it("reads a limit again right after it resets, and ignores resets already read", () => {
+    const base = entry({}).report;
+    if (base.status !== "available") throw new Error("expected an available report");
+    const resetsIn = (ms: number): UsageReportEntry => ({
+      ...entry({}),
+      report: {
+        ...base,
+        windows: [{ id: "5h", label: "5h", usedPct: 80, resetsAt: new Date(ms).toISOString() }],
+      },
+    });
+    const at = (reports: UsageReportEntry[]) =>
+      nextUsagePollDelayMs({ ...schedule, reports, updatedAt: 1_000_000, now: 1_000_000 });
+    expect(at([resetsIn(1_060_000)])).toBe(75_000);
+    expect(at([resetsIn(500_000)])).toBe(300_000);
+    expect(at([resetsIn(9_000_000)])).toBe(300_000);
+  });
+
   it("polls a failure that waits on its retry time at that time, not sooner", () => {
     const rateLimited: UsageReportEntry = {
       ...failed,

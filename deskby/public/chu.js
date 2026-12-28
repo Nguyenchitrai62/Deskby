@@ -376,7 +376,7 @@ export const EN = {
   "Tự trả lời": "Reply myself",
   "Thử lại": "Retry",
   "Agent làm lại": "Ask agent again",
-  "Phòng mở": "Open rooms",
+  "Phòng trong máy chủ": "Rooms on this server",
   "Quay lại": "Back",
   "Trả lời": "Reply",
   "Chép": "Copy",

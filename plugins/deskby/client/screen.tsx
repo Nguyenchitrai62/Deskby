@@ -19,7 +19,7 @@ import { pageColor } from "./look";
 const STATUS = { unset: "", get connecting() { return tr`Đang nối server Deskby...`; }, online: "", get offline() { return tr`Mất kết nối server Deskby, đang thử lại...`; }, get denied() { return tr`Máy này không còn trong tài khoản phòng, có thể vừa bị gỡ từ máy khác. Vào lại bằng mã thêm thiết bị hoặc tên mới.`; } };
 type Go = (next: Record<string, string>) => void;
 
-function AddModal({ theme, open, onClose, send, me, onRoom }: { theme: Theme; open: boolean; onClose(): void; send: Send; me: string; onRoom(id: number, name: string): void }) {
+function AddModal({ theme, host, url, open, onClose, send, me, onRoom }: { theme: Theme; host: string; url: string; open: boolean; onClose(): void; send: Send; me: string; onRoom(id: number, name: string): void }) {
   const [name, setName] = useState("");
   const [visibility, setVisibility] = useState<Visibility>("ask");
   const [error, setError] = useState("");
@@ -36,27 +36,26 @@ function AddModal({ theme, open, onClose, send, me, onRoom }: { theme: Theme; op
   return (
     <Modal title={tr`Thêm phòng`} open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <Modal.Content>
-        <Field theme={theme} label={tr`Tạo phòng mới`} placeholder={tr`Ví dụ: Lỗi trang đăng nhập`} autoCapitalize="sentences" value={name} onChangeText={setName} />
+        <Field theme={theme} label={tr`Tạo phòng mới`} placeholder={tr`Ví dụ: Lỗi trang đăng nhập`} autoCapitalize="sentences" value={name} onChangeText={setName} onSubmitEditing={() => { if (name.trim() && !busy) void create(); }} />
         <VisibilityPicker theme={theme} value={visibility} disabled={busy} onChange={setVisibility} />
         {error ? <T theme={theme} tone="danger" size={13} accessibilityRole="alert">{error}</T> : null}
         <Button theme={theme} kind="primary" icon="Plus" label={tr`Tạo phòng`} disabled={!name.trim() || busy} onPress={() => { void create(); }} />
         <View style={{ height: 1, backgroundColor: theme.colors.border, marginVertical: 6 }} />
-        <T theme={theme} bold size={14}>{tr`Có link mời, hoặc mã của máy khác`}</T>
-        <JoinServer theme={theme} myName={me} onDone={(id) => { onClose(); if (id) onRoom(id, ""); }} />
+        <JoinServer theme={theme} host={host} current={url} myName={me} onDone={(id) => { onClose(); if (id) onRoom(id, ""); }} />
       </Modal.Content>
     </Modal>
   );
 }
 
-function Row({ theme, room, waiting, active, muted, onPress, meId }: { theme: Theme; room: RoomRow; waiting: number; active: boolean; muted: boolean; onPress(): void; meId: string }) {
+function Row({ theme, wide, room, waiting, active, muted, onPress, meId }: { theme: Theme; wide: boolean; room: RoomRow; waiting: number; active: boolean; muted: boolean; onPress(): void; meId: string }) {
   const { last } = room;
   const who = !last ? "" : last.role === "agent" ? (last.memberId === meId ? tr`Agent của bạn: ` : tr`Agent của ${last.name}: `) : last.memberId === meId ? tr`Bạn: ` : `${last.name}: `;
   return (
     <Pressable
       accessibilityRole="button" accessibilityLabel={tr`Phòng ${room.name}`} accessibilityState={{ selected: active }} onPress={onPress}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, opacity: room.closed ? 0.6 : 1, backgroundColor: active || pressed ? theme.colors.surface2 : "transparent" })}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: wide ? 8 : 12, paddingVertical: wide ? 7 : 10, borderRadius: wide ? 10 : 14, opacity: room.closed ? 0.6 : 1, backgroundColor: active || pressed ? theme.colors.surface2 : "transparent" })}
     >
-      <Avatar theme={theme} id={`phong-${room.id}`} name={room.name} size={44} />
+      <Avatar theme={theme} id={`phong-${room.id}`} name={room.name} size={wide ? 36 : 44} />
       <View style={{ flex: 1, gap: 1 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <T theme={theme} bold numberOfLines={1} style={{ flexShrink: 1 }}>{room.name}</T>
@@ -76,48 +75,73 @@ function Row({ theme, room, waiting, active, muted, onPress, meId }: { theme: Th
   );
 }
 
-function Rooms({ theme, view, hostId, send, roomId, tab, go, onAdd }: { theme: Theme; view: DeskbyView; hostId: string; send: Send; roomId: number | null; tab?: string; go: Go; onAdd(): void }) {
-  const onAgent = tab === "agent";
-  const state = view.state!;
-  const dead = view.agent.on && state.me.agent.state === "dead";
+/** Agent và tài khoản của mình: ở đáy danh sách trên máy tính, cuối danh sách trên điện thoại. */
+function Mine({ theme, wide, view, tab, go }: { theme: Theme; wide: boolean; view: DeskbyView; tab?: string; go: Go }) {
+  const { me } = view.state!;
+  const dead = view.agent.on && me.agent.state === "dead";
+  const agent = dead ? tr`Đang nghỉ: ${trText(me.agent.reason ?? "")}`
+    : !view.agent.on ? tr`Đang tắt`
+      : view.agent.works.length ? tr`${view.agent.works.length} bản sửa chờ bạn kiểm tra`
+        : `${AGENT_STATUS[view.agent.status]}. ${MODES[view.agent.mode].label}`;
+  const row = (id: string, title: string, label: string, note: string, danger = false) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: tab === id }} onPress={() => go({ tab: id })} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: wide ? 8 : 12, paddingVertical: wide ? 7 : 10, borderRadius: wide ? 10 : 14, backgroundColor: tab === id || pressed ? theme.colors.surface2 : "transparent" })}>
+      <Avatar theme={theme} id={me.id} name={me.name} size={wide ? 36 : 44} bot={id === "agent"} />
+      <View style={{ flex: 1 }}>
+        <T theme={theme} bold numberOfLines={1}>{title}</T>
+        <T theme={theme} tone={danger ? "danger" : "muted"} size={13} numberOfLines={1}>{note}</T>
+      </View>
+      <Icon name="ChevronRight" size={16} color={theme.colors.foregroundMuted} />
+    </Pressable>
+  );
   return (
-    <FormScroll contentContainerStyle={{ padding: 8, paddingBottom: 24 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 12, minHeight: 48 }}>
-        {/* App Deskby đã ghi "Phòng" ở đầu màn. */}
-        {deskbyApp ? <T theme={theme} tone="muted" size={13} style={{ flex: 1 }}>{tr`${state.rooms.length} phòng`}</T> : <T theme={theme} bold size={17} style={{ flex: 1 }}>{tr`Phòng`}</T>}
+    <>
+      {row("agent", tr`Agent của tôi`, tr`Agent của tôi`, agent, dead)}
+      {row("account", me.name, tr`Tài khoản và thiết bị`, view.url.replace(/^https?:\/\//, ""))}
+    </>
+  );
+}
+
+function Rooms({ theme, wide, view, hostId, send, roomId, tab, go, onAdd }: { theme: Theme; wide: boolean; view: DeskbyView; hostId: string; send: Send; roomId: number | null; tab?: string; go: Go; onAdd(): void }) {
+  const state = view.state!;
+  const openRoom = (id: number, name: string) => go({ room: String(id), name });
+  const empty = !state.rooms.length;
+  const mine = <Mine theme={theme} wide={wide} view={view} tab={tab} go={go} />;
+  const cards = (
+    <>
+      {STATUS[view.status] ? <T theme={theme} tone="danger" size={13} style={{ paddingHorizontal: 8 }}>{STATUS[view.status]}</T> : null}
+      {state.links?.map((l) => <DeviceCard key={l.id} theme={theme} request={l} send={send} />)}
+      {state.asks?.map((a) => <AskCard key={a.id} theme={theme} ask={a} send={send} />)}
+    </>
+  );
+  // Chưa ở phòng nào: một cột, nói rõ làm gì tiếp, không chia khung trống.
+  if (empty) return (
+    <FormScroll contentContainerStyle={{ padding: 16, paddingTop: wide ? 48 : 16, paddingBottom: 32, gap: 20, maxWidth: 560, width: "100%", alignSelf: "center" }}>
+      {cards}
+      <View style={{ gap: 6 }}>
+        <T theme={theme} bold size={22}>{tr`Bạn chưa ở phòng nào`}</T>
+        <T theme={theme} tone="muted">{tr`Tạo phòng cho một việc rồi mời người liên quan, hoặc vào một phòng có sẵn bên dưới.`}</T>
+      </View>
+      <View style={{ flexDirection: "row" }}><Button theme={theme} grow={!wide} kind="primary" icon="Plus" label={tr`Tạo phòng hoặc nhập link mời`} onPress={onAdd} /></View>
+      <FindRooms theme={theme} hostId={hostId} me={state.me} send={send} onRoom={openRoom} card />
+      <Card theme={theme} flush>{mine}</Card>
+    </FormScroll>
+  );
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: wide ? 16 : 20, paddingRight: 8, minHeight: 52, ...(wide && { borderBottomWidth: 1, borderColor: theme.colors.border }) }}>
+        <T theme={theme} tone={wide ? undefined : "muted"} bold={wide} size={14} style={{ flex: 1 }}>{tr`${state.rooms.length} phòng`}</T>
         <IconButton theme={theme} icon="Plus" label={tr`Thêm phòng`} onPress={onAdd} />
       </View>
-      {STATUS[view.status] ? <T theme={theme} tone="danger" size={13} style={{ paddingHorizontal: 12, paddingBottom: 8 }}>{STATUS[view.status]}</T> : null}
-      {state.links?.length ? <View style={{ gap: 8, paddingHorizontal: 6, paddingBottom: 8 }}>{state.links.map((l) => <DeviceCard key={l.id} theme={theme} request={l} send={send} />)}</View> : null}
-      {state.asks?.length ? <View style={{ gap: 8, paddingHorizontal: 6, paddingBottom: 8 }}>{state.asks.map((a) => <AskCard key={a.id} theme={theme} ask={a} send={send} />)}</View> : null}
-      {state.rooms.length ? null : (
-        <View style={{ padding: 16, gap: 12 }}>
-          <T theme={theme} tone="muted">{tr`Bạn chưa ở phòng nào. Tạo phòng cho một việc, rồi mời người liên quan vào.`}</T>
-          <Button theme={theme} kind="primary" icon="Plus" label={tr`Thêm phòng`} onPress={onAdd} />
-        </View>
-      )}
-      {state.rooms.map((r) => (
-        <Row key={r.id} theme={theme} room={r} meId={state.me.id} active={r.id === roomId} muted={view.muted.includes(r.id)} waiting={state.inbox.filter((i) => i.room_id === r.id).length} onPress={() => go({ room: String(r.id), name: r.name })} />
-      ))}
-      <FindRooms theme={theme} hostId={hostId} me={state.me} send={send} onRoom={(id, name) => go({ room: String(id), name })} />
-      <View style={{ height: 1, backgroundColor: theme.colors.border, margin: 12 }} />
-      <Pressable accessibilityRole="button" accessibilityLabel={tr`Agent của tôi`} onPress={() => go({ tab: "agent" })} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: onAgent || pressed ? theme.colors.surface2 : "transparent" })}>
-        <Avatar theme={theme} id={state.me.id} name={state.me.name} size={44} bot />
-        <View style={{ flex: 1 }}>
-          <T theme={theme} bold>{tr`Agent của tôi`}</T>
-          <T theme={theme} tone={dead ? "danger" : "muted"} size={13} numberOfLines={1}>{dead ? tr`Đang nghỉ: ${trText(state.me.agent.reason ?? "")}` : view.agent.on ? view.agent.works.length ? tr`${view.agent.works.length} bản sửa chờ bạn kiểm tra` : `${AGENT_STATUS[view.agent.status]}, ${MODES[view.agent.mode].short}` : tr`Đang tắt`}</T>
-        </View>
-        <Icon name="ChevronRight" size={18} color={theme.colors.foregroundMuted} />
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={tr`Tài khoản và thiết bị`} onPress={() => go({ tab: "account" })} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, backgroundColor: tab === "account" || pressed ? theme.colors.surface2 : "transparent" })}>
-        <Avatar theme={theme} id={state.me.id} name={state.me.name} size={44} />
-        <View style={{ flex: 1 }}>
-          <T theme={theme} bold numberOfLines={1}>{state.me.name}</T>
-          <T theme={theme} tone="muted" size={13} numberOfLines={1}>{tr`Tài khoản và thiết bị, ${view.url.replace(/^https?:\/\//, "")}`}</T>
-        </View>
-        <Icon name="ChevronRight" size={18} color={theme.colors.foregroundMuted} />
-      </Pressable>
-    </FormScroll>
+      <FormScroll contentContainerStyle={{ padding: 8, paddingBottom: 24, gap: wide ? 2 : 0 }}>
+        {cards}
+        {state.rooms.map((r) => (
+          <Row key={r.id} theme={theme} wide={wide} room={r} meId={state.me.id} active={r.id === roomId} muted={view.muted.includes(r.id)} waiting={state.inbox.filter((i) => i.room_id === r.id).length} onPress={() => openRoom(r.id, r.name)} />
+        ))}
+        <FindRooms theme={theme} hostId={hostId} me={state.me} send={send} onRoom={openRoom} />
+        {wide ? null : <><View style={{ height: 1, backgroundColor: theme.colors.border, margin: 12 }} />{mine}</>}
+      </FormScroll>
+      {wide ? <View style={{ padding: 8, gap: 2, borderTopWidth: 1, borderColor: theme.colors.border }}>{mine}</View> : null}
+    </View>
   );
 }
 
@@ -152,6 +176,10 @@ export function DeskbyScreen({ theme, host, layout, params, openScreen, navigati
     openScreen({ screenId: "deskby", params: {} });
   }, [roomId, view?.state, roomFailed, openScreen]);
 
+  // Màn rộng mà chưa chọn gì thì mở luôn phòng có tin gần nhất, khỏi để nửa màn trống.
+  const latest = layout.compact || roomId !== null || tab ? undefined : view?.state?.rooms.reduce<RoomRow | undefined>((best, r) => (!best || (r.last?.created ?? r.created) > (best.last?.created ?? best.created) ? r : best), undefined);
+  useEffect(() => { if (latest) openScreen({ screenId: "deskby", params: { room: String(latest.id), name: latest.name } }); }, [latest?.id, openScreen]);
+
   if (!view) return <View style={{ ...page, padding: 20 }}><T theme={theme} tone={deskby.view.error ? "danger" : "muted"}>{deskby.view.error ? messageOf(deskby.view.error) : tr`Đang mở...`}</T></View>;
   if (!view.state || view.status === "denied") {
     return (
@@ -160,24 +188,31 @@ export function DeskbyScreen({ theme, host, layout, params, openScreen, navigati
         <T theme={theme} bold size={20}>{tr`Phòng chung cho người và agent`}</T>
         <T theme={theme} tone={view.status === "denied" || view.status === "offline" ? "danger" : "muted"}>{STATUS[view.status] || tr`Nhờ một việc trong phòng, agent của người phụ trách xem ngay. Phòng nằm trên một máy chủ riêng, nhập địa chỉ để vào.`}</T>
         {view.claiming ? <Claiming theme={theme} name={view.claiming.name} send={deskby.send} />
-          : view.status === "unset" || view.status === "denied" ? <JoinServer key={view.status} theme={theme} url={view.url} onDone={(id) => { void deskby.refresh(); go(id ? { room: String(id) } : {}); }} />
+          : view.status === "unset" || view.status === "denied" ? <JoinServer key={view.status} theme={theme} host={host.label} url={view.url} onDone={(id) => { void deskby.refresh(); go(id ? { room: String(id) } : {}); }} />
           : <Button theme={theme} label={tr`Đổi máy chủ`} onPress={() => { void deskby.send({ type: "leaveServer" }); }} />}
       </FormScroll>
     );
   }
 
   const { state } = view;
-  const list = <Rooms theme={theme} view={view} hostId={host.id} send={deskby.send} roomId={roomId} tab={tab} go={go} onAdd={() => setDialog("add")} />;
+  // Chưa có phòng thì không cần chia hai khung.
+  const single = layout.compact || !state.rooms.length;
+  const list = <Rooms theme={theme} wide={!layout.compact} view={view} hostId={host.id} send={deskby.send} roomId={roomId} tab={tab} go={go} onAdd={() => setDialog("add")} />;
   const room = deskby.room.data;
   const shared = room ? { theme, room, state, send: deskby.send, onClose: () => setDialog(null) } : null;
   const setupAgent = () => { setDialog(null); go({ tab: "agent" }); };
-  const top = (title: string) => (layout.compact ? <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 6, minHeight: 52, borderBottomWidth: 1, borderColor: theme.colors.border }}><IconButton theme={theme} icon={deskbyApp ? "ArrowLeft" : "List"} label={tr`Các phòng`} onPress={() => go({})} /><T theme={theme} bold>{title}</T></View> : null);
+  const top = (title: string) => (
+    <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: single ? 6 : 16, paddingRight: 6, minHeight: 52, borderBottomWidth: 1, borderColor: theme.colors.border }}>
+      {single ? <IconButton theme={theme} icon={deskbyApp ? "ArrowLeft" : "List"} label={tr`Các phòng`} onPress={() => go({})} /> : null}
+      <T theme={theme} bold>{title}</T>
+    </View>
+  );
   const detail = tab === "account" ? (
     <View style={{ flex: 1 }}>
       {top(tr`Tài khoản và thiết bị`)}
       <FormScroll contentContainerStyle={{ padding: 16, gap: 16, maxWidth: 680, width: "100%", alignSelf: "center" }}>
         {view.claiming ? <Claiming theme={theme} name={view.claiming.name} send={deskby.send} /> : null}
-        <Account theme={theme} state={state} url={view.url} hostId={host.id} send={deskby.send} onLeft={() => go({})} />
+        <Account theme={theme} host={host.label} state={state} url={view.url} hostId={host.id} send={deskby.send} onLeft={() => go({})} />
       </FormScroll>
     </View>
   ) : tab === "agent" ? (
@@ -200,13 +235,13 @@ export function DeskbyScreen({ theme, host, layout, params, openScreen, navigati
 
   return (
     <View style={{ ...page, flexDirection: "row" }}>
-      {layout.compact && detail ? null : <View style={layout.compact ? { flex: 1 } : { width: 320, borderRightWidth: 1, borderColor: theme.colors.border }}>{list}</View>}
-      {layout.compact && !detail ? null : (
+      {single && detail ? null : <View style={single ? { flex: 1 } : { width: 300, borderRightWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>{list}</View>}
+      {single && !detail ? null : (
         <View style={{ flex: 1 }}>
-          {detail ?? <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 10 }}><Icon name="MessagesSquare" size={36} color={theme.colors.foregroundMuted} /><T theme={theme} tone="muted">{tr`Chọn một phòng để xem tin`}</T></View>}
+          {detail}
         </View>
       )}
-      <AddModal theme={theme} open={dialog === "add"} onClose={() => setDialog(null)} send={deskby.send} me={state.me.name} onRoom={(id, name) => go({ room: String(id), ...(name && { name }) })} />
+      <AddModal theme={theme} host={host.label} url={view.url} open={dialog === "add"} onClose={() => setDialog(null)} send={deskby.send} me={state.me.name} onRoom={(id, name) => go({ room: String(id), ...(name && { name }) })} />
     </View>
   );
 }

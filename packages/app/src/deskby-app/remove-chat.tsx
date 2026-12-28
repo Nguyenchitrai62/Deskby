@@ -1,4 +1,5 @@
-import Trash2 from "lucide-react-native/icons/trash-2";
+import Trash2 from "lucide-react-native/icons/trash";
+import { router, usePathname } from "expo-router";
 import { useCallback, type ComponentType, type ReactElement, type ReactNode } from "react";
 import { withUnistyles } from "react-native-unistyles";
 import { useToast } from "@/contexts/toast-context";
@@ -6,6 +7,7 @@ import { getHostRuntimeStore } from "@/runtime/host-runtime";
 import { useSessionStore } from "@/stores/session-store";
 import type { Theme } from "@/styles/theme";
 import { confirmDialog } from "@/utils/confirm-dialog";
+import { parseHostWorkspaceRouteFromPathname } from "@/utils/host-routes";
 import { isDeskbyApp } from "./index";
 import { useDeskbyText } from "./text";
 
@@ -42,6 +44,7 @@ export function RemoveChatItem({
   const kind = useSessionStore(
     (state) => state.sessions[serverId]?.workspaces.get(workspaceId)?.workspaceKind,
   );
+  const isOpen = parseHostWorkspaceRouteFromPathname(usePathname())?.workspaceId === workspaceId;
   const remove = useCallback(async () => {
     const agents = agentsIn(serverId, workspaceId);
     const running = agents.some((agent) => agent.status === "running");
@@ -57,10 +60,11 @@ export function RemoveChatItem({
     try {
       for (const agent of agents) await client.deleteAgent(agent.id);
       await client.archiveWorkspace(workspaceId, undefined, { force: true });
+      if (isOpen) router.dismissTo("/new");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
-  }, [serverId, text, toast, workspaceId]);
+  }, [isOpen, serverId, text, toast, workspaceId]);
   const select = useCallback(() => void remove(), [remove]);
   if (!isDeskbyApp() || !kind || kind === "worktree") return null;
   return (

@@ -8,7 +8,8 @@ import { AutoResume } from "./server/resume";
 import { Schedule, type Result } from "./server/schedule";
 import { AppUpdates } from "./server/app-update";
 import { Startup } from "./server/startup";
-import { getUpdate, getUpdatePart, getLook, getWork, lookChanges, removeChat, saveLook, useLocale, workAct, workChanges, type Look, type Place } from "./shared/work";
+import { listFolder as readFolder } from "./server/folders";
+import { getUpdate, getUpdatePart, getLook, getWork, listFolder, lookChanges, removeChat, saveLook, useLocale, workAct, workChanges, type Look, type Place } from "./shared/work";
 import { act, changes, checkServer, claimDevice, connect, getDevices, getDirectory, getRoom, getRoomFile, getView, register, saveAgent, searchRoom, type Attachment } from "./shared/deskby";
 
 export default function contribute(server: PluginServerContext) {
@@ -166,6 +167,10 @@ export default function contribute(server: PluginServerContext) {
     return [...found.values()].slice(0, 8);
   };
 
+  server.handle(listFolder, async ({ path, files }) => {
+    const [view, recent] = await Promise.all([readFolder(path, files), path.trim() ? [] : places()]);
+    return { ...view, recent: [...new Set(recent.map((p) => p.cwd))] };
+  });
   server.handle(removeChat, async ({ agentId }) => {
     const place = (await read(agentId))?.workspaceId;
     if (resume.isWaiting(agentId)) resume.cancel(agentId);
@@ -178,7 +183,6 @@ export default function contribute(server: PluginServerContext) {
     if (empty && workspace && workspace.workspaceKind !== "worktree") await workspaces.ref(place).archive({ force: true });
     return {};
   });
-  server.addHook("agent.turn.before", async ({ agent }) => { resume.onTurnStart(agent.id); });
   server.addHook("agent.turn.after", async ({ agent, outcome }) => { resume.onTurnEnd(agent, outcome); });
   server.addHook("agent.archive.after", async ({ agent }) => { if (resume.isWaiting(agent.id)) resume.cancel(agent.id); });
   const updates = new AppUpdates({ dir: server.dataDir, remote: { get: (path) => link.raw(path) } });

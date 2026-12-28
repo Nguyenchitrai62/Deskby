@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/Nguyenchitrai62/Deskby/actions/workflows/ci.yml"><img src="https://github.com/Nguyenchitrai62/Deskby/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.0.3-20744A" alt="Version 0.0.3"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.0.4-20744A" alt="Version 0.0.4"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License Apache 2.0"></a>
   <img src="https://img.shields.io/badge/Android%20%C2%B7%20Windows%20%C2%B7%20Web-555" alt="Android, Windows and web">
 </p>

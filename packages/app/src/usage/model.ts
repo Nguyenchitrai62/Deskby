@@ -181,12 +181,16 @@ export function applyPushedReport(
   return replaceReport(reports, pushed.id, next);
 }
 
+/** The vendor needs a moment after a reset, and the daemon reads it first. */
+const AFTER_RESET_MS = 15_000;
+
 /**
  * How long until the next poll, counted from the last time the reports were updated rather than
  * from when the poller mounted, so hiding and showing the summary keeps the schedule. A failed
  * report is polled again sooner; the daemon decides when a retry reaches the vendor. A failure
  * that says when to retry, such as a rate limit, is polled at that time and no sooner. A manual
- * report changes only on the user's Refresh and is no reason to poll sooner.
+ * report changes only on the user's Refresh and is no reason to poll sooner. A limit that resets
+ * is read again right after its reset, or the old percentage would stay for minutes.
  */
 export function nextUsagePollDelayMs(input: {
   reports: readonly UsageReportEntry[] | undefined;
@@ -206,6 +210,11 @@ export function nextUsagePollDelayMs(input: {
     } else if (entry.report.status === "available" && entry.refreshDeferred) {
       const waitsUntil = Date.parse(entry.refreshDeferred.retryAt);
       if (waitsUntil > input.now) retryAt = Math.min(retryAt, waitsUntil);
+    }
+    if (entry.report.status !== "available") continue;
+    for (const { resetsAt } of entry.report.windows ?? []) {
+      const readAt = Date.parse(resetsAt ?? "") + AFTER_RESET_MS;
+      if (readAt > input.now) retryAt = Math.min(retryAt, readAt);
     }
   }
   const interval = failed ? input.errorIntervalMs : input.intervalMs;

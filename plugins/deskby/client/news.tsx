@@ -100,7 +100,7 @@ export function NewsScreen({ theme, host, openScreen, navigation }: PluginScreen
   return (
     <ScrollView style={{ flex: 1, backgroundColor: pageColor(theme.colors.surface0) }} contentContainerStyle={{ padding: 14, paddingBottom: 32, gap: 20, maxWidth: 760, width: "100%", alignSelf: "center" }} keyboardShouldPersistTaps="handled">
       <UpdateCard theme={theme} hostId={host.id} />
-      {nothing ? <View style={{ alignItems: "center", gap: 10, paddingVertical: 48 }}><Icon name="CircleCheck" size={32} color={theme.colors.statusSuccess} /><T theme={theme} tone="muted">{tr`Bạn đã xem hết. Không có gì đang chờ.`}</T></View> : null}
+      {nothing ? <Card theme={theme}><View style={{ alignItems: "center", gap: 10, paddingVertical: 28 }}><Icon name="CircleCheck" size={32} color={theme.colors.statusSuccess} /><T theme={theme} tone="muted">{tr`Bạn đã xem hết. Không có gì đang chờ.`}</T></View></Card> : null}
       {needs.length || links.length || asks.length || inbox.length || works.length ? (
         <Section theme={theme} title={tr`Cần bạn`}>
           {needs.map((ref) => <ChatNews key={ref.key} theme={theme} reference={ref} open={open} />)}

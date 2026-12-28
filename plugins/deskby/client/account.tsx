@@ -28,7 +28,7 @@ export function DeviceCard({ theme, request, send }: { theme: Theme; request: De
 }
 
 /** Tên, thiết bị và máy chủ. Mọi thứ ở đây chỉ thuộc phần phòng. */
-export function Account({ theme, state, url, hostId, send, onLeft }: { theme: Theme; state: DeskbyState; url: string; hostId: string; send: Send; onLeft(): void }) {
+export function Account({ theme, host, state, url, hostId, send, onLeft }: { theme: Theme; host: string; state: DeskbyState; url: string; hostId: string; send: Send; onLeft(): void }) {
   const { me } = state;
   const [name, setName] = useState(me.name);
   const [made, setMade] = useState<{ code: string; link: string } | null>(null);
@@ -52,7 +52,7 @@ export function Account({ theme, state, url, hostId, send, onLeft }: { theme: Th
       </Card>
       <Card theme={theme}>
         <T theme={theme} bold>{tr`Thiết bị (${devices.length}/${me.maxDevices})`}</T>
-        <T theme={theme} tone="muted" size={13}>{tr`Mọi máy dưới đây dùng chung tài khoản này. Thấy máy lạ thì gỡ ngay.`}</T>
+        <T theme={theme} tone="muted" size={13}>{tr`Tài khoản này được lưu trên máy ${host}; điện thoại nối vào máy đó dùng chung nên không hiện riêng ở đây. Thấy máy lạ thì gỡ ngay.`}</T>
         {devices.map((d) => (
           <View key={d.id} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 }}>
             <View style={{ flex: 1 }}><T theme={theme} numberOfLines={1}>{d.label}</T><T theme={theme} tone="muted" size={12}>{d.current ? tr`Máy này` : tr`Dùng lần cuối ${shortTime(d.seen)}`}</T></View>
@@ -66,7 +66,7 @@ export function Account({ theme, state, url, hostId, send, onLeft }: { theme: Th
             <T theme={theme} tone="muted" size={13}>{tr`Mã dùng một lần, hết hạn sau 10 phút. Xong quay lại đây bấm đồng ý. Muốn mời người khác thì dùng link mời của phòng, đừng gửi mã này.`}</T>
             <Button theme={theme} icon="Copy" label={tr`Chép link để mở ở máy kia`} onPress={() => { void copyText(made.link).then(() => toast.show(tr`Đã chép link`)); }} />
           </>
-        ) : <Button theme={theme} icon="Plus" label={tr`Thêm thiết bị`} disabled={busy} onPress={() => { void run(async () => { const r = await send({ type: "deviceCode" }); setMade({ code: r.code!, link: r.link! }); }); }} />}
+        ) : <View style={{ flexDirection: "row" }}><Button theme={theme} icon="Plus" label={tr`Thêm thiết bị`} disabled={busy} onPress={() => { void run(async () => { const r = await send({ type: "deviceCode" }); setMade({ code: r.code!, link: r.link! }); }); }} /></View>}
       </Card>
       <Card theme={theme}>
         <T theme={theme} bold>{tr`Máy chủ phòng`}</T>

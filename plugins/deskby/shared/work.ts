@@ -46,6 +46,11 @@ export const lookChanges = defineSubscription({ name: "look.changes", permission
 /** Bỏ hẳn một chat khỏi Deskby. Phiên gốc của Claude, Codex vẫn còn nên nhập lại được. */
 export const removeChat = defineRpc({ name: "chat.remove", permissions: ["workspace.write"], input: z.object({ agentId: z.string() }), output: z.object({}) });
 
+/** `recent`: dự án có chat gần đây, chỉ có ở nơi bắt đầu. */
+export type FolderView = { path: string; parent: string | null; folders: { name: string; path: string }[]; files: { name: string; path: string }[]; recent: string[] };
+/** Xem folder trên máy tính để chọn, khỏi gõ đường dẫn. */
+export const listFolder = defineRpc({ name: "folder.list", permissions, input: z.object({ path: z.string().max(2000), files: z.boolean().default(false) }), output: z.custom<FolderView>() });
+
 export const getWork = defineRpc({ name: "work.view", permissions, input: z.object({ places: z.boolean().default(false) }), output: z.custom<WorkView>() });
 export const jobInput = z.object({
   id: z.string().nullable(), title: z.string().trim().max(120), prompt: z.string().trim().min(1).max(20000), rule: ruleSchema,

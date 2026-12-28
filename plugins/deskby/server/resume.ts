@@ -16,6 +16,7 @@ type Store = { enabled: boolean; waiting: Record<string, ResumeWait> };
 
 export const RESUME_TEXT = "Hạn mức đã mở lại. Làm tiếp việc đang dở từ đúng chỗ vừa dừng, không làm lại phần đã xong.";
 const AFTER_RESET = 60_000; // mở lại đúng phút thì hay còn báo hết
+const RECHECK = 60_000;
 const GUESS = 30 * 60_000; // không đọc được giờ mở lại thì thử mỗi 30 phút
 const MAX_TRIES = 48;
 const MAX_TIMER = 2 ** 31 - 1;
@@ -26,7 +27,6 @@ export class AutoResume {
   private readonly file: string;
   private store: Store;
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
-  private readonly ours = new Set<string>();
   private readonly listeners = new Map<string, ((resumed: boolean) => void)[]>();
 
   constructor(options: Options) {
@@ -54,13 +54,6 @@ export class AutoResume {
   setEnabled(enabled: boolean): void {
     this.store.enabled = enabled;
     if (!enabled) for (const id of Object.keys(this.store.waiting)) this.drop(id, false);
-    this.save();
-  }
-
-  onTurnStart(agentId: string): void {
-    // Người dùng tự nhắn tiếp thì thôi hẹn; lượt do mình bảo chạy thì giữ để đếm số lần.
-    if (this.ours.delete(agentId) || !this.store.waiting[agentId]) return;
-    this.drop(agentId, false);
     this.save();
   }
 
@@ -134,13 +127,14 @@ export class AutoResume {
     try {
       const status = await this.o.agents.status(agentId);
       if (!this.store.waiting[agentId]) return;
-      if (status === null || status === "running" || status === "initializing") { this.drop(agentId, false); this.save(); return; }
-      this.ours.add(agentId);
+      if (status === null) { this.drop(agentId, false); this.save(); return; }
+      // Đang chạy: người dùng đã nhắn tiếp, hoặc một việc nền vừa đánh thức chat. Chạy xong thì hẹn tự bỏ, còn
+      // hết hạn mức nữa thì hẹn lại; chưa rõ thì lát sau xem lại chứ đừng bỏ hẹn.
+      if (status === "running" || status === "initializing") { this.arm(agentId, RECHECK); return; }
       await this.o.agents.send(agentId, RESUME_TEXT);
       this.o.log?.(`Chạy tiếp: ${wait.title}`);
       this.o.notify({ title: tr`Đã chạy tiếp`, body: tr`Hạn mức mở lại, "${wait.title}" đang làm tiếp`, key: `tiep-${agentId}-${wait.at}`, agentId });
     } catch (error) {
-      this.ours.delete(agentId);
       this.o.log?.(`Chưa chạy tiếp được "${wait.title}": ${(error as Error).message}`);
       if (!this.store.waiting[agentId]) return;
       wait.at = this.now() + 5 * 60_000;

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { markdownInputStyles } from "./markdown-input.web";
 import type { PromptEditorProps } from "../prompt/types";
 
 // The prompt editor's stylesheet. Colors arrive as CSS variables set from the caller's appearance,
@@ -35,7 +36,7 @@ const STYLESHEET = `
   color: var(--paseo-prompt-placeholder);
   pointer-events: none;
 }
-`;
+${markdownInputStyles(PROMPT_EDITOR_CLASS)}`;
 
 export function installPromptEditorStyles(): void {
   if (document.getElementById(STYLE_ID)) return;

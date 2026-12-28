@@ -16,18 +16,29 @@ export function T({ theme, tone, bold, size = 15, style, ...rest }: { theme: The
   return <Text {...rest} style={[FONT, { color, fontSize: size, lineHeight: Math.round(size * 1.42), fontWeight: bold ? "700" : "400" }, style]} />;
 }
 
-export function Button({ theme, label, icon, onPress, kind = "plain", disabled, grow }: { theme: Theme; label: string; icon?: string; onPress(): void; kind?: "primary" | "plain" | "danger"; disabled?: boolean; grow?: boolean }) {
+export function Button({ theme, label, icon, onPress, kind = "plain", disabled, grow, small }: { theme: Theme; label: string; icon?: string; onPress(): void; kind?: "primary" | "plain" | "danger"; disabled?: boolean; grow?: boolean; small?: boolean }) {
   const color = kind === "primary" ? theme.colors.accentForeground : kind === "danger" ? theme.colors.statusDanger : theme.colors.foreground;
   return (
     <Pressable
-      accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+      accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} hitSlop={small ? 6 : undefined}
       style={({ pressed }) => ({
-        minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 16, borderRadius: 12, opacity: disabled ? 0.45 : pressed ? 0.75 : 1, ...(grow && { flexGrow: 1 }),
-        backgroundColor: kind === "primary" ? theme.colors.accent : theme.colors.surface2,
+        minHeight: small ? 32 : 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: small ? 6 : 8, paddingHorizontal: small ? 12 : 16, borderRadius: small ? 10 : 12, opacity: disabled ? 0.45 : pressed ? 0.75 : 1, ...(grow && { flexGrow: 1 }),
+        backgroundColor: kind === "primary" ? theme.colors.accent : theme.colors.surface2, borderWidth: 1, borderColor: kind === "primary" ? "transparent" : theme.colors.border,
       })}
     >
-      {icon ? <Icon name={icon} size={17} color={color} /> : null}
-      <T theme={theme} bold size={14} style={{ color }}>{label}</T>
+      {icon ? <Icon name={icon} size={small ? 14 : 17} color={color} /> : null}
+      <T theme={theme} bold size={small ? 13 : 14} style={{ color }}>{label}</T>
+    </Pressable>
+  );
+}
+
+export function Chip({ theme, label, icon, active, role = "button", onPress }: { theme: Theme; label: string; icon?: string; active?: boolean; role?: "button" | "radio" | "checkbox"; onPress(): void }) {
+  const color = active ? theme.colors.accentForeground : theme.colors.foreground;
+  return (
+    <Pressable accessibilityRole={role} accessibilityLabel={label} accessibilityState={role === "button" ? { selected: active } : { checked: active }} onPress={onPress}
+      style={({ pressed }) => ({ minHeight: 36, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, opacity: pressed ? 0.7 : 1, borderColor: active ? theme.colors.accent : theme.colors.border, backgroundColor: active ? theme.colors.accent : theme.colors.surface1 })}>
+      {icon ? <Icon name={icon} size={15} color={color} /> : null}
+      <T theme={theme} size={13} style={{ color }}>{label}</T>
     </Pressable>
   );
 }
@@ -70,7 +81,7 @@ export function Field({ theme, label, hint, ...input }: { theme: Theme; label: s
 }
 
 /** Trên web, núm lúc bật có màu riêng (mặc định xanh ngọc) và không nghe `thumbColor`. */
-const WEB_THUMB = (theme: Theme) => (Platform.OS === "web" ? { activeThumbColor: theme.colors.foreground } : {});
+const WEB_THUMB = (theme: Theme) => (Platform.OS === "web" ? { activeThumbColor: "#fff" } : {});
 
 export function Toggle({ theme, label, hint, value, onChange, disabled }: { theme: Theme; label: string; hint?: string; value: boolean; onChange(next: boolean): void; disabled?: boolean }) {
   return (
@@ -79,13 +90,14 @@ export function Toggle({ theme, label, hint, value, onChange, disabled }: { them
         <T theme={theme}>{label}</T>
         {hint ? <T theme={theme} tone="muted" size={13}>{hint}</T> : null}
       </View>
-      <Switch accessibilityLabel={label} value={value} disabled={disabled} onValueChange={onChange} trackColor={{ true: theme.colors.accent, false: theme.colors.border }} thumbColor={theme.colors.foreground} {...WEB_THUMB(theme)} />
+      <Switch accessibilityLabel={label} value={value} disabled={disabled} onValueChange={onChange} trackColor={{ true: theme.colors.accent, false: theme.colors.foregroundMuted }} thumbColor="#fff" {...WEB_THUMB(theme)} />
     </View>
   );
 }
 
-export function Card({ theme, children, accent }: { theme: Theme; children: ReactNode; accent?: boolean }) {
-  return <View style={{ backgroundColor: theme.colors.surface1, borderColor: accent ? theme.colors.accent : theme.colors.border, borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 }}>{children}</View>;
+/** `flush`: thẻ chứa các dòng bấm được, dòng tự có lề riêng. */
+export function Card({ theme, children, accent, flush }: { theme: Theme; children: ReactNode; accent?: boolean; flush?: boolean }) {
+  return <View style={{ backgroundColor: theme.colors.surface1, borderColor: accent ? theme.colors.accent : theme.colors.border, borderWidth: 1, borderRadius: 16, padding: flush ? 6 : 14, gap: flush ? 2 : 10 }}>{children}</View>;
 }
 
 /** Màu cố định theo tên, để nhìn lướt là biết ai. */

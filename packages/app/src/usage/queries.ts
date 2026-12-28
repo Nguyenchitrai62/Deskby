@@ -333,6 +333,8 @@ export function useAgentUsage(serverId: string, agentId: string): AgentUsageView
     // fetches again; retrying would hold the loading sentence for seconds instead.
     retry: false,
     staleTimeMs: REPORTS_STALE_TIME_MS,
+    // Left open past a reset, the details follow it like the sidebar summary does.
+    refetchInterval: pollDelay,
   });
   useLiveUsageReports(serverId, canReport);
   const { t } = useTranslation();

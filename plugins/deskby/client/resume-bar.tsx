@@ -1,4 +1,5 @@
 import type { PluginChatFooterItemProps } from "@getpaseo/plugin/client";
+import { useAgents } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { View } from "react-native";
 import { Button, Card, T, clock, dayName, messageOf } from "./ui";
@@ -12,7 +13,8 @@ export function ResumeBar({ theme, host, agentId }: PluginChatFooterItemProps) {
   const { view, act } = useWork(host.id);
   const toast = useToast();
   const wait = view?.resume.waiting[agentId];
-  if (!wait) return null;
+  const running = useAgents({ hosts: [host.id], where: (a) => a.id === agentId && a.status === "running" }).length > 0;
+  if (!wait || running) return null;
   const run = (type: "resumeNow" | "resumeCancel") => { act({ type, agentId }).catch((e) => toast.error(messageOf(e))); };
   return (
     <View style={{ paddingVertical: 8 }}>

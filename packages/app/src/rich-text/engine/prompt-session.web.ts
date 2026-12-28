@@ -4,6 +4,8 @@ import type { Node } from "@tiptap/pm/model";
 import { EditorState, type Selection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { StarterKit } from "@tiptap/starter-kit";
+import { isDeskbyApp } from "@/deskby-app";
+import { continueList, MarkdownInput } from "./markdown-input.web";
 import { isImeComposingKeyboardEvent } from "@/utils/keyboard-ime";
 import { readPromptTokens, type PromptToken } from "../internal/grammar";
 import { findTextChange, normalizeLineBreaks, normalizeSelection } from "../prompt/text-change";
@@ -65,7 +67,8 @@ const PROMPT_KIT = StarterKit.configure({
 });
 
 function promptExtensions(host: TokenHost) {
-  return [PROMPT_KIT, EditGrouping, TokenNode, TokenBehavior.configure({ host })];
+  const extensions = [PROMPT_KIT, EditGrouping, TokenNode, TokenBehavior.configure({ host })];
+  return isDeskbyApp() ? [...extensions, MarkdownInput] : extensions;
 }
 
 function readPaste(clipboard: DataTransfer | null): PromptPaste {
@@ -524,6 +527,7 @@ export class PromptSession {
     const isEnterWithoutCommand = press.key === "Enter" && !hasCommandModifier(press);
     if (!isEnterWithoutCommand) return false;
     if (this.props.reserveEnter && !press.shiftKey) return true;
+    if (isDeskbyApp() && continueList(view)) return true;
     return splitBlock(view.state, (transaction) => view.dispatch(transaction.scrollIntoView()));
   }
 

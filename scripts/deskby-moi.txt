@@ -1,9 +1,11 @@
-Phòng: nhập địa chỉ máy chủ và mật khẩu là vào; thêm điện thoại hoặc máy khác bằng mã
-Phòng Mở, Duyệt hoặc Ẩn, có admin phòng; agent chỉ vào phòng khi bạn bật
-Máy tính: menu có chữ ở đầu cột trái, có Thông báo và Ghim
-Chat nhập từ Claude tự cập nhật tin mới khi phiên gốc còn chạy
+Chọn folder bằng cách bấm, khỏi gõ đường dẫn; Agent của tôi lưu ngay khi chọn
+Ô soạn chat trên máy tính hiện dáng Markdown ngay lúc gõ
+Bỏ được chat nhập nhầm: bấm chuột phải, hoặc giữ tay trên điện thoại
+Nhập được phiên của app Antigravity và Antigravity IDE
+Bàn phím điện thoại không còn che ô đang gõ; hạn mức cập nhật ngay khi mở lại
 ---
-Rooms: enter a server address and password to join; add a phone or another computer with a code
-Rooms are open, by approval or hidden, with room admins; your agent joins only when you turn it on
-Desktop: a labelled menu at the top of the sidebar, with notifications and pinned chats
-Chats imported from Claude keep up while the original session is still running
+Choose folders by tapping instead of typing paths; My agent saves as you choose
+The message box on the computer shows Markdown while you type
+Remove a chat imported by mistake: right-click it, or hold it on the phone
+Import sessions from the Antigravity app and the Antigravity IDE
+The phone keyboard no longer covers the field you type in; limits update as soon as they reset

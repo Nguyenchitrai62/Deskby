@@ -9,6 +9,7 @@ import { Deskby } from "../lib/deskby.mjs";
 import { createSlack } from "../lib/slack.mjs";
 import { createApp } from "../server.mjs";
 import { maskResult, shareKnowledge } from "../../plugins/deskby/server/station.mjs";
+import { cleanPath, insidePath, listFolder } from "../../plugins/deskby/server/folders.ts";
 import { DeskbyLink, parseLink, reachOf } from "../../plugins/deskby/server/link.ts";
 
 const until = async (check, ms = 8000) => {
@@ -219,4 +220,20 @@ test("địa chỉ không phải máy chủ Deskby, hoặc máy chủ khác đ�
     await answer({ deskby: true, api: 99 }, /cập nhật Deskby trên máy này/);
     await answer({ deskby: true, api: 1 }, /Nhờ người giữ máy chủ cập nhật/);
   } finally { link.stop(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("chọn folder trên máy: bỏ ngoặc kép, liệt kê, báo rõ khi không có", async (t) => {
+  assert.equal(cleanPath(' "F:\\du-an\\tri thuc" '), "F:\\du-an\\tri thuc");
+  const dir = mkdtempSync(join(tmpdir(), "deskby-folder-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const name of ["b", "a", ".git", "node_modules"]) mkdirSync(join(dir, name));
+  writeFileSync(join(dir, "ghi-chu.md"), "x");
+  const view = await listFolder(`"${dir}"`, true);
+  assert.deepEqual([view.path, view.folders.map((e) => e.name), view.files.map((e) => e.name)], [dir, ["a", "b"], ["ghi-chu.md"]]);
+  assert.deepEqual((await listFolder(dir, false)).files, []);
+  assert.equal(insidePath(dir, join(dir, "a", "x.md")), "a/x.md");
+  assert.equal(insidePath(dir, "a/x.md"), "a/x.md");
+  await assert.rejects(listFolder(join(dir, "khong-co"), false), /Không thấy folder/);
+  const home = await listFolder("", false);
+  assert.ok(home.parent === null && home.folders.length >= 1);
 });

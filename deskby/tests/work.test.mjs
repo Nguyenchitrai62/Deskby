@@ -55,7 +55,6 @@ test("hết hạn mức: hẹn giờ, tới giờ bảo làm tiếp, xong thì t
   const settled = r.settled("a");
   await r.runNow("a");
   assert.deepEqual(sent, [["a", RESUME_TEXT]]);
-  r.onTurnStart("a"); // lượt do mình bảo chạy
   assert.ok(r.isWaiting("a"));
   r.onTurnEnd(chat, { kind: "completed" });
   assert.ok(!r.isWaiting("a"));
@@ -65,7 +64,7 @@ test("hết hạn mức: hẹn giờ, tới giờ bảo làm tiếp, xong thì t
 test("người dùng tự nhắn tiếp, agent con, lỗi khác, hoặc đã tắt: không tự chạy", (t) => {
   const { r } = resumeSetup(t);
   r.onTurnEnd(chat, LIMIT);
-  r.onTurnStart("a");
+  r.onTurnEnd(chat, { kind: "completed" });
   assert.ok(!r.isWaiting("a"));
   r.onTurnEnd({ ...chat, parentAgentId: "me" }, LIMIT);
   r.onTurnEnd(chat, { kind: "failed", error: { message: "Prompt is too long" } });
@@ -80,12 +79,25 @@ test("chạy lại vẫn hết hạn mức thì hẹn tiếp, không báo lặp;
   r.onTurnEnd(chat, LIMIT);
   tick(2 * 36e5);
   await r.runNow("a");
-  r.onTurnStart("a");
   r.onTurnEnd(chat, { kind: "failed", error: { code: "rate_limit", message: "limit" } });
   assert.deepEqual([r.view().waiting.a.tries, r.view().waiting.a.exact], [1, false]);
   assert.equal(notes.filter((n) => n.title === "Hết hạn mức").length, 1);
   const again = new AutoResume(options);
   assert.ok(again.isWaiting("a"));
+});
+
+test("việc nền đánh thức chat lúc chờ hạn mức thì vẫn giữ hẹn", async (t) => {
+  let status = "running";
+  const { r, sent, options, tick } = resumeSetup(t);
+  options.agents.status = async () => status;
+  r.onTurnEnd(chat, LIMIT);
+  tick(2 * 36e5);
+  await r.runNow("a");
+  assert.deepEqual(sent, [], "đang chạy thì không chen vào");
+  assert.ok(r.isWaiting("a"), "nhưng không được quên");
+  status = "idle";
+  await r.runNow("a");
+  assert.equal(sent.length, 1);
 });
 
 test("chat đã cất thì bỏ hẹn, không gửi gì", async (t) => {

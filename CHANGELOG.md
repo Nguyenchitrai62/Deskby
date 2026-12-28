@@ -2,6 +2,31 @@
 
 Deskby has its own version numbers. The Paseo release it is built on is written with each version, and Paseo's own history is in [CHANGELOG.paseo.md](CHANGELOG.paseo.md).
 
+## 0.0.4 - 2026-12-28
+
+Less typing, and the small annoyances of 0.0.3 fixed. Installs over 0.0.3.
+
+### Added
+
+- Choose folders by tapping, from the computer or the phone: recent projects first, then the drives. Pasting a path works too, with or without quotes
+- Markdown shows its shape while you type a message on the computer: bold, code, headings, quotes, lists and code blocks. The text sent is unchanged. Shift+Enter continues a list
+- Remove a chat from Deskby, for example one imported by mistake: right-click it on the computer, hold it on the phone. The original session stays and can be imported again
+- Import sessions from the Antigravity app and the Antigravity IDE, not only from its command line
+- An eye button shows the password you are typing
+
+### Changed
+
+- My agent saves every change at once and shows the common choices first
+- Adding a room while you are on a server only asks for the invite link
+- Rooms on wide screens have a proper list beside the conversation, and the latest room opens by itself
+- Joining a server explains that the room account is kept on the computer, and phones connected to it share it
+
+### Fixed
+
+- The phone keyboard covered the field being typed in
+- Limits kept showing the old percentage for minutes after they had reset
+- A chat waiting for its limit to reset could lose its turn when a background task finished
+
 ## 0.0.3 - 2026-12-28
 
 Rooms now live on a server you run yourself. **Uninstall the old app before installing this version**: internal names changed, so it does not update over 0.0.2. Phones need to scan the QR code again.

@@ -1,12 +1,13 @@
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { saveAgent, type AgentEngine, type AgentMode, type LocalAgent, type DeskbyState, type Work } from "../shared/deskby";
 import type { Send } from "./data";
 import { FormScroll } from "./keyboard";
-import { Button, Card, Field, IconButton, T, Toggle, messageOf, shortTime, type Theme } from "./ui";
+import { FolderModal, nameOf } from "./folder-picker";
+import { Button, Card, Chip, IconButton, T, Toggle, messageOf, shortTime, type Theme } from "./ui";
 import { useWork } from "./work-data";
 import { tr, trText } from "../shared/text.ts";
 
@@ -24,7 +25,6 @@ export const MODES: Record<AgentMode, { short: string; label: string; hint: stri
   ask: { get short() { return tr`hỏi rồi mới sửa`; }, get label() { return tr`Hỏi rồi mới làm`; }, get hint() { return tr`Tìm ra lỗi thì gửi bạn cách sửa. Bạn bấm Cho sửa, agent mới sửa trên nhánh riêng.`; } },
   fix: { get short() { return tr`tự sửa lỗi nhỏ`; }, get label() { return tr`Tự sửa lỗi nhỏ`; }, get hint() { return tr`Sửa luôn trên nhánh riêng, tối đa 5 file và 150 dòng. Lớn hơn thì để bạn xem.`; } },
 };
-const nameOf = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) ?? path;
 
 /** Bản sửa đang chờ: mở chat để kiểm và chạy test, hoặc bỏ. */
 function WorkCard({ theme, work, send, openChat }: { theme: Theme; work: Work; send: Send; openChat?: (agentId: string) => void }) {
@@ -45,52 +45,64 @@ function WorkCard({ theme, work, send, openChat }: { theme: Theme; work: Work; s
   );
 }
 
+type Draft = Pick<LocalAgent, "on" | "engine" | "mode" | "repo" | "repos" | "hidden">;
+const draftOf = ({ on, engine, mode, repo, repos, hidden }: LocalAgent): Draft => ({ on, engine: engine ?? "claude", mode, repo, repos, hidden });
+
+/** Mọi thứ đều chọn bằng cách bấm và lưu ngay, nên không có nút Lưu. */
 export function AgentForm({ theme, agent, state, host, openChat, send, onSaved }: { theme: Theme; agent: LocalAgent; state: DeskbyState; host: { id: string; label: string }; openChat?: (agentId: string) => void; send: Send; onSaved(): void }) {
-  const [engine, setEngine] = useState<AgentEngine>(agent.engine ?? "claude");
-  const [mode, setMode] = useState(agent.mode);
-  const [repos, setRepos] = useState(agent.repos);
-  const [extra, setExtra] = useState("");
+  const [draft, setDraft] = useState(() => draftOf(agent));
+  // Bật tắt từ trong phòng hay từ máy khác thì màn này đổi theo.
+  const known = JSON.stringify(draftOf(agent));
+  useEffect(() => { setDraft(JSON.parse(known) as Draft); }, [known]);
+  const [picking, setPicking] = useState<"repo" | "repos" | "hidden" | null>(null);
+  const [more, setMore] = useState(false);
   const places = useWork(host.id, true).view?.places ?? [];
-  const allRepos = [...new Set([...repos, ...extra.split("\n").map((x) => x.trim()).filter(Boolean)])];
+  const { on, engine, mode, repo, repos, hidden } = draft;
   const choices = [...new Set([...repos, ...agent.repos, ...places.map((p) => p.cwd)])];
-  const [on, setOn] = useState(agent.on);
-  const [repo, setRepo] = useState(agent.repo);
-  const [hidden, setHidden] = useState(agent.hidden.join("\n"));
-  const [saved, setSaved] = useState(false);
   const call = useRpc(saveAgent);
-  const save = useMutation({
-    mutationFn: (next: boolean) => call({ on: next, engine, repo, hidden: hidden.split("\n").map((x) => x.trim()).filter(Boolean), mode, repos: allRepos }),
-    onSuccess: () => { setSaved(true); setRepos(allRepos); setExtra(""); onSaved(); }, onError: () => setOn(agent.on),
-  });
-  const changed = engine !== (agent.engine ?? "claude") || repo !== agent.repo || hidden !== agent.hidden.join("\n") || mode !== agent.mode || allRepos.join("|") !== agent.repos.join("|");
+  const save = useMutation({ mutationFn: (next: Draft) => call(next), onSuccess: () => onSaved(), onError: () => setDraft(draftOf(agent)) });
+  const needsRepo = mode !== "read" && !repos.length;
+  const change = (part: Partial<Draft>) => {
+    const next = { ...draft, ...part };
+    if (next.on && !next.repo) { setPicking("repo"); return; }
+    setDraft(next);
+    // Còn thiếu repo thì đợi chọn xong mới lưu.
+    if (next.on && next.mode !== "read" && !next.repos.length) return;
+    save.mutate(next);
+  };
+  const picked = (path: string) => {
+    if (picking === "repo") change({ repo: path, ...(!agent.repo && { on: true }) });
+    else if (picking === "repos") change({ repos: [...new Set([...repos, path])] });
+    else change({ hidden: [...new Set([...hidden, path.slice(repo.replace(/[\\/]+$/, "").length + 1).replace(/\\/g, "/")])] });
+  };
   const { me } = state;
   const dead = agent.on && me.agent.state === "dead";
   return (
     <FormScroll contentContainerStyle={{ padding: 16, gap: 16, maxWidth: 680, width: "100%", alignSelf: "center" }}>
       <Card theme={theme} accent={agent.on && !dead}>
-        <Toggle theme={theme} label={tr`Agent của tôi`} hint={dead ? tr`Đang nghỉ: ${trText(me.agent.reason ?? "")}` : AGENT_STATUS[agent.status]} value={on} disabled={save.isPending} onChange={(next) => { setOn(next); setSaved(false); save.mutate(next); }} />
+        <Toggle theme={theme} label={tr`Agent của tôi`} hint={dead ? tr`Đang nghỉ: ${trText(me.agent.reason ?? "")}` : AGENT_STATUS[agent.status]} value={on} disabled={save.isPending} onChange={(next) => change({ on: next })} />
         {agent.on ? <T theme={theme} tone="muted" size={13}>{tr`Hôm nay làm xong `}{me.doneToday}{tr` việc. Đã chạy `}{me.runsToday}{tr` trên `}{me.dailyLimit}{tr` lượt cho phép mỗi ngày.`}</T> : <T theme={theme} tone="muted" size={13}>{tr`Bật lên thì agent trả lời thay bạn những việc nhỏ, việc khó mới hỏi bạn.`}</T>}
         {dead ? <Button theme={theme} icon="RotateCcw" label={tr`Gọi agent dậy`} onPress={() => { void send({ type: "wake" }); }} /> : null}
       </Card>
       {agent.works.length ? <View style={{ gap: 8 }}><T theme={theme} bold>{tr`Bản sửa chờ bạn kiểm tra`}</T>{agent.works.map((w) => <WorkCard key={w.jobId} theme={theme} work={w} send={send} openChat={openChat} />)}</View> : null}
+      {save.error ? <T theme={theme} tone="danger" accessibilityRole="alert">{messageOf(save.error)}</T> : null}
       <View style={{ gap: 8 }}>
-        <T theme={theme} bold size={14}>{tr`Agent chạy trên máy`}</T>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {(Object.keys(ENGINES) as AgentEngine[]).map((id) => {
-            const active = engine === id;
-            return (
-              <Pressable key={id} accessibilityRole="radio" accessibilityLabel={ENGINES[id]} accessibilityState={{ checked: active }} onPress={() => { setEngine(id); setSaved(false); }}
-                style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: active ? theme.colors.accent : theme.colors.border, backgroundColor: active ? theme.colors.accent : theme.colors.surface1 }}>
-                <T theme={theme} size={13} style={active ? { color: theme.colors.accentForeground } : undefined}>{ENGINES[id]}</T>
-              </Pressable>
-            );
-          })}
-        </View>
+        <T theme={theme} bold size={14}>{tr`Folder tri thức`}</T>
+        <Pressable accessibilityRole="button" accessibilityLabel={tr`Chọn folder tri thức`} onPress={() => setPicking("repo")}
+          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: theme.colors.border, backgroundColor: pressed ? theme.colors.surface2 : theme.colors.surface1 })}>
+          <Icon name="FolderOpen" size={20} color={theme.colors.foregroundMuted} />
+          <View style={{ flex: 1 }}>
+            <T theme={theme} bold={!!repo} size={14} numberOfLines={1}>{repo ? nameOf(repo) : tr`Chọn folder`}</T>
+            {repo ? <T theme={theme} tone="muted" size={12} numberOfLines={1} ellipsizeMode="middle">{repo}</T> : null}
+          </View>
+          <Icon name="ChevronRight" size={18} color={theme.colors.foregroundMuted} />
+        </Pressable>
+        <T theme={theme} tone="muted" size={13}>{tr`Nằm trên máy ${host.label}. Agent đọc folder này để hiểu việc của bạn. File khoá và .env luôn bị bỏ ra.`}</T>
       </View>
       <View style={{ gap: 8 }}>
         <T theme={theme} bold size={14}>{tr`Agent được làm tới đâu`}</T>
         {(Object.keys(MODES) as AgentMode[]).map((m) => (
-          <Pressable key={m} accessibilityRole="radio" accessibilityLabel={MODES[m].label} accessibilityState={{ checked: mode === m }} onPress={() => { setMode(m); setSaved(false); }}
+          <Pressable key={m} accessibilityRole="radio" accessibilityLabel={MODES[m].label} accessibilityState={{ checked: mode === m }} onPress={() => change({ mode: m })}
             style={{ flexDirection: "row", gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: mode === m ? theme.colors.accent : theme.colors.border, backgroundColor: theme.colors.surface1 }}>
             <Icon name={mode === m ? "CircleCheck" : "Circle"} size={20} color={mode === m ? theme.colors.statusSuccess : theme.colors.foregroundMuted} />
             <View style={{ flex: 1 }}><T theme={theme} bold size={14}>{MODES[m].label}</T><T theme={theme} tone="muted" size={13}>{MODES[m].hint}</T></View>
@@ -101,25 +113,33 @@ export function AgentForm({ theme, agent, state, host, openChat, send, onSaved }
       {mode === "read" ? null : (
         <View style={{ gap: 8 }}>
           <T theme={theme} bold size={14}>{tr`Repo agent được sửa`}</T>
-          <T theme={theme} tone="muted" size={13}>{tr`Người trong phòng hỏi về mã của repo này cũng được trả lời, nên chỉ chọn repo bạn đồng ý cho hỏi.`}</T>
+          <T theme={theme} tone={needsRepo ? "accent" : "muted"} size={13}>{needsRepo ? tr`Chọn ít nhất một repo để dùng chế độ này.` : tr`Người trong phòng hỏi về mã của repo này cũng được trả lời, nên chỉ chọn repo bạn đồng ý cho hỏi.`}</T>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {choices.map((c) => {
-              const active = repos.includes(c);
-              return (
-                <Pressable key={c} accessibilityRole="checkbox" accessibilityLabel={nameOf(c)} accessibilityState={{ checked: active }} onPress={() => { setRepos(active ? repos.filter((r) => r !== c) : [...repos, c]); setSaved(false); }}
-                  style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: active ? theme.colors.accent : theme.colors.border, backgroundColor: active ? theme.colors.accent : theme.colors.surface1 }}>
-                  <T theme={theme} size={13} style={active ? { color: theme.colors.accentForeground } : undefined}>{nameOf(c)}</T>
-                </Pressable>
-              );
-            })}
+            {choices.map((c) => <Chip key={c} theme={theme} role="checkbox" label={nameOf(c)} active={repos.includes(c)} onPress={() => change({ repos: repos.includes(c) ? repos.filter((r) => r !== c) : [...repos, c] })} />)}
+            <Chip theme={theme} icon="FolderOpen" label={tr`Folder khác`} onPress={() => setPicking("repos")} />
           </View>
-          <Field theme={theme} label={tr`Thêm repo khác`} multiline placeholder="D:\du-an\ten-repo" hint={tr`Mỗi dòng một đường dẫn trên máy`} value={extra} onChangeText={(v) => { setExtra(v); setSaved(false); }} />
         </View>
       )}
-      <Field theme={theme} label={tr`Folder tri thức`} placeholder="D:\du-an\tri-thuc" hint={tr`Nằm trên máy ${host.label}. Agent đọc folder này để hiểu việc của bạn. File khoá và .env luôn bị bỏ ra.`} value={repo} onChangeText={(v) => { setRepo(v); setSaved(false); }} />
-      <Field theme={theme} multiline label={tr`Giấu với người trong phòng`} placeholder="kien-thuc/03-ai-lam-gi.md" hint={tr`Mỗi dòng một file hoặc thư mục. Agent không thấy các mục này nên không thể nói ra.`} value={hidden} onChangeText={(v) => { setHidden(v); setSaved(false); }} />
-      {save.error ? <T theme={theme} tone="danger" accessibilityRole="alert">{messageOf(save.error)}</T> : null}
-      <Button theme={theme} kind="primary" label={save.isPending ? tr`Đang lưu` : saved && !changed ? tr`Đã lưu` : tr`Lưu`} disabled={save.isPending || !changed} onPress={() => save.mutate(on)} />
+      <Pressable accessibilityRole="button" accessibilityLabel={tr`Tuỳ chọn thêm`} accessibilityState={{ expanded: more }} onPress={() => setMore(!more)} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 40 }}>
+        <Icon name={more ? "ChevronDown" : "ChevronRight"} size={18} color={theme.colors.foregroundMuted} />
+        <T theme={theme} bold size={14}>{tr`Tuỳ chọn thêm`}</T>
+        <T theme={theme} tone="muted" size={13} numberOfLines={1} style={{ flex: 1 }}>{hidden.length ? tr`${ENGINES[engine]}, giấu ${hidden.length} mục` : ENGINES[engine]}</T>
+      </Pressable>
+      {more ? <>
+        <View style={{ gap: 8 }}>
+          <T theme={theme} bold size={14}>{tr`Agent chạy trên máy`}</T>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{(Object.keys(ENGINES) as AgentEngine[]).map((id) => <Chip key={id} theme={theme} role="radio" label={ENGINES[id]} active={engine === id} onPress={() => change({ engine: id })} />)}</View>
+        </View>
+        <View style={{ gap: 8 }}>
+          <T theme={theme} bold size={14}>{tr`Giấu với người trong phòng`}</T>
+          <T theme={theme} tone="muted" size={13}>{tr`Agent không thấy các mục này nên không thể nói ra.`}</T>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {hidden.map((item) => <Chip key={item} theme={theme} icon="X" label={item} onPress={() => change({ hidden: hidden.filter((h) => h !== item) })} />)}
+            {repo ? <Chip theme={theme} icon="Plus" label={tr`Thêm mục`} onPress={() => setPicking("hidden")} /> : null}
+          </View>
+        </View>
+      </> : null}
+      <FolderModal theme={theme} title={picking === "hidden" ? tr`Chọn mục cần giấu` : picking === "repos" ? tr`Repo agent được sửa` : tr`Agent đọc folder nào?`} open={picking !== null} onClose={() => setPicking(null)} start={picking === "repo" ? repo : ""} within={picking === "hidden" ? repo : undefined} onPick={picked} />
       <View style={{ gap: 8 }}>
         <T theme={theme} bold>{tr`Câu bạn đã dạy (`}{agent.lessons.length})</T>
         {agent.lessons.length ? null : <T theme={theme} tone="muted" size={13}>{tr`Khi trả lời thay agent, bật "Agent nhớ câu này" để lần sau nó tự trả lời.`}</T>}

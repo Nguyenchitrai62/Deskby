@@ -54,7 +54,7 @@ export function AskCard({ theme, ask, send }: { theme: Theme; ask: Ask; send: Se
 }
 
 /** Các phòng khác trong máy chủ mà mình chưa ở trong. */
-export function FindRooms({ theme, hostId, me, send, onRoom }: { theme: Theme; hostId: string; me: DeskbyState["me"]; send: Send; onRoom(id: number, name: string): void }) {
+export function FindRooms({ theme, hostId, me, send, onRoom, card }: { theme: Theme; hostId: string; me: DeskbyState["me"]; send: Send; onRoom(id: number, name: string): void; card?: boolean }) {
   const fetchRooms = useRpc(getDirectory);
   const found = useQuery({ queryKey: ["deskby", hostId, "directory"], queryFn: () => fetchRooms({}), refetchInterval: 20000, retry: false, enabled: !me.locked });
   const [picked, setPicked] = useState<number | null>(null);
@@ -81,26 +81,29 @@ export function FindRooms({ theme, hostId, me, send, onRoom }: { theme: Theme; h
   );
   const rooms = found.data?.rooms ?? [];
   if (!rooms.length) return modal;
-  return (
-    <View style={{ gap: 6 }}>
-      <T theme={theme} tone="muted" bold size={12} style={{ paddingHorizontal: 12, paddingTop: 6 }}>{tr`Các phòng khác trong máy chủ`}</T>
-      {rooms.map((r) => (
-        <View key={r.id} style={{ gap: 10, paddingHorizontal: 12, paddingVertical: 6 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-            <Icon name={VISIBILITY[r.kind].icon} size={20} color={theme.colors.foregroundMuted} />
-            <View style={{ flex: 1 }}><T theme={theme} bold numberOfLines={1}>{r.name}</T><T theme={theme} tone="muted" size={13} numberOfLines={1}>{tr`${r.by}, ${r.people} người`}</T></View>
-            {r.asked ? <Button theme={theme} label={tr`Chờ duyệt, bấm để thôi`} disabled={state.busy} onPress={() => { void run(() => send({ type: "cancelAsk", roomId: r.id })); }} />
-              : r.kind === "open" ? <Button theme={theme} kind="primary" label={tr`Vào`} disabled={state.busy} onPress={() => { void join(r); }} />
-                : <Button theme={theme} label={tr`Xin vào`} disabled={state.busy} onPress={() => { setState({ busy: false, error: "" }); setPicked(picked === r.id ? null : r.id); }} />}
-          </View>
-          {picked === r.id && !r.asked ? (
-            <View style={{ gap: 10 }}>
-              <Field theme={theme} label={tr`Lời nhắn cho admin phòng (không bắt buộc)`} autoCapitalize="sentences" value={note} onChangeText={setNote} />
-              <Button theme={theme} kind="primary" label={tr`Gửi lời xin`} disabled={state.busy} onPress={() => { void ask(r); }} />
-            </View>
-          ) : null}
+  const rows = rooms.map((r) => (
+    <View key={r.id} style={{ gap: 10, paddingHorizontal: 8, paddingVertical: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ width: 36, alignItems: "center" }}><Icon name={VISIBILITY[r.kind].icon} size={18} color={theme.colors.foregroundMuted} /></View>
+        <View style={{ flex: 1 }}><T theme={theme} bold numberOfLines={1}>{r.name}</T><T theme={theme} tone="muted" size={13} numberOfLines={1}>{tr`${r.people} người, ${r.by}`}</T></View>
+        {r.asked ? <Button theme={theme} small label={tr`Đang chờ duyệt`} disabled={state.busy} onPress={() => setPicked(picked === r.id ? null : r.id)} />
+          : r.kind === "open" ? <Button theme={theme} small kind="primary" label={tr`Vào`} disabled={state.busy} onPress={() => { void join(r); }} />
+            : <Button theme={theme} small label={tr`Xin vào`} disabled={state.busy} onPress={() => { setState({ busy: false, error: "" }); setPicked(picked === r.id ? null : r.id); }} />}
+      </View>
+      {picked !== r.id ? null : r.asked ? (
+        <Button theme={theme} label={tr`Thôi, không xin nữa`} disabled={state.busy} onPress={() => { void run(() => send({ type: "cancelAsk", roomId: r.id })); setPicked(null); }} />
+      ) : (
+        <View style={{ gap: 10 }}>
+          <Field theme={theme} label={tr`Lời nhắn cho admin phòng (không bắt buộc)`} autoCapitalize="sentences" value={note} onChangeText={setNote} onSubmitEditing={() => { void ask(r); }} />
+          <Button theme={theme} kind="primary" label={tr`Gửi lời xin`} disabled={state.busy} onPress={() => { void ask(r); }} />
         </View>
-      ))}
+      )}
+    </View>
+  ));
+  return (
+    <View style={{ gap: card ? 8 : 0 }}>
+      <T theme={theme} tone="muted" bold size={12} style={card ? undefined : { paddingHorizontal: 12, paddingTop: 18, paddingBottom: 4 }}>{tr`Phòng khác trong máy chủ`}</T>
+      {card ? <Card theme={theme} flush>{rows}</Card> : rows}
       {error}
       {modal}
     </View>

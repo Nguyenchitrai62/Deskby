@@ -1,12 +1,13 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { deskbyApp } from "./app-update";
 import { Icon, Markdown, Modal, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { WORKDAYS, describeRule, parseRule } from "../shared/rule";
 import type { Job, Place, Rule, Run } from "../shared/work";
 import { useKeyboardSpace } from "./keyboard";
-import { Button, Card, Field, IconButton, T, Toggle, clock, dayName, messageOf, shortTime, type Theme } from "./ui";
+import { Button, Card, Chip, Field, IconButton, T, Toggle, clock, dayName, messageOf, shortTime, type Theme } from "./ui";
+import { FolderBrowser, nameOf } from "./folder-picker";
 import { StartupToggle } from "./settings";
 import { useWork } from "./work-data";
 import { tr, trText } from "../shared/text.ts";
@@ -25,15 +26,6 @@ const examples = () => [tr`Mỗi sáng 8h30 xem log train đêm qua, có lỗi t
 const placeName = (p: Pick<Place, "place" | "provider">) => `${p.place}, ${p.provider.split("/").at(-1)}`;
 const whenNext = (ms: number) => { const day = dayName(ms); return day === tr`Hôm nay` ? tr`${clock(ms)} hôm nay` : dayName(ms - 864e5) === tr`Hôm nay` ? tr`${clock(ms)} ngày mai` : tr`${clock(ms)} ngày ${day}`; };
 
-function Chip({ theme, label, active, onPress }: { theme: Theme; label: string; active?: boolean; onPress(): void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }} onPress={onPress}
-      style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, borderColor: active ? theme.colors.accent : theme.colors.border, backgroundColor: active ? theme.colors.accent : theme.colors.surface1 }}>
-      <T theme={theme} size={13} style={active ? { color: theme.colors.accentForeground } : undefined}>{label}</T>
-    </Pressable>
-  );
-}
-
 const LOOK: Record<Run["status"], { icon: string; tone: "statusSuccess" | "statusWarning" | "statusDanger" | "foregroundMuted"; label: string }> = {
   running: { icon: "Loader", tone: "foregroundMuted", get label() { return tr`Đang chạy`; } }, waiting: { icon: "Clock", tone: "statusWarning", get label() { return tr`Chờ hạn mức`; } }, done: { icon: "CircleCheck", tone: "statusSuccess", get label() { return tr`Xong`; } },
   quiet: { icon: "CircleCheck", tone: "foregroundMuted", get label() { return tr`Không có gì mới`; } }, failed: { icon: "CircleAlert", tone: "statusDanger", get label() { return tr`Lỗi`; } }, asking: { icon: "Hand", tone: "statusWarning", get label() { return tr`Cần bạn`; } },
@@ -45,14 +37,17 @@ function JobEditor({ theme, job, places, open, onClose, act, onSaved }: { theme:
   const [picked, setPicked] = useState<Rule | null>(job?.rule ?? null);
   const [time, setTime] = useState("");
   const [placeIndex, setPlaceIndex] = useState(0);
+  const [other, setOther] = useState("");
+  const [picking, setPicking] = useState(false);
   const [sameChat, setSameChat] = useState(job?.sameChat ?? true);
   const [quiet, setQuiet] = useState(job?.quiet ?? false);
   const [more, setMore] = useState(!!job);
   const [state, setState] = useState({ busy: false, error: "" });
   const all = useMemo(() => {
     const own = job && { cwd: job.cwd, place: job.place, provider: job.provider, modeId: job.modeId };
-    return own ? [own, ...places.filter((p) => p.cwd !== own.cwd || p.provider !== own.provider)] : places;
-  }, [job, places]);
+    const known = own ? [own, ...places.filter((p) => p.cwd !== own.cwd || p.provider !== own.provider)] : places;
+    return other && known[0] ? [{ ...known[0], cwd: other, place: nameOf(other) }, ...known] : known;
+  }, [job, places, other]);
   const heard = useMemo(() => parseRule(prompt), [prompt]);
   const base = picked ?? heard ?? MORNING;
   const typed = /^\s*(\d{1,2})(?:[:h.](\d{2})?)?\s*$/.exec(time);
@@ -83,7 +78,8 @@ function JobEditor({ theme, job, places, open, onClose, act, onSaved }: { theme:
         </View>
         {base.type === "at" ? <Field theme={theme} label={tr`Giờ khác`} placeholder="8:30" keyboardType="numbers-and-punctuation" hint={badTime ? tr`Gõ kiểu 8:30 hoặc 17` : undefined} value={time} onChangeText={setTime} /> : null}
         <T theme={theme} bold size={14}>{tr`Làm ở đâu`}</T>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{all.map((p, i) => <Chip key={`${p.cwd}|${p.provider}`} theme={theme} label={placeName(p)} active={i === placeIndex} onPress={() => setPlaceIndex(i)} />)}</View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{all.map((p, i) => <Chip key={`${p.cwd}|${p.provider}`} theme={theme} label={placeName(p)} active={i === placeIndex} onPress={() => setPlaceIndex(i)} />)}{all.length ? <Chip theme={theme} icon="FolderOpen" label={tr`Folder khác`} onPress={() => setPicking(!picking)} /> : null}</View>
+        {picking ? <FolderBrowser theme={theme} onPick={(path) => { setOther(path); setPlaceIndex(0); setPicking(false); }} /> : null}
         <Toggle theme={theme} label={tr`Nhớ các lần trước`} hint={sameChat ? tr`Chạy nối tiếp trong một chat riêng của lịch này` : tr`Mỗi lần là một chat mới`} value={sameChat} onChange={setSameChat} />
         <Toggle theme={theme} label={tr`Chỉ báo khi có chuyện`} hint={tr`Không có gì đáng chú ý thì im lặng`} value={quiet} onChange={setQuiet} />
         </> : <Button theme={theme} icon="SlidersHorizontal" label={tr`Đổi giờ, nơi làm, cách báo`} onPress={() => setMore(true)} />}
@@ -157,11 +153,15 @@ export function ScheduleScreen({ theme, host, layout, params, openScreen, naviga
   const go = (next: Record<string, string>) => openScreen({ screenId: "lich", params: next });
   const openChat = navigation ? (agentId: string) => navigation.openAgent({ agentId, serverId: host.id }) : undefined;
   const toast = useToast();
+  // Màn rộng thì mở sẵn lịch sắp chạy nhất, khỏi để nửa màn trống.
+  const next = layout.compact || params.job ? undefined : view?.jobs.reduce<Job | undefined>((best, j) => (!best || Number(j.enabled) > Number(best.enabled) || (j.enabled === best.enabled && (j.nextAt ?? Infinity) < (best.nextAt ?? Infinity)) ? j : best), undefined);
+  useEffect(() => { if (next) go({ job: next.id, name: next.title }); }, [next?.id]);
   if (!view) return <View style={{ flex: 1, padding: 20, backgroundColor: pageColor(theme.colors.surface0) }}><T theme={theme} tone={error ? "danger" : "muted"}>{error ? messageOf(error) : tr`Đang mở...`}</T></View>;
   const job = view.jobs.find((j) => j.id === params.job);
   const waits = Object.entries(view.resume.waiting);
+  const single = !view.jobs.length;
   const list = (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 8, paddingBottom: 24, gap: 2 }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={single ? { padding: 16, paddingTop: layout.compact ? 16 : 48, paddingBottom: 32, gap: 20, maxWidth: 560, width: "100%", alignSelf: "center" } : { padding: 8, paddingBottom: 24, gap: 2 }}>
       {view.jobs.length ? (
         <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 12, minHeight: 48 }}>
           <T theme={theme} tone="muted" size={13} style={{ flex: 1 }}>{view.jobs.filter((j) => j.enabled).length}{tr` lịch đang bật`}</T>
@@ -181,23 +181,26 @@ export function ScheduleScreen({ theme, host, layout, params, openScreen, naviga
         </View>
       ))}
       {view.jobs.length ? null : (
-        <View style={{ padding: 12, gap: 12 }}>
-          <T theme={theme} tone="muted">{tr`Viết một câu, agent tự làm đúng giờ và để kết quả ở đây.`}</T>
-          <Button theme={theme} kind="primary" icon="Plus" label={tr`Tạo lịch đầu tiên`} onPress={() => setEditing({ job: null, key: Date.now() })} />
-        </View>
+        <>
+          <View style={{ gap: 6 }}>
+            <T theme={theme} bold size={22}>{tr`Giao việc theo giờ`}</T>
+            <T theme={theme} tone="muted">{tr`Viết một câu, agent tự làm đúng giờ và để kết quả ở đây.`}</T>
+          </View>
+          <View style={{ flexDirection: "row" }}><Button theme={theme} grow={layout.compact} kind="primary" icon="Plus" label={tr`Tạo lịch đầu tiên`} onPress={() => setEditing({ job: null, key: Date.now() })} /></View>
+        </>
       )}
       {[...view.jobs].sort((a, b) => Number(b.enabled) - Number(a.enabled) || (a.nextAt ?? 0) - (b.nextAt ?? 0)).map((j) => <JobRow key={j.id} theme={theme} job={j} active={j.id === job?.id} onPress={() => go({ job: j.id, name: j.title })} />)}
-      <View style={{ paddingHorizontal: 12, paddingTop: 16, gap: 14 }}>
+      <View style={{ paddingHorizontal: single ? 0 : 4, paddingTop: single ? 0 : 16 }}><Card theme={theme}>
         <Toggle theme={theme} label={tr`Tự chạy tiếp khi hết hạn mức`} hint={tr`Áp dụng cho mọi chat trên máy này`} value={view.resume.enabled} onChange={(enabled) => { void act({ type: "autoResume", enabled }); }} />
         <StartupToggle theme={theme} hostId={host.id} />
-      </View>
+      </Card></View>
     </ScrollView>
   );
   const detail = job ? <JobDetail key={job.id} theme={theme} job={job} act={act} openChat={openChat} onEdit={() => setEditing({ job, key: Date.now() })} onBack={layout.compact ? () => go({}) : undefined} /> : null;
   return (
     <View ref={frame} collapsable={false} style={{ flex: 1, flexDirection: "row", backgroundColor: pageColor(theme.colors.surface0), paddingBottom: space }}>
-      {layout.compact && detail ? null : <View style={layout.compact ? { flex: 1 } : { width: 340, borderRightWidth: 1, borderColor: theme.colors.border }}>{list}</View>}
-      {layout.compact && !detail ? null : <View style={{ flex: 1 }}>{detail ?? <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><T theme={theme} tone="muted">{tr`Chọn một lịch để xem kết quả`}</T></View>}</View>}
+      {(layout.compact || single) && detail ? null : <View style={layout.compact || single ? { flex: 1 } : { width: 300, borderRightWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.surface1 }}>{list}</View>}
+      {detail ? <View style={{ flex: 1 }}>{detail}</View> : null}
       {editing ? <JobEditor key={editing.key} theme={theme} job={editing.job} places={view.places} open onClose={() => setEditing(null)} act={act} onSaved={(id) => go({ job: id })} /> : null}
     </View>
   );

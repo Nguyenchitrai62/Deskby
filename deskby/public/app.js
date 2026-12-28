@@ -432,7 +432,7 @@ function sideBar() {
     h("span", { cls: "grow" }, h("b", {}, r.name), h("span", { cls: "muted" }, r.last ? (r.last.role === "system" ? trText(r.last.text) : (r.last.text || tr`Ảnh đính kèm`)) : tr`Chưa có tin`)),
     r.id !== page && unreadBadge(r.unread));
   const pendingCount = state.inbox.length + state.asks.length + (state.links?.length ?? 0);
-  const homeTitle = state.me.webOnly ? tr`Phòng mở` : tr`Chờ bạn quyết`;
+  const homeTitle = state.me.webOnly ? tr`Phòng trong máy chủ` : tr`Chờ bạn quyết`;
   const q = fold(roomFilter.trim());
   const matches = (r) => !q || fold(r.name).includes(q);
   const active = state.rooms.filter((r) => !r.closed && matches(r));
@@ -755,7 +755,7 @@ function roomPage() {
       h("button", { type: "button", cls: "msg-act", onclick: act(async () => { await api(`rooms/${roomId}/messages/${m.id}/pin`, { pinned: !m.pinned }); await refresh(); }) }, m.pinned ? tr`Bỏ ghim` : tr`Ghim`),
       m.text && h("button", { type: "button", cls: "msg-act", onclick: act(async () => { await navigator.clipboard.writeText(m.text); toast(tr`Đã chép`); }) }, tr`Chép`),
       (isMine || isAdmin) && h("button", { type: "button", cls: "msg-act", onclick: () => openDialog(tr`Xoá tin này?`, h("p", {}, tr`Tin và ảnh bị xoá hẳn với mọi người, không lấy lại được.`), tr`Xoá tin`, async () => { await api(`rooms/${roomId}/messages/${m.id}/delete`, {}); await refresh(); }) }, tr`Xoá`));
-    messages.push(h("article", { cls: `msg ${m.role}${isMine ? " mine" : ""}${first ? " first" : ""}`, "data-msg-id": String(m.id) },
+    messages.push(h("article", { cls: `msg ${m.role}${isMine ? " mine" : ""}${first ? " first" : ""}`, "data-msg-id": String(m.id), tabindex: "-1" },
       avatar,
       h("div", { cls: "bubble-col" },
         first && h("p", { cls: "who" }, h("b", {}, senderLabel), ` · ${clockOnly(m.created)}`, m.pinned && h("span", { cls: "pin-tag" }, tr`Đã ghim`)),
@@ -1004,7 +1004,7 @@ function jobCard(j, { inRoom = false } = {}) {
 
 function inboxPage() {
   const cards = [...linkCards(), ...askCards(), ...state.inbox.map((j) => jobCard(j))];
-  const title = state.me.webOnly ? tr`Phòng mở` : tr`Chờ bạn quyết`;
+  const title = state.me.webOnly ? tr`Phòng trong máy chủ` : tr`Chờ bạn quyết`;
   const emptyBox = state.me.webOnly
     ? (!around.length && h("div", { cls: "empty" }, h("h2", {}, state.rooms.length ? tr`Chọn một phòng bên trái` : tr`Chưa có phòng nào đang mở`), h("p", { cls: "muted" }, state.rooms.length ? tr`Chọn phòng ở thanh bên để trò chuyện và hỏi agent của đồng nghiệp.` : tr`Khi có phòng mới trong máy chủ, phòng sẽ hiện ở đây để bạn vào.`)))
     : h("div", { cls: "empty" }, h("h2", {}, tr`Không có gì chờ bạn`), h("p", { cls: "muted" }, state.me.doneToday ? tr`Hôm nay agent của bạn đã tự xong ${state.me.doneToday} việc.` : tr`Việc nào agent không tự quyết được sẽ hiện ở đây.`));

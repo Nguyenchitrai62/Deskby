@@ -1,3 +1,5 @@
+import { timeWords } from "@/deskby-app/time-words";
+
 /**
  * How often a relative label can change, which is all a caller needs to know to keep it honest.
  * `static` means it never will again.
@@ -63,9 +65,10 @@ function describeAge(date: Date, now: Date): Age {
  */
 export function describeTimeAgo(date: Date, now: Date = new Date()): RelativeTimeLabel {
   const age = describeAge(date, now);
-  if (age.kind === "now") return { label: "just now", resolution: age.resolution };
-  if (age.kind === "elapsed") return { label: `${age.value} ago`, resolution: age.resolution };
-  return { label: age.value, resolution: age.resolution };
+  if (age.kind === "now") return { label: timeWords("just now"), resolution: age.resolution };
+  if (age.kind === "elapsed")
+    return { label: timeWords(`${age.value} ago`), resolution: age.resolution };
+  return { label: timeWords(age.value), resolution: age.resolution };
 }
 
 export function formatTimeAgo(date: Date, now: Date = new Date()): string {
@@ -79,8 +82,8 @@ export function formatTimeAgo(date: Date, now: Date = new Date()): string {
  */
 export function describeCompactTimeAgo(date: Date, now: Date = new Date()): RelativeTimeLabel {
   const age = describeAge(date, now);
-  if (age.kind === "now") return { label: "now", resolution: age.resolution };
-  return { label: age.value, resolution: age.resolution };
+  if (age.kind === "now") return { label: timeWords("now"), resolution: age.resolution };
+  return { label: timeWords(age.value), resolution: age.resolution };
 }
 
 export function formatCompactTimeAgo(date: Date, now: Date = new Date()): string {
@@ -92,8 +95,9 @@ export function formatCompactTimeAgo(date: Date, now: Date = new Date()): string
  * "now" → "just now", "5m" → "5m ago", "Jan 15" stays a date.
  */
 export function formatCompactTimeAgoAsProse(label: string): string {
-  if (label === "now") return "just now";
-  if (/^\d/.test(label)) return `${label} ago`;
+  if (label === "now") return timeWords("just now");
+  if (/^\d+ (phút|giờ|ngày)$/.test(label)) return `${label} trước`;
+  if (/^\d+[mhd]$/.test(label)) return `${label} ago`;
   return label;
 }
 

@@ -3,6 +3,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import type { AgentEngine, AgentMode, Device, DeviceLook, DirectoryRoom, Found, InboxItem, Lesson, LocalAgent, Message, DeskbyState, Room, View, Work } from "../shared/deskby";
 import { Builder } from "./builder.mjs";
+import { cleanPath, insidePath } from "./folders.ts";
 import { readJson, writeJson } from "./json-file.ts";
 import { readEvents } from "./sse.mjs";
 import { runStation, shareKnowledge } from "./station.mjs";
@@ -231,6 +232,9 @@ export class DeskbyLink {
 
   async saveAgent(input: Pick<Config["agent"], "on" | "repo" | "hidden"> & Partial<Config["agent"]>): Promise<void> {
     const agent = { ...EMPTY.agent, ...input };
+    agent.repo = cleanPath(agent.repo);
+    agent.repos = agent.repos.map(cleanPath);
+    agent.hidden = agent.hidden.map((item) => insidePath(agent.repo, item));
     if (agent.on) {
       if (!agent.repo || !statSync(agent.repo, { throwIfNoEntry: false })?.isDirectory()) throw new Error("Không thấy folder tri thức này trên máy");
       shareKnowledge(agent.repo, ["."], this.workdir, agent.hidden); // Sai mục cần giấu thì báo ngay lúc lưu.

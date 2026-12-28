@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { saveAgent, type LocalAgent, type Room } from "../shared/deskby";
 import type { Send } from "./data";
-import { Button, Field, T, messageOf, type Theme } from "./ui";
+import { FolderBrowser } from "./folder-picker";
+import { Button, T, messageOf, type Theme } from "./ui";
 import { tr } from "../shared/text.ts";
 
 /**
@@ -13,11 +14,11 @@ import { tr } from "../shared/text.ts";
  */
 export function useAgentSwitch(theme: Theme, room: Room, agent: LocalAgent, send: Send, onSetup: () => void) {
   const [busy, setBusy] = useState(false);
-  const [folder, setFolder] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const save = useRpc(saveAgent);
   const toast = useToast();
   const set = async (joined: boolean, repo = agent.repo): Promise<boolean> => {
-    if (joined && !agent.on && !repo) { setFolder(""); return false; }
+    if (joined && !agent.on && !repo) { setAsking(true); return false; }
     setBusy(true);
     try {
       if (joined && !agent.on) await save({ on: true, engine: agent.engine, repo, hidden: agent.hidden, mode: agent.mode, repos: agent.repos });
@@ -27,11 +28,11 @@ export function useAgentSwitch(theme: Theme, room: Room, agent: LocalAgent, send
     } catch (e) { toast.error(messageOf(e)); return false; } finally { setBusy(false); }
   };
   const setup = (
-    <Modal title={tr`Agent đọc folder nào?`} open={folder !== null} onOpenChange={(open) => { if (!open) setFolder(null); }}>
+    <Modal title={tr`Agent đọc folder nào?`} open={asking} onOpenChange={setAsking}>
       <Modal.Content>
-        <Field theme={theme} label={tr`Folder tri thức`} placeholder="D:\\du-an\\tri-thuc" hint={tr`Đường dẫn trên máy tính của bạn. Agent đọc folder này để trả lời, người trong phòng hỏi được nội dung trong đó. File khoá và .env luôn bị bỏ ra.`} value={folder ?? ""} onChangeText={setFolder} />
-        <Button theme={theme} kind="primary" icon="Bot" label={tr`Bật agent`} disabled={busy || !folder?.trim()} onPress={() => { void set(true, folder!.trim()).then((ok) => { if (ok) setFolder(null); }); }} />
-        <Button theme={theme} label={tr`Chỉnh kỹ hơn`} onPress={() => { setFolder(null); onSetup(); }} />
+        <T theme={theme} tone="muted" size={13}>{tr`Agent đọc folder này để trả lời, người trong phòng hỏi được nội dung trong đó. File khoá và .env luôn bị bỏ ra.`}</T>
+        {asking ? <FolderBrowser theme={theme} busy={busy} action={tr`Bật với`} onPick={(path) => { void set(true, path).then((ok) => { if (ok) setAsking(false); }); }} /> : null}
+        <Button theme={theme} label={tr`Chỉnh kỹ hơn`} onPress={() => { setAsking(false); onSetup(); }} />
       </Modal.Content>
     </Modal>
   );
@@ -57,8 +58,8 @@ export function AgentHint({ theme, control }: { theme: Theme; control: Switch })
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: theme.colors.surface1, borderBottomWidth: 1, borderColor: theme.colors.border }}>
       <T theme={theme} size={13} style={{ flexGrow: 1 }}>{tr`Agent của bạn chưa ở trong phòng này.`}</T>
-      <Button theme={theme} kind="primary" label={tr`Bật`} disabled={control.busy} onPress={() => { void control.set(true); }} />
-      <Button theme={theme} label={tr`Để sau`} disabled={control.busy} onPress={() => { void control.set(false); }} />
+      <Button theme={theme} small kind="primary" label={tr`Bật`} disabled={control.busy} onPress={() => { void control.set(true); }} />
+      <Button theme={theme} small label={tr`Để sau`} disabled={control.busy} onPress={() => { void control.set(false); }} />
     </View>
   );
 }
