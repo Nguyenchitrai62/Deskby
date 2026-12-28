@@ -9,7 +9,7 @@ import { Deskby } from "../lib/deskby.mjs";
 import { createSlack } from "../lib/slack.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const dbPath = process.env.DESKBY_DB || join(ROOT, "data", "deskby.db");
+const dbPath = process.env.DESKBY_DB || join(process.env.DESKBY_DATA || join(ROOT, "data"), "deskby.db");
 const deskby = new Deskby({ db: openDb(dbPath), slack: createSlack() });
 
 try {

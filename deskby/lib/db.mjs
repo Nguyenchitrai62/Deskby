@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS bans (room_id INTEGER NOT NULL, member_id TEXT NOT NU
 CREATE TABLE IF NOT EXISTS mutes (room_id INTEGER NOT NULL, member_id TEXT NOT NULL, PRIMARY KEY (room_id, member_id));
 CREATE TABLE IF NOT EXISTS links (
   id INTEGER PRIMARY KEY, code_hash TEXT UNIQUE, member_id TEXT NOT NULL, expires INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'code',
-  claim_hash TEXT UNIQUE, label TEXT, app INTEGER NOT NULL DEFAULT 0, other_id TEXT, keep TEXT);
+  claim_hash TEXT UNIQUE, label TEXT, app INTEGER NOT NULL DEFAULT 0, other_id TEXT, keep TEXT, approved INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS messages_room ON messages (room_id, id);
 CREATE INDEX IF NOT EXISTS jobs_owner ON jobs (owner_id, status);
 `;

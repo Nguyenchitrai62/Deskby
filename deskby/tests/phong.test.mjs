@@ -369,3 +369,18 @@ test("qua HTTP: hỏi máy chủ, sai mật khẩu nhiều lần thì chặn, l�
   for (let i = 0; i < 10; i++) assert.equal((await call("/api/register", { name: "B", serverPassword: "x" })).status, 403);
   assert.equal((await call("/api/register", { name: "B", serverPassword: "mo-cua" })).status, 429);
 });
+
+test("mất hết thiết bị: người giữ máy chủ cấp mã, máy mới vào luôn, giữ quyền và phòng", () => {
+  const { o, join } = setup();
+  const an = join("An");
+  for (let i = 1; i < MAX_DEVICES; i += 1) o.openSession(an);
+  const room = o.createRoom(an, "Dự án");
+  const { code: k } = o.createDeviceCode(an, { approved: true });
+  const { claim } = o.claimDevice({ code: k });
+  const { token } = o.deviceStatus(claim);
+  assert.equal(o.memberBySession(token).id, an);
+  assert.equal(o.memberBySession(token).admin, 1);
+  assert.equal(o.devices(an).length, MAX_DEVICES);
+  assert.ok(o.viewRoom(an, typeof room === "object" ? room.id : room));
+  assert.equal(code(() => o.claimDevice({ code: k })), 410, "mã dùng một lần");
+});

@@ -60,4 +60,11 @@ Then check it from your network: `node deskby/tools/thu-bao-mat.mjs http://<serv
 
 ## Accounts
 
-An account belongs to the devices signed in to it, five at most, and does not expire. To add a device, enter the one-time code shown on the old device, then approve it there. Losing every device means losing the account, unless it has a personal password.
+An account belongs to the devices signed in to it, five at most, and does not expire. To add a device, enter the one-time code shown on the old device, then approve it there.
+
+Someone who lost every device gets back in with your help. This lists the accounts, and with an account's id it prints a code that works once within ten minutes. In Deskby, enter the server address, say that you have used rooms from another device, and type the code:
+
+```bash
+docker compose exec deskby node tools/lay-lai-tai-khoan.mjs
+docker compose exec deskby node tools/lay-lai-tai-khoan.mjs <id>
+```

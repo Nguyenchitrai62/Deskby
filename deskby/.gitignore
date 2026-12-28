@@ -10,3 +10,4 @@ truc/viec.*
 truc/tra-loi.json
 
 app/*/node_modules/
+compose.override.yaml

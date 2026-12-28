@@ -1,9 +1,10 @@
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDb } from "../lib/db.mjs";
 import { Deskby } from "../lib/deskby.mjs";
 
 const [id, name, slackId, skills] = process.argv.slice(2);
-const db = openDb(fileURLToPath(new URL("../data/deskby.db", import.meta.url)));
+const db = openDb(join(process.env.DESKBY_DATA || fileURLToPath(new URL("../data", import.meta.url)), "deskby.db"));
 const deskby = new Deskby({ db, slack: { send: async () => "simulated" } });
 const first = !db.get("SELECT 1 FROM members");
 try {

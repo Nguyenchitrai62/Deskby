@@ -282,12 +282,14 @@ export class Deskby extends EventEmitter {
   // ---- Thêm thiết bị, và gộp hai tài khoản của cùng một người ----
 
   /** Mã dùng một lần để một máy khác vào cùng tài khoản. Tạo mã mới thì mã cũ thôi dùng được. */
-  createDeviceCode(memberId) {
+  /** `approved`: người giữ máy chủ cấp cho ai mất hết thiết bị, nên không chờ máy cũ đồng ý. */
+  createDeviceCode(memberId, { approved = false } = {}) {
+    this.#member(memberId);
     this.db.run("DELETE FROM links WHERE member_id = ? AND status = 'code'", memberId);
     this.db.run("DELETE FROM links WHERE expires < ?", this.now() - DEVICE_CODE_MS);
     const code = newDeviceCode();
     const expires = this.now() + DEVICE_CODE_MS;
-    this.db.run("INSERT INTO links (code_hash, member_id, expires) VALUES (?, ?, ?)", hash(code), memberId, expires);
+    this.db.run("INSERT INTO links (code_hash, member_id, expires, approved) VALUES (?, ?, ?, ?)", hash(code), memberId, expires, approved ? 1 : 0);
     return { code, expires };
   }
 
@@ -316,6 +318,11 @@ export class Deskby extends EventEmitter {
     const claim = secret("may");
     this.db.run("UPDATE links SET status = 'asking', code_hash = NULL, claim_hash = ?, label = ?, app = ?, other_id = ?, keep = ?, expires = ? WHERE id = ?",
       hash(claim), cleanName(label) || (app ? "App Deskby" : "Trình duyệt"), app ? 1 : 0, member?.id ?? null, keep === "mine" ? "mine" : "theirs", this.now() + DEVICE_CODE_MS, link.id);
+    if (link.approved) {
+      // Đủ chỗ cho máy mới: bỏ máy lâu không dùng nhất.
+      for (const old of this.db.all("SELECT hash FROM sessions WHERE member_id = ? ORDER BY COALESCE(seen, created) DESC LIMIT -1 OFFSET ?", link.member_id, MAX_DEVICES - 1)) this.db.run("DELETE FROM sessions WHERE hash = ?", old.hash);
+      this.answerDevice(link.member_id, link.id, true);
+    }
     this.#changed();
     return { claim, name: look.name };
   }
