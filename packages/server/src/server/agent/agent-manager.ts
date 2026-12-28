@@ -11,6 +11,10 @@ import type { AgentToolResult } from "@getpaseo/plugin/server";
 import type { RuntimeCleanupCandidate } from "./idle-runtime-cleanup/index.js";
 import { AgentNotFoundError, ensureAgentLoaded } from "./agent-loading.js";
 import {
+  createProviderHistoryFollower,
+  type FollowedHistory,
+} from "./provider-history-follower.js";
+import {
   AgentModeUnavailableError,
   AgentTurnBusyError,
   AgentTurnChangedError,
@@ -1647,6 +1651,13 @@ export class AgentManager {
   private readonly agentRegistrationTasks = new Set<Promise<void>>();
   private readonly inFlightAgentCloses = new Map<string, Promise<void>>();
   private readonly historySessions = new WeakSet<AgentSession>();
+  private readonly historyFollower = createProviderHistoryFollower({
+    inspect: (agentId) => this.inspectProviderHistory(agentId),
+    read: (agentId) => this.readFollowedHistory(agentId),
+    onError: (agentId, error) => {
+      this.logger.warn({ err: error, agentId }, "Failed to follow provider history");
+    },
+  });
   private readonly runtimeClosingSessions = new WeakSet<AgentSession>();
   private readonly commandsPopulatedAfterTurn = new WeakSet<AgentSession>();
   private readonly commandsFetchInFlight = new WeakMap<
@@ -1925,6 +1936,7 @@ export class AgentManager {
 
   prepareForShutdown(): void {
     this.acceptingAgentRegistrations = false;
+    this.historyFollower.stop();
   }
 
   setPaseoToolsEnabled(enabled: boolean): void {
@@ -2812,6 +2824,7 @@ export class AgentManager {
     options?: AgentTimelineFetchOptions,
   ): Promise<AgentTimelineFetchResult> {
     await this.requireHistory(id);
+    this.historyFollower.follow(id);
     return await this.timeline.fetch({ agentId: id }, options);
   }
 
@@ -4237,11 +4250,15 @@ export class AgentManager {
    * changed: rows the provider has after the owned conversation are appended as ordinary live rows.
    * A mismatch in the prompt sequence is reported as `diverged` and changes nothing.
    */
-  reconcileProviderHistory(agentId: string): Promise<ProviderHistoryReconcile> {
+  reconcileProviderHistory(
+    agentId: string,
+    options?: { openTurn?: boolean },
+  ): Promise<ProviderHistoryReconcile> {
     return this.runLifecycleMutation(agentId, async () => {
       const agent = this.requireSessionAgent(agentId);
       const history = await this.readProviderHistory(agent.session.streamHistory());
       const result = await this.timeline.reconcileProviderHistory({ agentId }, history.entries, {
+        openTurn: options?.openTurn,
         publish: (commits) => {
           for (const commit of commits) {
             this.publishTimelineEvent(agentId, historyEvent(agent.provider, commit), commit);
@@ -4273,6 +4290,38 @@ export class AgentManager {
       this.emitState(agent);
       return { kind: "appended" };
     });
+  }
+
+  private async inspectProviderHistory(agentId: string): Promise<FollowedHistory | null> {
+    const record = await this.registry?.get(agentId);
+    const live = this.agents.get(agentId);
+    const sessionId = live?.persistence?.sessionId ?? record?.persistence?.sessionId;
+    if (!record || record.archivedAt || !sessionId) return null;
+    const client = this.clients.get(live?.provider ?? record.provider);
+    if (!client?.readHistoryStamp) return null;
+    return {
+      stamp: await client.readHistoryStamp({ sessionId, cwd: live?.cwd ?? record.cwd }),
+      recordedAt: live?.updatedAt.getTime() ?? Date.parse(record.updatedAt),
+    };
+  }
+
+  /** Brings in what another program wrote to a chat's session. False while the chat is busy. */
+  private async readFollowedHistory(agentId: string): Promise<boolean> {
+    const live = this.agents.get(agentId);
+    if (!live) {
+      await ensureAgentLoaded(agentId, {
+        agentManager: this,
+        agentStorage: this.requireRegistry(),
+        logger: this.logger,
+        purpose: "history",
+      });
+      await this.reconcileProviderHistory(agentId, { openTurn: true });
+      return true;
+    }
+    if (!live.session?.refreshHistory || !this.runtimeHasNoPendingWork(live)) return false;
+    if (!(await live.session.refreshHistory())) return false;
+    await this.reconcileProviderHistory(agentId, { openTurn: true });
+    return true;
   }
 
   /** Whether the timeline holds the agent's history, so reads need no provider session. */

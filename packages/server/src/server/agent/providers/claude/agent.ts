@@ -75,7 +75,11 @@ import {
 } from "./model-manifest.js";
 import { expandTilde } from "../../../../utils/path.js";
 import { parsePartialJsonObject } from "./partial-json.js";
-import { withClaudeReplayHistory, type ClaudeReplayHistory } from "./transcript-history.js";
+import {
+  lastWriterIsAnotherProgram,
+  withClaudeReplayHistory,
+  type ClaudeReplayHistory,
+} from "./transcript-history.js";
 import { ClaudeSidechainTracker } from "./sidechain-tracker.js";
 import { readClaudeSubagentHandback } from "./subagent-handback.js";
 import { ClaudeTaskState } from "./task-state.js";
@@ -671,6 +675,8 @@ interface ClaudeAgentSessionOptions {
   resolveMcpServersLaunchVersion: (launch: ClaudeLaunchVersionProbe) => Promise<string | undefined>;
   catalog: ClaudeCatalogAccess;
   rewindSdk?: ClaudeRewindSdk;
+  /** Lists commands in a session of its own, leaving the resumed one untouched. */
+  listCommandsApart?: () => Promise<AgentSlashCommand[]>;
 }
 
 type ClaudeThinkingOption =
@@ -2043,6 +2049,18 @@ export class ClaudeAgentClient implements AgentClient {
       resolveMcpServersLaunchVersion: (launch) => this.resolveMcpServersLaunchVersion(launch),
       catalog: this.catalogAccess,
       rewindSdk: this.rewindSdk,
+      listCommandsApart: async () => {
+        const apart = await this.createSession(
+          { ...claudeConfig, systemPrompt: undefined },
+          { env: launchContext?.env, wrap: launchContext?.wrap },
+          { persistSession: false },
+        );
+        try {
+          return (await apart.listCommands?.()) ?? [];
+        } finally {
+          await apart.close();
+        }
+      },
     });
     try {
       await session.ensureHistoryReady();
@@ -2281,6 +2299,24 @@ export class ClaudeAgentClient implements AgentClient {
       }
     }
     return { type: "parsed", descriptor: descriptor ? structuredClone(descriptor) : null };
+  }
+
+  async readHistoryStamp(input: { sessionId: string; cwd: string }) {
+    const file = await claudeTranscriptPath({
+      ...input,
+      configDir: claudeConfigDir(this.buildProviderEnv()),
+    });
+    try {
+      const { mtimeMs, size } = await fsPromises.stat(file);
+      return {
+        modifiedAt: mtimeMs,
+        size,
+        writtenElsewhere: () => lastWriterIsAnotherProgram(file),
+      };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw error;
+    }
   }
 
   async importSession(input: ImportProviderSessionInput, context: ImportProviderSessionContext) {
@@ -2945,6 +2981,8 @@ class ClaudeAgentSession implements AgentSession {
   private recentStderr = "";
   private invalidModeId: string | null = null;
   private closed = false;
+  /** Unset once Deskby has sent a prompt: the session is then its own to resume. */
+  private listCommandsApart?: () => Promise<AgentSlashCommand[]>;
   readonly openOptionsPatch: Record<string, unknown> = {};
 
   constructor(config: ClaudeAgentConfig, options: ClaudeAgentSessionOptions) {
@@ -2957,6 +2995,7 @@ class ClaudeAgentSession implements AgentSession {
     this.runtimeSettings = options.runtimeSettings;
     this.harnessEnvironment = this.buildSdkEnv();
     this.persistSession = options.persistSession;
+    this.listCommandsApart = options.listCommandsApart;
     this.logger = options.logger.child({ agentId: this.agentId });
     this.queryFactory = options.queryFactory;
     this.resolveBinary = options.resolveBinary;
@@ -3087,6 +3126,7 @@ class ClaudeAgentSession implements AgentSession {
     if (this.activeForegroundTurnId) {
       throw new Error("A foreground turn is already active");
     }
+    this.listCommandsApart = undefined;
 
     const slashCommand = this.resolveSlashCommandInvocation(prompt);
     if (slashCommand?.commandName === REWIND_COMMAND_NAME) {
@@ -3824,6 +3864,9 @@ class ClaudeAgentSession implements AgentSession {
   }
 
   async listCommands(): Promise<AgentSlashCommand[]> {
+    // Resuming a session writes to its transcript, which another program may be using. Opening a
+    // chat only to read it must not do that, so resume no earlier than the first prompt.
+    if (this.listCommandsApart && !this.query && !this.queryStart) return this.listCommandsApart();
     const q = await this.ensureQuery();
     let commands: Awaited<ReturnType<Query["supportedCommands"]>>;
     try {
@@ -6742,6 +6785,35 @@ class ClaudeAgentSession implements AgentSession {
       }
     }
     return this.historyReady;
+  }
+
+  async refreshHistory(): Promise<boolean> {
+    await this.ensureHistoryReady();
+    const sessionId = this.claudeSessionId;
+    if (!sessionId || this.closed || !this.isRuntimeSafeToStop()) return false;
+    let refreshed = false;
+    // A prompt sent meanwhile waits here, then starts Claude on the transcript just read.
+    const refresh = (async () => {
+      if (this.queryStart) return;
+      if (this.query) {
+        const historyPath = await this.resolveHistoryPath(sessionId);
+        if (!historyPath || !(await lastWriterIsAnotherProgram(historyPath))) return;
+        // The running Claude does not know what the other program added.
+        await this.retireQuery();
+      }
+      if (this.closed) return;
+      this.resetPersistedHistoryReplayState();
+      this.historySessionId = sessionId;
+      await this.loadPersistedHistory(sessionId);
+      refreshed = !this.closed;
+    })();
+    const ready = refresh.catch((error) => {
+      if (this.historyReady === ready) this.historyReady = null;
+      throw error;
+    });
+    this.historyReady = ready;
+    await ready;
+    return refreshed;
   }
 
   private async loadPersistedHistory(sessionId: string): Promise<void> {

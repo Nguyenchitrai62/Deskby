@@ -1,4 +1,4 @@
-import type { ProjectedTimelineRow } from "../../timeline-projection.js";
+import { TimelineProjection, type ProjectedTimelineRow } from "../../timeline-projection.js";
 import type { TimelineEntry, TimelinePrompt } from "./backend.js";
 
 export type ProviderHistoryPlan =
@@ -20,12 +20,16 @@ interface ProviderPrompt extends Prompt {
  * Sync only whole new turns. The provider's prompts must start with Paseo's acknowledged prompts
  * in order, with matching IDs and text. Live output and replay may represent the same turn
  * differently, so neither decides whether an existing turn matches.
+ *
+ * `openTurn` also continues the last owned turn, for a session another program is still writing.
+ * It does so only when every row Paseo shows of that turn is what replay produced earlier.
  */
 export function planProviderHistory(input: {
   rows: readonly ProjectedTimelineRow[];
   prompts: readonly TimelinePrompt[];
   provider: readonly TimelineEntry[];
   activeSegmentStartSeq?: number;
+  openTurn?: boolean;
 }): ProviderHistoryPlan {
   const segmentStart = input.activeSegmentStartSeq ?? 0;
   const segmentRows =
@@ -58,33 +62,78 @@ export function planProviderHistory(input: {
   }
 
   const next = provider[owned.prompts.length];
-  if (!next) return { kind: "unchanged" };
+  const rest =
+    input.openTurn && !owned.trailingUndeliveredPrompt
+      ? openTurnRest({
+          rows: segmentRows,
+          lastPromptSeq: owned.lastPromptSeq,
+          turn: input.provider.slice(
+            provider[owned.prompts.length - 1]?.start ?? 0,
+            next?.start ?? input.provider.length,
+          ),
+        })
+      : [];
+  if (!next) return rest.length > 0 ? { kind: "append", entries: rest } : { kind: "unchanged" };
   if (owned.trailingUndeliveredPrompt) {
     return { kind: "diverged", reason: "A prompt the provider did not receive is last" };
   }
-  return { kind: "append", entries: input.provider.slice(next.start) };
+  return { kind: "append", entries: [...rest, ...input.provider.slice(next.start)] };
+}
+
+/** What `turn` has after the part of it Paseo shows; empty when that part looks different. */
+function openTurnRest(input: {
+  rows: readonly ProjectedTimelineRow[];
+  lastPromptSeq: number | undefined;
+  turn: readonly TimelineEntry[];
+}): TimelineEntry[] {
+  const { lastPromptSeq = 0, turn } = input;
+  const shown = input.rows.filter((row) => row.seqStart >= lastPromptSeq);
+  if (shown.length === 0) return [];
+  const firstSeq = Math.min(...shown.map((row) => row.seqStart));
+  const lastSeq = Math.max(...shown.map((row) => row.seqEnd));
+  // Each entry took one seq, so the seqs Paseo used say how much of the turn it has read.
+  const read = lastSeq - firstSeq + 1;
+  if (read >= turn.length) return [];
+  const replayed = new TimelineProjection(
+    turn.slice(0, read).map((entry, index) => ({
+      seq: index + 1,
+      timestamp: entry.timestamp ?? "",
+      item: entry.item,
+    })),
+  ).getRows();
+  const same =
+    replayed.length === shown.length &&
+    replayed.every((row, index) => rowSignature(row) === rowSignature(shown[index]));
+  return same ? turn.slice(read) : [];
+}
+
+function rowSignature({ item }: ProjectedTimelineRow): string {
+  if (item.type === "tool_call") return `tool_call:${item.callId}`;
+  return `${item.type}:${"text" in item ? item.text : ""}`;
 }
 
 function ownedPrompts(
   rows: readonly ProjectedTimelineRow[],
   prompts: readonly TimelinePrompt[],
-): { prompts: Prompt[]; trailingUndeliveredPrompt: boolean } {
+): { prompts: Prompt[]; trailingUndeliveredPrompt: boolean; lastPromptSeq: number | undefined } {
   const promptsBySeq = new Map(prompts.map((prompt) => [prompt.seqStart, prompt]));
   const acknowledged: Prompt[] = [];
   let trailingUndeliveredPrompt = false;
+  let lastPromptSeq: number | undefined;
   for (const row of rows) {
     if (row.item.type !== "user_message") continue;
     const prompt = promptsBySeq.get(row.seqStart);
     if (!prompt) continue;
     trailingUndeliveredPrompt = prompt.submitted && !prompt.providerMessageId;
     if (!trailingUndeliveredPrompt) {
+      lastPromptSeq = row.seqStart;
       acknowledged.push({
         id: prompt.providerMessageId ?? prompt.messageId,
         text: row.providerPromptText ?? row.item.text,
       });
     }
   }
-  return { prompts: acknowledged, trailingUndeliveredPrompt };
+  return { prompts: acknowledged, trailingUndeliveredPrompt, lastPromptSeq };
 }
 
 function providerPrompts(entries: readonly TimelineEntry[]): ProviderPrompt[] {

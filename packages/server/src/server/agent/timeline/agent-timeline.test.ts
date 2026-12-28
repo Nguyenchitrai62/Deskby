@@ -1602,6 +1602,36 @@ describe.each(TIMELINE_CONTRACT_BACKENDS)("provider history over a $name backend
     expect(texts(after.slice(before.length))).toEqual(["c", "C"]);
   });
 
+  it("continues a turn that was still running when it was imported", async () => {
+    const start = [prompt("a"), reply("A1 "), reply("A2 ")];
+    const { timeline } = await owned(start);
+    const grown = [...start, reply("A3"), prompt("b"), reply("B1")];
+
+    // Reload agent still syncs whole turns only.
+    expect(await timeline.reconcileProviderHistory(scope, grown.slice(0, 4))).toEqual({
+      kind: "unchanged",
+    });
+    const openTurn = { openTurn: true };
+    expect(await timeline.reconcileProviderHistory(scope, start, openTurn)).toEqual({
+      kind: "unchanged",
+    });
+    await timeline.reconcileProviderHistory(scope, grown.slice(0, 4), openTurn);
+    expect(texts(await timeline.readRows(scope))).toEqual(["a", "A1 A2 A3"]);
+    await timeline.reconcileProviderHistory(scope, grown, openTurn);
+    expect(texts(await timeline.readRows(scope))).toEqual(["a", "A1 A2 A3", "b", "B1"]);
+    expect(await timeline.reconcileProviderHistory(scope, grown, openTurn)).toEqual({
+      kind: "unchanged",
+    });
+  });
+
+  it("does not continue a turn that looks different from its replay", async () => {
+    const { timeline } = await owned([prompt("a"), reply("live text")]);
+    const replay = [prompt("a"), reply("replayed"), reply("more")];
+    expect(await timeline.reconcileProviderHistory(scope, replay, { openTurn: true })).toEqual({
+      kind: "unchanged",
+    });
+  });
+
   it("appends the turns the provider has after the owned conversation", async () => {
     const { timeline } = await owned([prompt("a"), reply("A")]);
     const published: TimelineCommit[][] = [];

@@ -977,6 +977,11 @@ export interface AgentSession {
     options?: { timelineOwner: true },
   ): () => void;
   streamHistory(): AsyncGenerator<AgentStreamEvent>;
+  /**
+   * Reads the provider's history again for the next `streamHistory`, because another program wrote
+   * to it. False when the session is busy or the writes were its own; nothing changes then.
+   */
+  refreshHistory?(): Promise<boolean>;
   getRuntimeInfo(): Promise<AgentRuntimeInfo>;
   getAvailableModes(): Promise<AgentMode[]>;
   getCurrentMode(): Promise<string | null>;
@@ -1159,6 +1164,12 @@ export interface AgentClient {
    * for one with its own directory: its launch is not resolved yet, so the settings do not show it.
    */
   nativeSessionStoreKey?(instance?: NativeSessionStoreInstance): string;
+
+  /** When the provider's own record of a session last changed; null when there is none. */
+  readHistoryStamp?(input: {
+    sessionId: string;
+    cwd: string;
+  }): Promise<import("./provider-history-follower.js").ProviderHistoryStamp | null>;
 
   resolveUsageLaunch?(): Promise<
     import("@getpaseo/plugin/server/provider").ProviderLaunch | undefined

@@ -557,6 +557,7 @@ export function wrapSessionProvider(provider: AgentProvider, inner: AgentSession
     canStopRuntime: inner.canStopRuntime?.bind(inner),
     hasPendingWakeup: inner.hasPendingWakeup?.bind(inner),
     listCommands: inner.listCommands?.bind(inner),
+    refreshHistory: inner.refreshHistory?.bind(inner),
     setModel: inner.setModel?.bind(inner),
     setThinkingOption: inner.setThinkingOption?.bind(inner),
     applyOptions: inner.applyOptions?.bind(inner),
@@ -580,6 +581,7 @@ function bindClientDirectMethods(inner: AgentClient) {
     getCatalogBinaryFingerprint: inner.getCatalogBinaryFingerprint?.bind(inner),
     checkAvailability: inner.checkAvailability?.bind(inner),
     getDiagnostic: inner.getDiagnostic?.bind(inner),
+    readHistoryStamp: inner.readHistoryStamp?.bind(inner),
   };
 }
 

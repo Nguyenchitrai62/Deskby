@@ -72,6 +72,7 @@ const MEMBER_PHASE: { [K in keyof AgentClient]-?: MemberPhase<K> } = {
   listControls: "runtime",
   listImportableSessions: "runtime",
   importSession: "runtime",
+  readHistoryStamp: "runtime",
   archiveNativeSession: "runtime",
   unarchiveNativeSession: "runtime",
   requireLaunchWrap: "runtime",

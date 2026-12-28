@@ -18,6 +18,42 @@ const READ_CHUNK_BYTES = 1024 * 1024;
 // Async iteration between reads uses microtasks, including work inside the consumer.
 const REPLAY_SLICE_MS = 10;
 
+const LAST_WRITER_BYTES = 256 * 1024;
+
+/**
+ * Whether the last message in a transcript came from another Claude program, such as the Claude
+ * app or the terminal. Messages Deskby starts are written by the Agent SDK.
+ */
+export async function lastWriterIsAnotherProgram(historyPath: string): Promise<boolean> {
+  const fd = await fs.open(historyPath, "r");
+  try {
+    const { size } = await fd.stat();
+    const length = Math.min(size, LAST_WRITER_BYTES);
+    const { buffer, bytesRead } = await fd.read(Buffer.alloc(length), 0, length, size - length);
+    const lines = buffer.toString("utf8", 0, bytesRead).split("\n");
+    for (const line of lines.toReversed()) {
+      const entrypoint = messageEntrypoint(line);
+      if (entrypoint) return !entrypoint.startsWith("sdk");
+    }
+    return false;
+  } finally {
+    await fd.close();
+  }
+}
+
+function messageEntrypoint(line: string): string | null {
+  try {
+    const record: unknown = JSON.parse(line);
+    if (typeof record !== "object" || record === null) return null;
+    const { type, entrypoint } = record as { type?: unknown; entrypoint?: unknown };
+    if (type !== "user" && type !== "assistant") return null;
+    return typeof entrypoint === "string" ? entrypoint : null;
+  } catch {
+    // The tail usually starts inside a record.
+    return null;
+  }
+}
+
 interface TranscriptEntry extends ClaudeReplayEntry {
   isSidechain?: unknown;
 }
