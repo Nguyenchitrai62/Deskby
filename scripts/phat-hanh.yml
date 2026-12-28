@@ -33,5 +33,7 @@ jobs:
         run: |
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "Deskby $TAG" --notes-file notes.md
           gh release upload "$TAG" out/* --clobber
+          # Để sau cùng: app thấy file này là tải bản cài ngay.
+          gh release upload "$TAG" deskby-update.json --clobber
       - name: Remove the temporary branch
         run: gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$GITHUB_REF_NAME"

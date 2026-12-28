@@ -12,6 +12,7 @@ Less typing, and the small annoyances of 0.0.3 fixed. Installs over 0.0.3.
 - Markdown shows its shape while you type a message on the computer: bold, code, headings, quotes, lists and code blocks. The text sent is unchanged. Shift+Enter continues a list
 - Remove a chat from Deskby, for example one imported by mistake: right-click it on the computer, hold it on the phone. The original session stays and can be imported again
 - Import sessions from the Antigravity app and the Antigravity IDE, not only from its command line
+- The Windows and Android apps find new versions on GitHub by themselves, without a room server
 - An eye button shows the password you are typing
 
 ### Changed

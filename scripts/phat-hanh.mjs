@@ -39,16 +39,21 @@ if (!changes) throw new Error(`CHANGELOG.md chưa có mục ${version}`);
 
 const dir = mkdtempSync(path.join(tmpdir(), "deskby-"));
 const sums = [];
-for (const [from, to] of [
-  ["deskby.apk", `Deskby-${version}.apk`],
-  ["Deskby-Setup.exe", `Deskby-Setup-${version}.exe`],
+// App đang cài đọc file này để biết có bản mới, xem plugins/deskby/server/app-update.ts.
+const update = { version, build, notes: read(path.join(built, "ban-moi.json")).notes };
+for (const [kind, from, to] of [
+  ["android", "deskby.apk", `Deskby-${version}.apk`],
+  ["windows", "Deskby-Setup.exe", `Deskby-Setup-${version}.exe`],
 ]) {
   const body = readFileSync(path.join(built, from));
-  sums.push(`${createHash("sha256").update(body).digest("hex")}  ${to}`);
+  const sha256 = createHash("sha256").update(body).digest("hex");
+  sums.push(`${sha256}  ${to}`);
+  update[kind] = { file: to, size: body.length, sha256 };
   for (let i = 0; i * PART < body.length; i++) {
     writeFileSync(path.join(dir, `${to}.part${i}`), body.subarray(i * PART, (i + 1) * PART));
   }
 }
+writeFileSync(path.join(dir, "deskby-update.json"), JSON.stringify(update, null, 1));
 writeFileSync(path.join(dir, "SHA256SUMS.txt"), `${sums.join("\n")}\n`);
 writeFileSync(
   path.join(dir, "notes.md"),

@@ -210,20 +210,39 @@ test("bản app mới: máy dựng app dùng file của mình, máy khác lấy 
   const read = (u, build) => { const parts = []; for (let at = 0; at < body.length;) { const p = u.part(build, at); parts.push(Buffer.from(p.data, "base64")); at = p.next; } return Buffer.concat(parts); };
   writeFileSync(file, body);
   writeFileSync(note, JSON.stringify({ build: 5, file, size: body.length, notes: "a" }));
-  const own = new AppUpdates({ dir: join(dir, "1"), home: dir, remote: { get: () => assert.fail("không được hỏi server") } });
+  const own = new AppUpdates({ dir: join(dir, "1"), home: dir, web: () => assert.fail("không được hỏi GitHub"), remote: { get: () => assert.fail("không được hỏi server") } });
   assert.deepEqual(await own.latest(), { build: 5, size: body.length, notes: "a" });
   assert.ok(read(own, 5).equals(body));
   assert.throws(() => own.part(4, 0), /bản mới hơn/);
 
   let sha256 = "sai", loads = 0;
   const remote = { get: async (path) => { if (path === "/api/app") return Response.json({ latest: { build: 6, size: body.length, notes: "b", sha256 } }); loads += 1; return new Response(body); } };
-  const other = new AppUpdates({ dir: join(dir, "2"), home: join(dir, "khong-co"), remote });
+  const other = new AppUpdates({ dir: join(dir, "2"), home: join(dir, "khong-co"), web: async () => { throw new Error("không có mạng ngoài"); }, remote });
   assert.equal(await other.latest(), null);
   sha256 = createHash("sha256").update(body).digest("hex");
   assert.equal((await other.latest()).build, 6);
   assert.ok(read(other, 6).equals(body));
   await other.latest();
   assert.equal(loads, 2); // có rồi thì không tải lại
+});
+
+test("bản app mới lấy từ GitHub Releases, không cần máy chủ phòng; tải lâu thì báo ở lần hỏi sau", async (t) => {
+  const dir = dirOf(t), body = Buffer.alloc(500 * 1024, "gh"), asked = [];
+  const release = { version: "0.0.9", build: 30, notes: "mới", windows: { file: "Deskby-Setup-0.0.9.exe", size: body.length, sha256: createHash("sha256").update(body).digest("hex") } };
+  let open;
+  const gate = new Promise((done) => { open = done; });
+  const web = async (url) => { asked.push(url); if (url.endsWith(".json")) return Response.json(release); await gate; return new Response(body); };
+  const remote = { get: async () => { throw new Error("Chưa vào máy chủ phòng nào"); } };
+  const u = new AppUpdates({ dir, home: join(dir, "khong-co"), remote, web, wait: 30 });
+  assert.equal(await u.latest("windows"), null);
+  open();
+  for (let i = 0; i < 100 && !(await u.latest("windows")); i++);
+  assert.deepEqual(await u.latest("windows"), { build: 30, size: body.length, notes: "mới", sha256: release.windows.sha256 });
+  assert.equal(asked.filter((url) => url.endsWith(".exe")).join(), "https://github.com/Nguyenchitrai62/Deskby/releases/download/v0.0.9/Deskby-Setup-0.0.9.exe");
+  assert.equal(await u.latest("android"), null);
+  release.build = 31;
+  release.windows.file = "../../khac.exe";
+  assert.equal((await u.latest("windows")).build, 30);
 });
 
 /** Đường đi thật của bản máy tính: server Deskby → máy chạy Paseo → từng mẩu vào app → soát mã băm. */
@@ -248,7 +267,7 @@ test("app máy tính tải bản mới: đứt giữa chừng tải tiếp, file
   assert.equal(direct.headers.get("content-disposition"), 'attachment; filename="Deskby-Setup.exe"');
   assert.ok(Buffer.from(await direct.arrayBuffer()).equals(body));
 
-  const paseo = new AppUpdates({ dir: join(dir, "paseo"), home: join(dir, "khong-co"), remote });
+  const paseo = new AppUpdates({ dir: join(dir, "paseo"), home: join(dir, "khong-co"), web: async () => new Response("", { status: 404 }), remote });
   const latest = await paseo.latest("windows");
   assert.deepEqual(latest, { build: 12, size: body.length, notes: "mới", sha256 });
   const store = new NewVersion(join(dir, "app")), log = [];
