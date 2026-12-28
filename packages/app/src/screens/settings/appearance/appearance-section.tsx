@@ -32,7 +32,7 @@ import {
 import { DEFAULT_MONO_FONT_STACK, DEFAULT_UI_FONT_STACK } from "@/styles/theme";
 import { isNative } from "@/constants/platform";
 import { settingsStyles } from "@/styles/settings";
-import { ScenePicker } from "@/office-app/scenes/picker";
+import { ScenePicker } from "@/deskby-app/scenes/picker";
 import { AppearancePreview } from "./appearance-preview";
 
 // Platform default stacks can be the bare native tokens ("normal"/"monospace");

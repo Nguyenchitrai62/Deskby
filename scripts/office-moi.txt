@@ -1,7 +1,0 @@
-App Windows mở lên là tự nối vào phần nền trên máy, kể cả khi có đặt mật khẩu
-Nút "Kết nối điện thoại bằng mã QR" ở màn chính của app Windows
-Màn chào chỉ cách cài Deskby, không còn bảo cài Paseo
----
-The Windows app now connects to the backend on its own computer by itself, even with a password set
-A "Connect your phone with a QR code" button on the home screen of the Windows app
-The welcome screen shows how to install Deskby and no longer asks for Paseo

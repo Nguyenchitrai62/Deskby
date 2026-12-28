@@ -1,0 +1,9 @@
+Phòng: nhập địa chỉ máy chủ và mật khẩu là vào; thêm điện thoại hoặc máy khác bằng mã
+Phòng Mở, Duyệt hoặc Ẩn, có admin phòng; agent chỉ vào phòng khi bạn bật
+Máy tính: menu có chữ ở đầu cột trái, có Thông báo và Ghim
+Chat nhập từ Claude tự cập nhật tin mới khi phiên gốc còn chạy
+---
+Rooms: enter a server address and password to join; add a phone or another computer with a code
+Rooms are open, by approval or hidden, with room admins; your agent joins only when you turn it on
+Desktop: a labelled menu at the top of the sidebar, with notifications and pinned chats
+Chats imported from Claude keep up while the original session is still running

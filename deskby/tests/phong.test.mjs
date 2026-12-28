@@ -7,13 +7,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDb } from "../lib/db.mjs";
 import { cleanName, labels } from "../lib/names.mjs";
-import { MAX_DEVICES, Office } from "../lib/office.mjs";
+import { MAX_DEVICES, Deskby } from "../lib/deskby.mjs";
 import { createApp } from "../server.mjs";
 
 const slack = { send: async () => "simulated" };
 function setup(options = {}) {
   let now = Date.parse("2026-12-28T08:00:00+07:00");
-  const o = new Office({ db: openDb(), slack, now: () => now, ...options });
+  const o = new Deskby({ db: openDb(), slack, now: () => now, ...options });
   const join = (name, extra = {}, device = { app: true }) => o.memberBySession(o.register({ name, serverPassword: options.serverPassword, ...extra }, device).token).id;
   return { o, join, later: (ms) => { now += ms; }, at: () => now };
 }

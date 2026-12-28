@@ -405,3 +405,17 @@ describe("PluginExecutionApprovals", () => {
     expect(values.has("@paseo:plugin-execution-approval-bypass")).toBe(false);
   });
 });
+
+describe("built-in plugins", () => {
+  it("never asks about a part of the app itself, and still asks about others", async () => {
+    const approvals = new PluginExecutionApprovals(new MemoryStorage(), new Set(["built-in"]));
+    expect(approvals.isApproved("host", "built-in")).toBe(true);
+    await approvals.load();
+    approvals.reconcileHostPlugins("host", ["built-in", "outside"]);
+    expect(approvals.getQueueState()).toMatchObject({
+      current: { pluginId: "outside" },
+      pendingCount: 1,
+    });
+    expect(approvals.isApproved("host", "outside")).toBe(false);
+  });
+});

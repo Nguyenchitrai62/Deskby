@@ -1,4 +1,4 @@
-// Đưa bản vừa dựng lên GitHub Releases: node scripts/phat-hanh.mjs. Cần đã đẩy main, và ~/.office-app có đủ APK, bộ cài Windows.
+// Đưa bản vừa dựng lên GitHub Releases: node scripts/phat-hanh.mjs. Cần đã đẩy main, và ~/.deskby-app có đủ APK, bộ cài Windows.
 // File cài đi qua một nhánh tạm; GitHub Actions trong nhánh đó tạo bản phát hành rồi tự xoá nhánh. Máy này chỉ cần quyền git push.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -9,9 +9,9 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (file) => JSON.parse(readFileSync(file, "utf8"));
-const { version } = read(path.join(root, "packages/app/src/office-app/version.json"));
-const { build } = read(path.join(root, "packages/app/src/office-app/build.json"));
-const built = path.join(homedir(), ".office-app");
+const { version } = read(path.join(root, "packages/app/src/deskby-app/version.json"));
+const { build } = read(path.join(root, "packages/app/src/deskby-app/build.json"));
+const built = path.join(homedir(), ".deskby-app");
 const tag = `v${version}`;
 // Mỗi lần gửi một tên riêng, để không bao giờ phải ghi đè nhánh cũ.
 const branch = `release-files/${tag}/${Date.now()}`;
@@ -40,7 +40,7 @@ if (!changes) throw new Error(`CHANGELOG.md chưa có mục ${version}`);
 const dir = mkdtempSync(path.join(tmpdir(), "deskby-"));
 const sums = [];
 for (const [from, to] of [
-  ["office.apk", `Deskby-${version}.apk`],
+  ["deskby.apk", `Deskby-${version}.apk`],
   ["Deskby-Setup.exe", `Deskby-Setup-${version}.exe`],
 ]) {
   const body = readFileSync(path.join(built, from));

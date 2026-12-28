@@ -10,8 +10,8 @@ import X from "lucide-react-native/icons/x";
 import XCircle from "lucide-react-native/icons/circle-x";
 import { useDownloadStore, formatSpeed, formatEta, type Download } from "@/stores/download-store";
 import { i18n } from "@/i18n/i18next";
-import { officeText } from "@/office-app/text";
-import { openSavedDownload } from "@/office-app/downloads";
+import { deskbyText } from "@/deskby-app/text";
+import { openSavedDownload } from "@/deskby-app/downloads";
 
 const AUTO_DISMISS_DELAY = 3000;
 /** Đủ lâu để kịp bấm Mở. */
@@ -24,7 +24,7 @@ function getDownloadStatusText(download: Download, t: TFunction): string {
     }
     return t("common.states.starting");
   }
-  if (download.savedUri) return officeText("savedToDownloads", i18n.language);
+  if (download.savedUri) return deskbyText("savedToDownloads", i18n.language);
   if (download.status === "complete") return t("common.states.downloadComplete");
   return download.message ?? t("common.states.downloadFailed");
 }
@@ -112,7 +112,7 @@ export function DownloadToast() {
             accessibilityRole="button"
             testID="download-open"
           >
-            <Text style={styles.open}>{officeText("open", i18n.language)}</Text>
+            <Text style={styles.open}>{deskbyText("open", i18n.language)}</Text>
           </Pressable>
         ) : null}
         {activeDownload.status !== "downloading" && (

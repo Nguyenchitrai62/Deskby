@@ -1,4 +1,4 @@
-import { resolveShownVersion } from "@/office-app/version";
+import { resolveShownVersion } from "@/deskby-app/version";
 import { registerRouteLeaveGuard } from "@/navigation/route-leave-guard";
 import { AppearanceText as Text } from "@/appearance/text";
 import { useHardwareKeyboardPresent } from "@/keyboard";

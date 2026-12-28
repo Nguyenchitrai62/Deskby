@@ -1,4 +1,4 @@
-import { say } from "@/office-app/say";
+import { say } from "@/deskby-app/say";
 import { useCallback, useMemo, useRef, useState, type ReactElement } from "react";
 import { Text, View } from "react-native";
 import Server from "lucide-react-native/icons/server";

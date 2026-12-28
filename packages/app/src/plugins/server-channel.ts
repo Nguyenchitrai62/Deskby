@@ -508,11 +508,11 @@ export function createServerPaseoApi(input: {
 
   const resolveClient = (): DaemonClient => {
     if (lifetime.signal.aborted) {
-      throw new Error(`Paseo client is released: ${channel.serverId}`);
+      throw new Error(`Client is released: ${channel.serverId}`);
     }
     const client = channel.getClient();
     if (!client || (requireOnline && !channel.isOnline())) {
-      throw new Error(`Paseo host is disconnected: ${channel.serverId}`);
+      throw new Error(`Host is disconnected: ${channel.serverId}`);
     }
     return client;
   };
@@ -522,7 +522,7 @@ export function createServerPaseoApi(input: {
     callerSignal?: AbortSignal,
   ): OwnedSubscription<T> => {
     if (lifetime.signal.aborted) {
-      throw new Error(`Paseo client is released: ${channel.serverId}`);
+      throw new Error(`Client is released: ${channel.serverId}`);
     }
     if (requireOnline) resolveClient();
     const linked = linkSignals(lifetime.signal, callerSignal);
@@ -601,7 +601,7 @@ export function createServerPaseoApi(input: {
       if (key === "subscribeAgentTimeline") {
         return (agentId: string, handler: AgentTimelineHandler) => {
           if (lifetime.signal.aborted) {
-            throw new Error(`Paseo client is released: ${channel.serverId}`);
+            throw new Error(`Client is released: ${channel.serverId}`);
           }
           if (requireOnline) resolveClient();
           return subscribeAgentTimelineOnServerChannel(channel, agentId, handler, lifetime.signal);
@@ -610,7 +610,7 @@ export function createServerPaseoApi(input: {
       if (key === "agentQueue") {
         return (agentId: string) => {
           if (lifetime.signal.aborted) {
-            throw new Error(`Paseo client is released: ${channel.serverId}`);
+            throw new Error(`Client is released: ${channel.serverId}`);
           }
           if (requireOnline) resolveClient();
           return createServerAgentQueueStore(channel, agentId, lifetime.signal);
@@ -664,7 +664,7 @@ export function createServerPluginInvoke(input: {
     }
     const client = channel.getClient();
     if (!client) {
-      throw new Error(`Paseo host is disconnected: ${channel.serverId}`);
+      throw new Error(`Host is disconnected: ${channel.serverId}`);
     }
     return client.invokePluginRpc(pluginId, method, rpcInput);
   };

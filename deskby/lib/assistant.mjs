@@ -1,7 +1,7 @@
-// Trợ lí chạy ngay trên Office bằng khoá Gemini: ai vào phòng cũng có, không cần cài gì trên máy.
+// Trợ lí chạy ngay trên Deskby bằng khoá Gemini: ai vào phòng cũng có, không cần cài gì trên máy.
 // Chỉ biết những gì chủ đã đưa vào phần tài liệu; việc quá tầm thì chuyển Claude trên máy hoặc chủ.
-import { WEB_SCHEMA, buildPrompt, toResult } from "../../plugins/paseo-office/server/prompt.mjs";
-import { maskSecrets } from "../../plugins/paseo-office/server/mask.mjs";
+import { WEB_SCHEMA, buildPrompt, toResult } from "../../plugins/deskby/server/prompt.mjs";
+import { maskSecrets } from "../../plugins/deskby/server/mask.mjs";
 
 const URL_INTERACTIONS = "https://generativelanguage.googleapis.com/v1beta/interactions";
 const MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];

@@ -1,4 +1,4 @@
-import { say } from "@/office-app/say";
+import { say } from "@/deskby-app/say";
 import * as Clipboard from "expo-clipboard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Text, View } from "react-native";

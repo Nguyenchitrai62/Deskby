@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { LAB, PORTS, sleep } from "./common.mjs";
 import { open } from "./ui.mjs";
 
-const url = `http://127.0.0.1:${PORTS.office}`;
+const url = `http://127.0.0.1:${PORTS.deskby}`;
 const ui = await open(true);
 const { page } = ui;
 const menuOpen = () => page.evaluate(() => {

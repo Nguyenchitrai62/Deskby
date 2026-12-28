@@ -5,7 +5,7 @@ const dialog = document.getElementById("dialog");
 const toastBox = document.getElementById("toast");
 
 // Phiên web dùng HttpOnly cookie; sessionStorage chỉ giữ token riêng khi chạy chế độ demo nhiều thẻ.
-let token = sessionStorage.getItem("office-token");
+let token = sessionStorage.getItem("deskby-token");
 let state = null;
 let room = null;
 let page = "inbox"; // "inbox", "agent" hoặc số phòng
@@ -23,7 +23,7 @@ let roomFilter = "";
 const drafts = new Map();
 const draftFiles = new Map(); // roomId -> [{ id, mime, name, preview }]
 const openJobs = new Set(); // Thẻ confirm đang mở ô nhập tay.
-const seen = new Map(JSON.parse(localStorage.getItem("office-seen") ?? "[]"));
+const seen = new Map(JSON.parse(localStorage.getItem("deskby-seen") ?? "[]"));
 const toneCls = (key = "") => { let n = 0; for (const c of String(key)) n = (n * 31 + c.charCodeAt(0)) % 997; return `tone-${n % 8}`; };
 
 function h(tag, props = {}, ...children) {
@@ -270,13 +270,13 @@ function askCards(roomId = null) {
 
 function forgetToken() {
   token = null;
-  sessionStorage.removeItem("office-token");
+  sessionStorage.removeItem("deskby-token");
 }
 
 async function logout(notifyServer = true) {
   if (notifyServer) await fetch("/api/logout", { method: "POST", credentials: "same-origin", headers: { "x-deskby-client": "web", ...(token && { authorization: `Bearer ${token}` }) } }).catch(() => {});
-  sessionStorage.removeItem("office-token");
-  localStorage.removeItem("office-token");
+  sessionStorage.removeItem("deskby-token");
+  localStorage.removeItem("deskby-token");
   token = null;
   state = null;
   room = null;
@@ -297,12 +297,12 @@ async function showLogin() {
     const res = await api("login", body);
     if (body.demo) {
       token = res.token;
-      sessionStorage.setItem("office-token", token);
+      sessionStorage.setItem("deskby-token", token);
     } else forgetToken();
     wrongPass = 0;
     await boot();
   };
-  const back = sessionStorage.getItem("office-invite");
+  const back = sessionStorage.getItem("deskby-invite");
   const regName = field("reg-name", "input", { required: true, maxlength: 60, autocomplete: "name", placeholder: tr`Ví dụ: Lê Văn Bình` });
   const serverPass = h("input", { type: "password", required: true, autocomplete: "off" });
   const regPass = h("input", { type: "password", minlength: 6, maxlength: 128, autocomplete: "new-password" });
@@ -364,7 +364,7 @@ async function showInvite(invite) {
   redraw = () => showInvite(invite);
   const look = await api("invite", { token: invite }).catch((error) => ({ error: error.message }));
   const card = alone;
-  const leave = () => { sessionStorage.removeItem("office-invite"); location.hash = ""; location.reload(); };
+  const leave = () => { sessionStorage.removeItem("deskby-invite"); location.hash = ""; location.reload(); };
   if (look.error) return card(h("h1", {}, tr`Không vào được phòng`), h("p", {}, look.error), h("button", { onclick: leave }, tr`Về Deskby`));
   const known = await api("state", undefined, { silent401: true }).catch(() => null);
   const name = h("input", { required: true, maxlength: 60, autocomplete: "name", placeholder: tr`Ví dụ: Lê Văn Bình` });
@@ -373,13 +373,13 @@ async function showInvite(invite) {
     const result = await enterRoom("invite", { token: invite, join: true, ...(!known && { name: name.value }) });
     if (!result) return;
     if (result.token) forgetToken();
-    sessionStorage.removeItem("office-invite");
+    sessionStorage.removeItem("deskby-invite");
     history.replaceState(null, "", `#phong-${result.roomId}`);
     await boot();
   });
   card(h("p", { cls: "muted" }, tr`${look.by} mời bạn vào phòng`), h("h1", {}, look.room), h("p", { cls: "muted" }, tr`Link này chỉ dùng cho một người.`),
     h("form", { cls: "stack", onsubmit: join }, known ? h("p", {}, tr`Bạn vào bằng tên ${known.me.name}.`) : h("label", {}, tr`Tên của bạn`, name), h("button", { cls: "main" }, tr`Vào phòng`)),
-    !known && h("button", { cls: "plain", onclick: () => { sessionStorage.setItem("office-invite", location.hash); history.replaceState(null, "", "#"); loginTab = "login"; showLogin(); } }, tr`Tôi đã có tài khoản ở máy chủ này`));
+    !known && h("button", { cls: "plain", onclick: () => { sessionStorage.setItem("deskby-invite", location.hash); history.replaceState(null, "", "#"); loginTab = "login"; showLogin(); } }, tr`Tôi đã có tài khoản ở máy chủ này`));
 }
 
 // ---- Thông báo ----
@@ -403,7 +403,7 @@ function beep() {
 function announce(title, body, key) {
   beep();
   if (!canNotify() || Notification.permission !== "granted") return;
-  const n = new Notification(title, { body: body.slice(0, 180), tag: `office-${key}` });
+  const n = new Notification(title, { body: body.slice(0, 180), tag: `deskby-${key}` });
   n.onclick = () => { window.focus(); open(key); n.close(); };
 }
 
@@ -1090,7 +1090,7 @@ function agentPage() {
     h("span", { cls: "grow" }, tr`Kéo tài liệu vào đây`), h("button", { type: "button", onclick: () => files.click() }, tr`Chọn file`), files);
   const makeKey = () => openDialog(tr`Nối Claude trên máy`, h("p", {}, tr`Tạo khoá mới thì khoá cũ ngừng dùng được ngay.`), tr`Tạo khoá`, async () => {
     const { key } = await api("agent/key", {});
-    const config = JSON.stringify({ office: location.origin, key, repo: tr`đường dẫn repo tri thức của bạn`, share: [] }, null, 2);
+    const config = JSON.stringify({ deskby: location.origin, key, repo: tr`đường dẫn repo tri thức của bạn`, share: [] }, null, 2);
     openDialog(tr`Khoá của bạn`, [h("p", {}, tr`Lưu thành file station.json trong thư mục Deskby trên máy bạn. Khoá chỉ hiện một lần.`), h("pre", {}, config), h("p", {}, tr`Rồi mở app Claude, tạo phiên mới ở thư mục truc trong Deskby và nhắn: trực. Agent dùng tài khoản đang có sẵn trong app.`)], "", null);
     return false;
   });
@@ -1180,7 +1180,7 @@ function refresh() {
       if (room) {
         const lastId = room.messages.at(-1)?.id ?? 0;
         seen.set(room.id, lastId);
-        localStorage.setItem("office-seen", JSON.stringify([...seen]));
+        localStorage.setItem("deskby-seen", JSON.stringify([...seen]));
         if (lastId > (room.readId ?? 0) && !document.hidden) {
           room.readId = lastId;
           api(`rooms/${room.id}/read`, { messageId: lastId }).catch(() => {});
@@ -1257,8 +1257,8 @@ if (personal) {
   history.replaceState(null, "", "#"); // Không để link riêng nằm lại trên thanh địa chỉ.
   (personal.startsWith("phien_") ? Promise.resolve({ token: personal }) : api("login", { code: personal }))
     .then((r) => {
-      if (personal.startsWith("phien_")) { token = r.token; sessionStorage.setItem("office-token", token); }
-      else { token = null; sessionStorage.removeItem("office-token"); localStorage.removeItem("office-token"); }
+      if (personal.startsWith("phien_")) { token = r.token; sessionStorage.setItem("deskby-token", token); }
+      else { token = null; sessionStorage.removeItem("deskby-token"); localStorage.removeItem("deskby-token"); }
       return boot();
     })
     .catch((error) => { toast(error.message); showLogin(); });

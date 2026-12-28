@@ -16,8 +16,8 @@ import { Button } from "@/components/ui/button";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
-import { isOfficeApp } from "@/office-app";
-import { deskbyLinks, resolveShownVersion } from "@/office-app/version";
+import { isDeskbyApp } from "@/deskby-app";
+import { deskbyLinks, resolveShownVersion } from "@/deskby-app/version";
 import { openExternalUrl } from "@/utils/open-external-url";
 import { useChangelog, type ChangelogState } from "./changelog-source";
 import { useRevealedReleases } from "./use-revealed-releases";
@@ -27,7 +27,7 @@ import {
   type ChangelogSection,
 } from "./parse-changelog";
 
-const WEBSITE_CHANGELOG_URL = "https://paseo.sh/changelog";
+const WEBSITE_CHANGELOG_URL = "https://github.com/Nguyenchitrai62/Deskby/blob/main/CHANGELOG.md";
 
 const ThemedGift = withUnistyles(Gift);
 const ThemedLoadingSpinner = withUnistyles(LoadingSpinner);
@@ -45,7 +45,7 @@ export function ChangelogSheet({ visible, onClose }: ChangelogSheetProps) {
   const { count, showMore } = useRevealedReleases(visible && state.status === "ready");
 
   const handleOpenWebsite = useCallback(() => {
-    void openExternalUrl(isOfficeApp() ? deskbyLinks.changelog : WEBSITE_CHANGELOG_URL);
+    void openExternalUrl(isDeskbyApp() ? deskbyLinks.changelog : WEBSITE_CHANGELOG_URL);
   }, []);
 
   const header: SheetHeader = useMemo(

@@ -1,6 +1,6 @@
 import { resolveAppVersion } from "@/utils/app-version";
-import { isOfficeApp } from "@/office-app";
-import { deskbyLinks } from "@/office-app/version";
+import { isDeskbyApp } from "@/deskby-app";
+import { deskbyLinks } from "@/deskby-app/version";
 import { openExternalUrl } from "@/utils/open-external-url";
 
 const BUG_REPORT_FORM = "https://github.com/getpaseo/paseo/issues/new";
@@ -20,6 +20,6 @@ export function buildBugReportUrl(appVersion: string | null): string {
 
 export function openBugReport(): void {
   void openExternalUrl(
-    isOfficeApp() ? deskbyLinks.newIssue : buildBugReportUrl(resolveAppVersion()),
+    isDeskbyApp() ? deskbyLinks.newIssue : buildBugReportUrl(resolveAppVersion()),
   );
 }

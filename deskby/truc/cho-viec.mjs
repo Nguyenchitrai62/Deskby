@@ -3,10 +3,10 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readEvents } from "../../plugins/paseo-office/server/sse.mjs";
-import { SCHEMA, buildPrompt, toResult } from "../../plugins/paseo-office/server/prompt.mjs";
+import { readEvents } from "../../plugins/deskby/server/sse.mjs";
+import { SCHEMA, buildPrompt, toResult } from "../../plugins/deskby/server/prompt.mjs";
 import { loadConfig } from "../station/station.mjs";
-import { shareKnowledge } from "../../plugins/paseo-office/server/station.mjs";
+import { shareKnowledge } from "../../plugins/deskby/server/station.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const at = (name) => join(HERE, name);
@@ -15,7 +15,7 @@ const finish = (text, code = 0) => { console.log(text); process.exit(code); };
 
 let config;
 try {
-  config = loadConfig(process.env.OFFICE_STATION || join(HERE, "..", "station.json"));
+  config = loadConfig(process.env.DESKBY_STATION || join(HERE, "..", "station.json"));
 } catch (error) {
   finish(`Chưa trực được: ${error.code === "ENOENT" ? "chưa có station.json, vào Deskby bấm Nối agent trên máy" : error.message}. Báo chủ rồi dừng, đừng chạy lại.`, 1);
 }
@@ -30,7 +30,7 @@ async function sendAnswer() {
   if (!result || result.kind === "error") finish("tra-loi.json sai khuôn, chưa gửi được. Viết lại đúng khuôn trong viec.md rồi chạy lại lệnh này.", 1);
   for (let tries = 0; ; tries++) {
     try {
-      const res = await fetch(`${config.office}/station/jobs/${id}/result`, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ run, result }) });
+      const res = await fetch(`${config.deskby}/station/jobs/${id}/result`, { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ run, result }) });
       if (res.status < 500) break;
     } catch { /* mất mạng, thử lại */ }
     if (tries >= 20) finish("Không gửi được câu trả lời vì mất kết nối Deskby. Báo chủ rồi dừng.", 1);
@@ -43,7 +43,7 @@ async function sendAnswer() {
 await sendAnswer();
 for (let wait = 1000; ; wait = Math.min(wait * 2, 15000)) {
   try {
-    const res = await fetch(`${config.office}/station/events?app=1&engine=${encodeURIComponent(config.label || "Phiên trong app")}`, { headers });
+    const res = await fetch(`${config.deskby}/station/events?app=1&engine=${encodeURIComponent(config.label || "Phiên trong app")}`, { headers });
     if (res.status === 401) finish("Khoá trong station.json không còn dùng được. Báo chủ tạo khoá mới, đừng chạy lại.", 1);
     if (res.ok) wait = 1000;
     for await (const event of readEvents(res.body)) {
@@ -55,6 +55,6 @@ for (let wait = 1000; ; wait = Math.min(wait * 2, 15000)) {
       writeFileSync(at("viec.md"), `# Việc ${event.id}\n\n${rules}\n\n## Khuôn của tra-loi.json\n\n${JSON.stringify(SCHEMA)}\n\n## Việc\n\n${task}\n`);
       finish("Có việc mới. Đọc viec.md, viết tra-loi.json, rồi chạy lại lệnh này dưới nền.");
     }
-  } catch { /* Office tắt hoặc mất mạng, chờ rồi nối lại */ }
+  } catch { /* Deskby tắt hoặc mất mạng, chờ rồi nối lại */ }
   await sleep(wait);
 }

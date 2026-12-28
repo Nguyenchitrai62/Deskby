@@ -16,7 +16,7 @@ import {
 import { Alert } from "@/components/ui/alert";
 import { Switch } from "@/components/ui/switch";
 import { DesktopNotificationsSection } from "@/desktop/components/desktop-notifications-section";
-import { OfficeBadgeSection } from "@/office-app/badge-settings";
+import { DeskbyBadgeSection } from "@/deskby-app/badge-settings";
 import { useAppSettings } from "@/hooks/use-settings";
 import { useConfiguredPluginsAcrossHosts } from "@/plugins/plugin-list";
 import { useInstalledPlugins } from "@/plugins/registry";
@@ -330,7 +330,7 @@ export function NotificationsSection() {
         </View>
       </SettingsSection>
 
-      <OfficeBadgeSection />
+      <DeskbyBadgeSection />
       <DesktopNotificationsSection />
     </View>
   );

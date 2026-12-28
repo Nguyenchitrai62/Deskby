@@ -1,4 +1,4 @@
-import { say } from "@/office-app/say";
+import { say } from "@/deskby-app/say";
 import { useCallback, useMemo, useState } from "react";
 import { Image, Pressable, Text, View, type ViewStyle } from "react-native";
 import { StyleSheet, withUnistyles } from "react-native-unistyles";

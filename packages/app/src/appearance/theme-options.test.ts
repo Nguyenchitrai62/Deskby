@@ -1,4 +1,4 @@
-import { SCENE_IDS } from "@/office-app/scenes/catalog";
+import { SCENE_IDS } from "@/deskby-app/scenes/catalog";
 import { describe, expect, it } from "vitest";
 import { darkTheme } from "@/styles/theme";
 import { resolveThemeCatalog, resolveWindowChromeAppearance } from "./theme-catalog";

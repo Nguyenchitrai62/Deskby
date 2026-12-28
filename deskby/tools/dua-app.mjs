@@ -19,7 +19,7 @@ const APPS = {
 };
 const wanted = process.argv.slice(2);
 for (const [kind, { note, name }] of Object.entries(APPS)) {
-  const from = join(homedir(), ".office-app", note);
+  const from = join(homedir(), ".deskby-app", note);
   if (wanted.length ? !wanted.includes(kind) : !existsSync(from)) continue;
   const { file, ...latest } = JSON.parse(readFileSync(from, "utf8"));
   const body = readFileSync(file);

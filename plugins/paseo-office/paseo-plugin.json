@@ -1,7 +1,0 @@
-{
-  "id": "paseo-office",
-  "name": "Deskby",
-  "description": "Phòng chung cho người và agent trợ lí",
-  "media": [],
-  "requirements": { "paseo": ">=0.22.4", "app": ">=0.22.4" }
-}

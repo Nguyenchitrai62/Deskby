@@ -4,12 +4,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCoordinator } from "../lib/coordinator.mjs";
-import { maskSecrets } from "../../plugins/paseo-office/server/mask.mjs";
+import { maskSecrets } from "../../plugins/deskby/server/mask.mjs";
 import { checkKey, createAssistant } from "../lib/assistant.mjs";
 import { createSlack } from "../lib/slack.mjs";
-import { getEngine, readAntigravity, readClaude, readCodex } from "../../plugins/paseo-office/server/engines.mjs";
-import { toResult } from "../../plugins/paseo-office/server/prompt.mjs";
-import { runStation, shareKnowledge } from "../../plugins/paseo-office/server/station.mjs";
+import { getEngine, readAntigravity, readClaude, readCodex } from "../../plugins/deskby/server/engines.mjs";
+import { toResult } from "../../plugins/deskby/server/prompt.mjs";
+import { runStation, shareKnowledge } from "../../plugins/deskby/server/station.mjs";
 import { start } from "../server.mjs";
 
 const lines = (...events) => events.map((e) => JSON.stringify(e)).join("\n");
@@ -104,22 +104,22 @@ test("Slack: không token thì ghi lại, có token thì báo đúng kết quả
 });
 
 test("chạy thật qua HTTP: nhắn, trạm nhận dưới 2 giây, trả lời; chặn khi thiếu khoá", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "office-http-"));
+  const dir = mkdtempSync(join(tmpdir(), "deskby-http-"));
   const port = 18790 + Math.floor(Math.random() * 1000);
-  const { office, server, baseUrl } = await start({ dbPath: join(dir, "a.db"), env: { OFFICE_PORT: String(port) }, graceMs: 200 });
+  const { deskby, server, baseUrl } = await start({ dbPath: join(dir, "a.db"), env: { DESKBY_PORT: String(port) }, graceMs: 200 });
   const stop = new AbortController();
   t.after(async () => {
     stop.abort();
     server.closeAllConnections();
     await new Promise((r) => server.close(r));
-    office.close();
-    office.db.close();
+    deskby.close();
+    deskby.db.close();
     rmSync(dir, { recursive: true, force: true });
   });
-  office.addMember({ id: "an", name: "An", admin: true });
-  const code = office.addMember({ id: "binh", name: "Bình" });
-  runStation({ office: baseUrl, key: office.newStationKey("an"), engine: "fake", share: [], timeoutSec: 30, delayMs: 10 }, { signal: stop.signal, log() {}, workdir: join(tmpdir(), "office-test") });
-  await until(() => office.view("an").me.agent.state === "ready");
+  deskby.addMember({ id: "an", name: "An", admin: true });
+  const code = deskby.addMember({ id: "binh", name: "Bình" });
+  runStation({ deskby: baseUrl, key: deskby.newStationKey("an"), engine: "fake", share: [], timeoutSec: 30, delayMs: 10 }, { signal: stop.signal, log() {}, workdir: join(tmpdir(), "deskby-test") });
+  await until(() => deskby.view("an").me.agent.state === "ready");
 
   const call = async (path, body, token) => {
     const res = await fetch(`${baseUrl}${path}`, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", ...(token && { authorization: `Bearer ${token}` }) }, ...(body && { body: JSON.stringify(body) }) });
@@ -132,7 +132,7 @@ test("chạy thật qua HTTP: nhắn, trạm nhận dưới 2 giây, trả lời
   const { body: { token } } = await call("/api/login", { code });
   assert.equal((await call("/api/members", { id: "abc", name: "x" }, token)).status, 403);
   const { body: { id } } = await call("/api/rooms", { name: "p", memberIds: ["an"] }, token);
-  office.setAgentJoined("an", id, true);
+  deskby.setAgentJoined("an", id, true);
   const started = Date.now();
   await call(`/api/rooms/${id}/messages`, { text: "alo" }, token);
   const reply = await until(async () => (await call(`/api/rooms/${id}`, null, token)).body.messages.find((m) => m.role === "agent"));

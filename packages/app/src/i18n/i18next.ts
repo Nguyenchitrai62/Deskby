@@ -1,6 +1,6 @@
 import { createInstance, type BackendModule } from "i18next";
 import { initReactI18next } from "react-i18next";
-import { deskbyName } from "@/office-app/brand";
+import { withDeskbyName } from "@/deskby-app/brand";
 import { observeI18nInit } from "./init";
 import type { SupportedLocale } from "./locales";
 import { mergeResources } from "./merge-resources";
@@ -34,7 +34,7 @@ const bundledTranslations: BackendModule = {
       return en;
     }
     const load = localeLoaders[language as keyof typeof localeLoaders];
-    return load ? load() : undefined;
+    return load ? withDeskbyName(await load()) : undefined;
   },
 };
 
@@ -44,9 +44,7 @@ observeI18nInit(
   i18n
     .use(bundledTranslations)
     .use(initReactI18next)
-    .use(deskbyName)
     .init({
-      postProcess: [deskbyName.name],
       compatibilityJSON: "v4",
       fallbackLng: "en",
       lng: "en",
@@ -71,8 +69,13 @@ export async function loadLocale(locale: SupportedLocale): Promise<void> {
   if (locale === "en" || i18n.hasResourceBundle(locale, "translation")) {
     return;
   }
-  const resources = await localeLoaders[locale]();
+  const resources = withDeskbyName(await localeLoaders[locale]());
   i18n.addResourceBundle(locale, "translation", resources, true, true);
+}
+
+/** English is loaded with the app, before it knows it is Deskby. */
+export function applyDeskbyName(): void {
+  i18n.addResourceBundle("en", "translation", withDeskbyName(en), true, true);
 }
 
 export { i18n };

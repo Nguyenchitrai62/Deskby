@@ -8,19 +8,19 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { openDb } from "../lib/db.mjs";
-import { Office } from "../lib/office.mjs";
+import { Deskby } from "../lib/deskby.mjs";
 import { createApp } from "../server.mjs";
-import { AppUpdates } from "../../plugins/paseo-office/server/app-update.ts";
-import { Updater } from "../../plugins/paseo-office/shared/updater.ts";
-import { isLimitError, parseReset } from "../../plugins/paseo-office/server/limits.ts";
-import { Startup } from "../../plugins/paseo-office/server/startup.ts";
-import { AutoResume, RESUME_TEXT } from "../../plugins/paseo-office/server/resume.ts";
-import { NOTHING, Schedule } from "../../plugins/paseo-office/server/schedule.ts";
-import { describeRule, nextRun, parseRule, titleOf } from "../../plugins/paseo-office/shared/rule.ts";
+import { AppUpdates } from "../../plugins/deskby/server/app-update.ts";
+import { Updater } from "../../plugins/deskby/shared/updater.ts";
+import { isLimitError, parseReset } from "../../plugins/deskby/server/limits.ts";
+import { Startup } from "../../plugins/deskby/server/startup.ts";
+import { AutoResume, RESUME_TEXT } from "../../plugins/deskby/server/resume.ts";
+import { NOTHING, Schedule } from "../../plugins/deskby/server/schedule.ts";
+import { describeRule, nextRun, parseRule, titleOf } from "../../plugins/deskby/shared/rule.ts";
 
 /** Mã app máy tính nằm ở kho app; máy nào không có kho đó thì bỏ qua bài này. */
-const DESKTOP = fileURLToPath(new URL("../../office-desktop/ban-moi.cjs", import.meta.url));
-const dirOf = (t) => { const dir = mkdtempSync(join(tmpdir(), "office-viec-")); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; };
+const DESKTOP = fileURLToPath(new URL("../../deskby-desktop/ban-moi.cjs", import.meta.url));
+const dirOf = (t) => { const dir = mkdtempSync(join(tmpdir(), "deskby-viec-")); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; };
 const until = async (check) => { for (let i = 0; i < 400; i++) { if (check()) return; await new Promise((r) => setTimeout(r, 5)); } throw new Error("đợi quá lâu"); };
 const LIMIT = { kind: "failed", error: { code: "rate_limit", message: "You've hit your session limit · resets 5:20pm (Asia/Singapore)" } };
 
@@ -214,7 +214,7 @@ test("bản app mới: máy dựng app dùng file của mình, máy khác lấy 
   assert.equal(loads, 2); // có rồi thì không tải lại
 });
 
-/** Đường đi thật của bản máy tính: server Office → máy chạy Paseo → từng mẩu vào app → soát mã băm. */
+/** Đường đi thật của bản máy tính: server Deskby → máy chạy Paseo → từng mẩu vào app → soát mã băm. */
 test("app máy tính tải bản mới: đứt giữa chừng tải tiếp, file hỏng thì bỏ, đúng mã băm mới cho cài", { skip: !existsSync(DESKTOP) }, async (t) => {
   const { NewVersion } = createRequire(import.meta.url)(DESKTOP);
   const dir = dirOf(t), appDir = join(dir, "server"), body = Buffer.alloc(1300 * 1024, "Deskby");
@@ -222,12 +222,12 @@ test("app máy tính tải bản mới: đứt giữa chừng tải tiếp, file
   mkdirSync(appDir);
   writeFileSync(join(appDir, "Deskby-Setup.exe"), body);
   writeFileSync(join(appDir, "ban-moi-windows.json"), JSON.stringify({ build: 12, size: body.length, notes: "mới", sha256 }));
-  const office = new Office({ db: openDb(":memory:") });
-  office.addMember({ id: "an", name: "An" });
-  const server = createApp(office, { appDir }).listen(0, "127.0.0.1");
+  const deskby = new Deskby({ db: openDb(":memory:") });
+  deskby.addMember({ id: "an", name: "An" });
+  const server = createApp(deskby, { appDir }).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => server.close());
-  const at = `http://127.0.0.1:${server.address().port}`, headers = { authorization: `Bearer ${office.openSession("an")}` };
+  const at = `http://127.0.0.1:${server.address().port}`, headers = { authorization: `Bearer ${deskby.openSession("an")}` };
   const remote = { get: (path) => fetch(at + path, { headers }) };
   assert.equal((await fetch(`${at}/api/app/windows/12`)).status, 401);
   assert.equal((await remote.get("/api/app/windows/11")).status, 404);

@@ -16,9 +16,9 @@ import {
   DESKBY_INSTALL_METHODS as INSTALL_METHODS,
   deskbyInstallSteps as installSteps,
   type DeskbyInstallMethod as InstallMethod,
-} from "@/office-app/install-steps";
-import { useOfficeText } from "@/office-app/text";
-import { deskbyLinks } from "@/office-app/version";
+} from "@/deskby-app/install-steps";
+import { useDeskbyText } from "@/deskby-app/text";
+import { deskbyLinks } from "@/deskby-app/version";
 import type { InstallStep } from "./model";
 
 function MonitorIcon({ color, size }: { color: string; size: number }) {
@@ -103,7 +103,7 @@ function InstallPanel({
 function Step({ step, number, testID }: { step: InstallStep; number: number; testID: string }) {
   const { t } = useTranslation();
   const { detail } = step;
-  const officeText = useOfficeText();
+  const deskbyText = useDeskbyText();
   const label = step.mentionsKey ? t(step.mentionsKey) : undefined;
   let guide: string | undefined;
   if (detail?.kind === "guide") guide = detail.href;
@@ -114,7 +114,7 @@ function Step({ step, number, testID }: { step: InstallStep; number: number; tes
       <View style={styles.stepBody}>
         <View style={styles.stepLine}>
           <Text style={styles.stepText}>
-            {step.office ? officeText(step.office) : t(step.textKey, { label })}
+            {step.deskby ? deskbyText(step.deskby) : t(step.textKey, { label })}
           </Text>
           {guide ? (
             <ExternalLink

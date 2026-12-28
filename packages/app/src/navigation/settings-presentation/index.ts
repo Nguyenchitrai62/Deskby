@@ -1,4 +1,4 @@
-import { isOfficeApp } from "@/office-app";
+import { isDeskbyApp } from "@/deskby-app";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { useHosts } from "@/runtime/host-runtime";
 import { usePanelStore } from "@/stores/panel-store";
@@ -90,8 +90,8 @@ export function useSettingsContentPresented(isRoot = false) {
   const focused = useIsFocused();
   const isCompact = useIsCompactFormFactor();
   const hasHosts = useHosts().length > 0;
-  // App Office: nút quay lại của điện thoại về đúng màn trước, không mở danh sách chat.
-  const canOpenSidebar = hasHosts && !isOfficeApp();
+  // App Deskby: nút quay lại của điện thoại về đúng màn trước, không mở danh sách chat.
+  const canOpenSidebar = hasHosts && !isDeskbyApp();
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
 
   useLayoutEffect(() => {

@@ -7,8 +7,8 @@ import {
   MobileWorkspaceTabSwitcher,
   WorkspaceWindowActions,
 } from "@/screens/workspace/compact-workspace-header";
-import { isOfficeApp } from "@/office-app";
-import { OfficeNewChatButton } from "@/office-app/new-chat-button";
+import { isDeskbyApp } from "@/deskby-app";
+import { DeskbyNewChatButton } from "@/deskby-app/new-chat-button";
 import { WorkspaceTabPresentationResolver } from "@/screens/workspace/workspace-tab-presentation";
 import { WorkspaceHeaderMenuMobile } from "@/screens/workspace/workspace-header-menu";
 import { usePanelStore } from "@/stores/panel-store";
@@ -77,7 +77,7 @@ export const WorkspaceCompactHeader = memo(function WorkspaceCompactHeader({
   const tabSwitcher = useMemo(
     () =>
       // Deskby: một cuộc chat là một màn hình, nút đổi tab chỉ hiện khi thật sự có nhiều tab.
-      paneTabs && (!isOfficeApp() || paneTabs.tabs.length > 1) ? (
+      paneTabs && (!isDeskbyApp() || paneTabs.tabs.length > 1) ? (
         <MobileWorkspaceTabSwitcher
           paneId={paneTabs.actions.pane?.id}
           tabs={paneTabs.tabs}
@@ -119,7 +119,7 @@ export const WorkspaceCompactHeader = memo(function WorkspaceCompactHeader({
         onReopenClosedTab={commands.tabs.reopenClosed}
         onCreateTerminal={commands.create.terminal}
         onCreateBrowser={commands.create.browser}
-        onOpenFiles={isOfficeApp() ? openFiles : undefined}
+        onOpenFiles={isDeskbyApp() ? openFiles : undefined}
       />
     ),
     [
@@ -137,7 +137,7 @@ export const WorkspaceCompactHeader = memo(function WorkspaceCompactHeader({
     ],
   );
 
-  const newChat = useMemo(() => <OfficeNewChatButton serverId={serverId} />, [serverId]);
+  const newChat = useMemo(() => <DeskbyNewChatButton serverId={serverId} />, [serverId]);
   const activeTab = paneTabs?.tabs.find((tab) => tab.key === paneTabs.activeTabKey);
   const renderHeader = (chatTitle: string | null) => (
     <CompactWorkspaceHeader
@@ -154,7 +154,7 @@ export const WorkspaceCompactHeader = memo(function WorkspaceCompactHeader({
       renderWindowActions={renderWindowActions}
     />
   );
-  if (!isOfficeApp() || activeTab?.kind !== "agent") return renderHeader(null);
+  if (!isDeskbyApp() || activeTab?.kind !== "agent") return renderHeader(null);
   return (
     <WorkspaceTabPresentationResolver tab={activeTab} workspace={workspace}>
       {({ label, titleState }) => renderHeader(titleState === "ready" ? label : null)}

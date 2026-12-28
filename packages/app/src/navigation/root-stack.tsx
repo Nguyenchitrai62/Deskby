@@ -1,7 +1,7 @@
 import { Stack } from "expo-router";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import { useIsCompactFormFactor } from "@/constants/layout";
-import { isOfficeApp } from "@/office-app";
+import { isDeskbyApp } from "@/deskby-app";
 import { useHosts } from "@/runtime/host-runtime";
 import { ThemedStack } from "./themed-stack";
 
@@ -66,7 +66,7 @@ export function resolveRootStackScreenOptions(
     return hasHosts ? COMPACT_SETTINGS_ROOT_OPTIONS : undefined;
   }
   // Deskby: nền các màn trong suốt để thấy cảnh, trượt sang nhau thì hai màn chồng chữ lên nhau.
-  if (isOfficeApp()) return undefined;
+  if (isDeskbyApp()) return undefined;
   return isDetailScreen(name) ? COMPACT_DETAIL_OPTIONS : undefined;
 }
 

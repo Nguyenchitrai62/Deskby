@@ -1,0 +1,133 @@
+// Dựng app Deskby cho điện thoại và máy tính trên Windows: node scripts/build-deskby.mjs [apk] [web] [desktop]
+// Không ghi gì thì dựng cả ba. Cần F:\Android (jdk, sdk, gradle/gradle.properties chứa khoá ký).
+// Kết quả ở artifacts/. Bản mới cũng được để ở ~/.deskby-app: app trên điện thoại và máy tính tự lấy từ đó.
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const app = path.join(root, "packages", "app");
+const artifacts = path.join(root, "artifacts");
+const latest = path.join(homedir(), ".deskby-app");
+const wanted = process.argv.slice(2).filter((arg) => !arg.startsWith("-"));
+const wants = (part) => wanted.length === 0 || wanted.includes(part);
+
+// Mỗi lần dựng tăng một số, để Android cho cài đè và app biết có bản mới.
+const counter = path.join(app, "src", "deskby-app", "build.json");
+const { version } = JSON.parse(
+  readFileSync(path.join(app, "src", "deskby-app", "version.json"), "utf8"),
+);
+const build = JSON.parse(readFileSync(counter, "utf8")).build + 1;
+const notes = readFileSync(path.join(root, "scripts", "deskby-moi.txt"), "utf8").trim();
+
+const base = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !/^(PASEO|PATH$)/i.test(key)),
+);
+Object.assign(base, {
+  APP_VARIANT: "deskby",
+  NODE_ENV: "production",
+  CI: "1",
+  EXPO_NO_TELEMETRY: "1",
+  // Gói tô màu mã cần tar của Windows; tar của Git Bash hiểu "C:" là tên máy.
+  Path: `C:\\Windows\\System32;${process.env.Path ?? process.env.PATH}`,
+});
+
+function run(command, cwd, env = base) {
+  console.log(`\n> ${command}`);
+  const { status } = spawnSync(command, { cwd, env, stdio: "inherit", shell: true });
+  if (status !== 0) process.exit(status ?? 1);
+}
+
+function buildWeb() {
+  const fresh = path.join(artifacts, "web");
+  run(`npx expo export --platform web --output-dir "${fresh}"`, app);
+  writeFileSync(path.join(fresh, "ban.json"), JSON.stringify({ build }));
+  // Chép sang chỗ tạm rồi đổi tên, để app máy tính không bao giờ thấy bản chép dở.
+  const next = path.join(latest, "web-moi");
+  rmSync(next, { recursive: true, force: true });
+  cpSync(fresh, next, { recursive: true });
+  rmSync(path.join(latest, "web"), { recursive: true, force: true });
+  renameSync(next, path.join(latest, "web"));
+}
+
+function buildApk() {
+  const tools = process.env.DESKBY_ANDROID ?? "F:\\Android";
+  const env = {
+    ...base,
+    JAVA_HOME: path.join(
+      tools,
+      readdirSync(tools).find((name) => name.startsWith("jdk-")),
+    ),
+    ANDROID_HOME: path.join(tools, "sdk"),
+    GRADLE_USER_HOME: path.join(tools, "gradle"),
+  };
+  run("node postinstall.mjs", path.join(root, "packages/react-native-enriched-markdown"));
+  // Số bản dựng, icon và quyền nằm trong phần do prebuild sinh ra nên luôn phải chạy.
+  run("npx expo prebuild --platform android --no-install", app, env);
+  rmSync(path.join(app, "android/app/build/generated/assets"), { recursive: true, force: true });
+  // Nén thư viện native và mã JS cho file nhỏ, tải về điện thoại nhanh hơn.
+  run(
+    `.\\gradlew.bat -I "${path.join(root, "scripts", "android-duong-dan-ngan.gradle")}" assembleRelease --no-daemon --max-workers=4 -PreactNativeArchitectures=arm64-v8a -Pexpo.useLegacyPackaging=true -Pandroid.enableBundleCompression=true`,
+    path.join(app, "android"),
+    env,
+  );
+  const apk = path.join(artifacts, "deskby.apk");
+  copyFileSync(path.join(app, "android/app/build/outputs/apk/release/app-release.apk"), apk);
+  const file = path.join(latest, "deskby.apk");
+  copyFileSync(apk, file);
+  writeFileSync(
+    path.join(latest, "ban-moi.json"),
+    JSON.stringify({ build, file, size: statSync(file).size, notes }, null, 1),
+  );
+}
+
+/** Bộ cài cho Windows. Số bản lấy từ giao diện đóng bên trong, vì dựng riêng phần này thì giao diện vẫn là bản cũ. */
+function buildDesktop() {
+  const builder = path.join(root, "node_modules/.bin/electron-builder");
+  const backend = path.join(artifacts, `nen-${build}`);
+  run("npm run build:server", root);
+  run(`node scripts/dung-nen.mjs "${backend}"`, root);
+  run(
+    `"${builder}" --win --x64 --config electron-builder.yml --publish never`,
+    path.join(root, "deskby-desktop"),
+    // electron-builder luôn ghép `from` vào thư mục dự án, nên phải là đường dẫn tương đối.
+    { ...base, DESKBY_NEN: `../artifacts/nen-${build}` },
+  );
+  // Thiếu thư mục nguồn thì electron-builder chỉ ghi một dòng rồi dựng tiếp.
+  const packed = "win-unpacked/resources/nen/node_modules/@getpaseo/cli/bin/paseo";
+  if (!existsSync(path.join(artifacts, "desktop", packed))) {
+    console.error("Bộ cài thiếu phần nền, không phát bản này");
+    process.exit(1);
+  }
+  const file = path.join(latest, "Deskby-Setup.exe");
+  copyFileSync(path.join(artifacts, "desktop", "Deskby-Setup.exe"), file);
+  const body = readFileSync(file);
+  const inside = JSON.parse(readFileSync(path.join(artifacts, "web", "ban.json"), "utf8")).build;
+  const sha256 = createHash("sha256").update(body).digest("hex");
+  writeFileSync(
+    path.join(latest, "ban-moi-windows.json"),
+    JSON.stringify({ build: inside, file, size: body.length, sha256, notes }, null, 1),
+  );
+}
+
+writeFileSync(counter, `{ "build": ${build} }\n`);
+mkdirSync(artifacts, { recursive: true });
+mkdirSync(latest, { recursive: true });
+if (wants("web")) buildWeb();
+if (wants("apk")) buildApk();
+if (wants("desktop")) buildDesktop();
+console.log(`Xong Deskby v${version}, bản ${build}`);

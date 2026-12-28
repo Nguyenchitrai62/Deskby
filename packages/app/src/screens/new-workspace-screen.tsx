@@ -135,9 +135,9 @@ import {
 } from "./new-workspace/existing-worktrees";
 import { useNewWorkspaceForm } from "./new-workspace/form";
 import { ImportSessionButton } from "./new-workspace/import-session-button";
-import { isOfficeApp } from "@/office-app";
-import { ConnectPhoneButton } from "@/office-app/connect-phone";
-import { OfficeGreeting, OfficeHomeActions } from "@/office-app/home";
+import { isDeskbyApp } from "@/deskby-app";
+import { ConnectPhoneButton } from "@/deskby-app/connect-phone";
+import { DeskbyGreeting, DeskbyHomeActions } from "@/deskby-app/home";
 import { useImportSession } from "@/hooks/use-import-session";
 import {
   buildTerminalsQueryKey,
@@ -1543,7 +1543,7 @@ export function NewWorkspaceScreen({
   const formStack = useNewWorkspaceForm({
     isCompact,
     moreItems:
-      isCompact && isOfficeApp() ? (
+      isCompact && isDeskbyApp() ? (
         <ImportSessionButton compact onPress={importSession.open} />
       ) : null,
     isPending,
@@ -1815,11 +1815,11 @@ function NewWorkspaceLayout({
   const importSessionButton = <ImportSessionButton compact={isCompact} onPress={onImportSession} />;
   // Compact has no title: the fields name themselves. The free space above pushes them down onto
   // the composer, where the thumb is.
-  const office = isOfficeApp();
+  const deskby = isDeskbyApp();
   let compactActions = importSessionButton;
-  if (office) compactActions = <OfficeHomeActions />;
-  const compactTitle = office ? (
-    <OfficeGreeting />
+  if (deskby) compactActions = <DeskbyHomeActions />;
+  const compactTitle = deskby ? (
+    <DeskbyGreeting />
   ) : (
     <View style={styles.compactSetupSpace} pointerEvents="none">
       <Text style={styles.compactTitle}>{title}</Text>

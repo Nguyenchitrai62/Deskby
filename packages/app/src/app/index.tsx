@@ -14,7 +14,7 @@ import {
   useLastWorkspaceSelection,
 } from "@/stores/navigation-active-workspace-store";
 import { buildNewWorkspaceRoute } from "@/utils/host-routes";
-import { useOpensOfficeHome } from "@/office-app/use-opens-home";
+import { useOpensDeskbyHome } from "@/deskby-app/use-opens-home";
 import { shouldUseDesktopDaemon } from "@/desktop/daemon/desktop-daemon";
 
 const isDesktop = shouldUseDesktopDaemon();
@@ -26,7 +26,7 @@ export default function Index() {
   const hosts = useHosts();
   const hostRegistryStatus = useHostRegistryStatus();
   const lastWorkspace = useLastWorkspaceSelection();
-  const opensHome = useOpensOfficeHome();
+  const opensHome = useOpensDeskbyHome();
   const workspaceSelection = opensHome ? null : lastWorkspace;
   const isWorkspaceSelectionLoaded = useIsLastWorkspaceSelectionHydrated();
   const workspaceSelectionServerId = workspaceSelection?.serverId ?? null;

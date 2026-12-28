@@ -1,4 +1,4 @@
-// Chụp màn hình cài đặt Office và công tắc tự mở cùng Windows, không bấm gì: node tools/lab/cai-dat.mjs
+// Chụp màn hình cài đặt Deskby và công tắc tự mở cùng Windows, không bấm gì: node tools/lab/cai-dat.mjs
 import { sleep } from "./common.mjs";
 import { open } from "./ui.mjs";
 
@@ -6,7 +6,7 @@ const ui = await open(true);
 try {
   const host = /\/h\/([^/]+)/.exec(ui.page.url())?.[1] ?? (await ui.page.evaluate(() => /srv_\w+/.exec(document.body.innerHTML)?.[0]));
   const base = new URL(ui.page.url()).origin;
-  await ui.page.goto(`${base}/h/${host}/plugin/paseo-office/surface/lich`);
+  await ui.page.goto(`${base}/h/${host}/plugin/deskby/surface/lich`);
   await sleep(3500);
   await ui.shot("cai-1");
   console.log("Lịch có công tắc:", (await ui.text()).includes("Mở Paseo cùng Windows"));

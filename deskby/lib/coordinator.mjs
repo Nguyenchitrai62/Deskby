@@ -1,6 +1,6 @@
 // Điều phối bằng Gemini Decision: model chỉ chọn trong các đáp án cho sẵn, không sinh chữ.
 // Nhờ vậy tin nhắn trong phòng không thể sai khiến nó làm việc khác.
-import { maskSecrets } from "../../plugins/paseo-office/server/mask.mjs";
+import { maskSecrets } from "../../plugins/deskby/server/mask.mjs";
 
 const URL_DECISIONS = "https://generativelanguage.googleapis.com/v1beta/decisions";
 const MODELS = ["gemini-decision-2", "gemini-decision-1"];

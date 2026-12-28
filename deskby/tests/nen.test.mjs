@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const { backendEnv, ensureBackend, inviteWindow, listenAddress, waitForBackend } = createRequire(import.meta.url)("../../office-desktop/nen.cjs");
+const { backendEnv, ensureBackend, inviteWindow, listenAddress, waitForBackend } = createRequire(import.meta.url)("../../deskby-desktop/nen.cjs");
 const homeWith = (listen) => {
   const home = mkdtempSync(join(tmpdir(), "deskby-nen-"));
   if (listen !== undefined) writeFileSync(join(home, "config.json"), JSON.stringify({ daemon: { listen } }));

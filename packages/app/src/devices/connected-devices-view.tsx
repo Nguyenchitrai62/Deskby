@@ -36,7 +36,7 @@ import { StatusDot, type StatusDotTone } from "./status-dot";
 import { DaemonPasswordSheet } from "./daemon-password-sheet";
 import type { DaemonPasswordMode } from "./daemon-password-form-model";
 
-const UPDATES_DOCS_URL = "https://paseo.sh/docs/updates";
+const UPDATES_DOCS_URL = "https://github.com/Nguyenchitrai62/Deskby#readme";
 const RELATIVE_TIME_REFRESH_MS = 60_000;
 
 const STATUS_DOTS: Record<StatusDotTone, React.ReactNode> = {

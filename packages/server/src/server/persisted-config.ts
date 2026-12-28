@@ -8,6 +8,7 @@ import {
   parseConfigText,
 } from "./daemon-config-layout.js";
 
+import { DEFAULT_APP_BASE_URL } from "./app-base-url.js";
 import { BUNDLED_FORMER_ACP_PROVIDERS } from "./agent/former-acp-providers.js";
 import {
   AgentProviderRuntimeSettingsMapSchema,
@@ -487,14 +488,14 @@ const DEFAULT_PERSISTED_CONFIG = PersistedConfigSchema.parse({
   daemon: {
     listen: DEFAULT_DAEMON_LISTEN,
     cors: {
-      allowedOrigins: ["https://app.paseo.sh"],
+      allowedOrigins: [],
     },
     relay: {
       enabled: false,
     },
   },
   app: {
-    baseUrl: "https://app.paseo.sh",
+    baseUrl: DEFAULT_APP_BASE_URL,
   },
 }) as PersistedConfig;
 

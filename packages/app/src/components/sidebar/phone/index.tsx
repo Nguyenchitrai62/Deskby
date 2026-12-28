@@ -40,8 +40,8 @@ import {
   phoneFloatingControlsInsets,
   type PhoneMoreActions,
 } from "./internal/floating-controls";
-import { isOfficeApp } from "@/office-app";
-import { OFFICE_PLUGIN_ID } from "@/office-app/tabs";
+import { isDeskbyApp } from "@/deskby-app";
+import { DESKBY_PLUGIN_ID } from "@/deskby-app/tabs";
 import { PhoneMoreSheet } from "./internal/more-sheet";
 import { HiddenPluginItems, PhonePluginsGroup } from "./internal/plugins-group";
 
@@ -174,7 +174,7 @@ export const PhoneListTopView = memo(function PhoneListTopView({
   actions,
 }: {
   plugins: readonly PluginSidebarNavItem[];
-  /** App Office đặt nút Thêm ở đây, vì đáy đã dành cho ô tìm. */
+  /** App Deskby đặt nút Thêm ở đây, vì đáy đã dành cho ô tìm. */
   more?: SidebarPlace<PluginSidebarNavItem<"footer">>;
   showCloseButton?: boolean;
   rightInset: number;
@@ -185,9 +185,9 @@ export const PhoneListTopView = memo(function PhoneListTopView({
   const moreStyle = useIconButtonChromeStyle({ size: "floating", compact: true });
   const showDisplayMenu = useIsDefaultSidebarViewShown();
   const { inSidebar: showUsage } = useUsageInSidebar();
-  // Màn của Office nằm ở thanh tab và chuông. Mục của nó vẫn chạy ngầm ở đây để báo số việc mới.
-  const listed = isOfficeApp()
-    ? plugins.filter((item) => item.group.pluginId !== OFFICE_PLUGIN_ID)
+  // Màn của Deskby nằm ở thanh tab và chuông. Mục của nó vẫn chạy ngầm ở đây để báo số việc mới.
+  const listed = isDeskbyApp()
+    ? plugins.filter((item) => item.group.pluginId !== DESKBY_PLUGIN_ID)
     : plugins;
   const unlisted = plugins.filter((item) => !listed.includes(item));
   const hasPlugins = listed.length > 0;
@@ -209,7 +209,7 @@ export const PhoneListTopView = memo(function PhoneListTopView({
               onManageHosts={actions.onManageHosts}
               onOpenHostSettings={actions.onOpenHostSettings}
             />
-            {more && isOfficeApp() ? (
+            {more && isDeskbyApp() ? (
               <PhoneMoreSheet
                 place={more}
                 actions={actions}

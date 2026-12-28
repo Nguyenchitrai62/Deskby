@@ -1,6 +1,6 @@
 Chỗ thử giao diện plugin trên một Paseo tạm, tách khỏi Paseo đang dùng. Cần Chrome và `npm i --prefix data/lab puppeteer-core` (chạy ở gốc repo).
 
-    node tools/lab/up.mjs      # mở Paseo tạm (6791), web app (8099), server Office giả (8795)
+    node tools/lab/up.mjs      # mở Paseo tạm (6791), web app (8099), server Deskby giả (8795)
     node tools/lab/shots.mjs   # đi qua các màn hình, chụp vào data/lab/anh
     node tools/lab/nap.mjs     # nạp lại plugin sau khi sửa
     node tools/lab/lich-shots.mjs  # màn hình Lịch, thanh tự chạy tiếp (nhắn "thử hết hạn mức")

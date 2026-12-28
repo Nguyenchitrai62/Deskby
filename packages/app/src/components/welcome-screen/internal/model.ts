@@ -1,5 +1,5 @@
 import type { AddHostCapabilities, AddHostMethod } from "@/hosts/add-host";
-import type { OfficeTextKey } from "@/office-app/text";
+import type { DeskbyTextKey } from "@/deskby-app/text";
 
 /** `manual` opens the methods the user types or pastes, behind the QR scanner. */
 export type ConnectAction = AddHostMethod | "manual";
@@ -37,8 +37,8 @@ export function connectButtonRows({ scan, ssh }: AddHostCapabilities): ConnectBu
 export const INSTALL_METHODS = ["npm", "docker", "desktop"] as const;
 export type InstallMethod = (typeof INSTALL_METHODS)[number];
 
-export const DOWNLOAD_URL = "https://paseo.sh/download";
-export const DOCKER_GUIDE_URL = "https://paseo.sh/docs/server/docker";
+export const DOWNLOAD_URL = "https://github.com/Nguyenchitrai62/Deskby/releases/latest";
+export const DOCKER_GUIDE_URL = "https://github.com/Nguyenchitrai62/Deskby#readme";
 
 // A shell reads the angle brackets as redirections, so pasting this without filling in a password
 // starts nothing. A plain example value would publish a daemon anyone could sign in to.
@@ -58,7 +58,7 @@ export type InstallStepDetail =
 export interface InstallStep {
   textKey: string;
   /** Deskby wording, shown instead of `textKey`. */
-  office?: OfficeTextKey;
+  deskby?: DeskbyTextKey;
   /** The label of the control the step names, so the step always matches what the user will see. */
   mentionsKey?: string;
   detail?: InstallStepDetail;
@@ -106,7 +106,11 @@ export function installSteps(
         {
           textKey: "onboarding.install.desktop.install",
           detail: onPhone
-            ? { kind: "copy", text: "paseo.sh/download", copies: DOWNLOAD_URL }
+            ? {
+                kind: "copy",
+                text: "github.com/Nguyenchitrai62/Deskby/releases/latest",
+                copies: DOWNLOAD_URL,
+              }
             : { kind: "download" },
         },
         { textKey: "onboarding.install.desktop.openSettings" },

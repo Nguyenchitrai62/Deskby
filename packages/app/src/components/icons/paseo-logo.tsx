@@ -18,7 +18,7 @@ export interface PaseoLockupProps {
   color?: string;
 }
 
-// Deskby: chữ D là bong bóng chat, giữa có ngôi sao là agent. Cùng hình với scripts/office-brand.py.
+// Deskby: chữ D là bong bóng chat, giữa có ngôi sao là agent. Cùng hình với scripts/deskby-brand.py.
 const BUBBLE_PATH = "M180 589V128H342A202 202 0 0 1 342 532H245Z";
 const SPARK_PATH =
   "M350 230C358 302 378 322 450 330C378 338 358 358 350 430C342 358 322 338 250 330C322 322 342 302 350 230Z";

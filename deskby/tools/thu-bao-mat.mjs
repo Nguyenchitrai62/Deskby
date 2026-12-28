@@ -1,4 +1,4 @@
-// Tự tấn công thử một server Office đang chạy: node tools/thu-bao-mat.mjs [địa chỉ]. Chỉ gửi yêu cầu xấu, không ghi gì vào phòng nào.
+// Tự tấn công thử một server Deskby đang chạy: node tools/thu-bao-mat.mjs [địa chỉ]. Chỉ gửi yêu cầu xấu, không ghi gì vào phòng nào.
 import { connect } from "node:net";
 import { request } from "node:http";
 import { SERVER } from "./noi-bo.mjs";
@@ -15,7 +15,7 @@ const ask = (path, { method = "GET", headers = {}, body } = {}) => new Promise((
 let bad = 0;
 const must = (name, pass, detail = "") => { if (!pass) bad += 1; console.log(`${pass ? "đạt " : "HỎNG"} ${name}${pass ? "" : ` (${detail})`}`); };
 
-for (const path of ["/../.env", "/..%2f.env", "/data/office.db", "/server.mjs", "/%2e%2e/%2e%2e/etc/passwd", "/app.js/../../.env"]) {
+for (const path of ["/../.env", "/..%2f.env", "/data/deskby.db", "/server.mjs", "/%2e%2e/%2e%2e/etc/passwd", "/app.js/../../.env"]) {
   const r = await ask(path);
   must(`không đọc được ${path}`, r.status === 404 && !/GEMINI|import /.test(r.text), r.status);
 }

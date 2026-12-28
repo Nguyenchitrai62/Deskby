@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { DESKBY_PLUGIN_ID } from "@/deskby-app/tabs";
 import type { PluginExecutionDecision } from "./storage";
 import {
   PluginExecutionApprovals,
@@ -14,7 +15,10 @@ export type {
 };
 export { PluginExecutionApprovals };
 
-export const pluginExecutionApprovals = new PluginExecutionApprovals(AsyncStorage);
+export const pluginExecutionApprovals = new PluginExecutionApprovals(
+  AsyncStorage,
+  new Set([DESKBY_PLUGIN_ID]),
+);
 
 export function usePluginExecutionApprovalQueue(): PluginExecutionApprovalQueueState {
   return useSyncExternalStore(

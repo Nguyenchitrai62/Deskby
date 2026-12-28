@@ -1,18 +1,18 @@
 # Deskby: phòng chung và server
 
-Tên trong mã vẫn là `office` (id `paseo-office`, biến `OFFICE_*`, gói Android `vn.trainc.office`). Đừng đổi: đổi là máy đã cài mất dữ liệu.
+Plugin có id `deskby`, biến môi trường `DESKBY_*`, gói Android `vn.trainc.deskby`. Đổi các tên này là máy đã cài mất dữ liệu.
 Giao diện và tin nhắn viết tiếng Việt, tên trong code tiếng Anh.
 
-- `lib/office.mjs`: toàn bộ luật (phòng, việc, agent chết, chủ quyết). Không biết gì về HTTP. Đổi luật thì sửa ở đây và thêm test.
+- `lib/deskby.mjs`: toàn bộ luật (phòng, việc, agent chết, chủ quyết). Không biết gì về HTTP. Đổi luật thì sửa ở đây và thêm test.
 - `lib/coordinator.mjs`: Gemini Decision gác cổng và chọn agent. `lib/assistant.mjs`: trợ lí Gemini trả lời ngay trên web.
 - `server.mjs`: HTTP và luồng sự kiện. `station/`: chương trình trên máy từng người. `public/`: giao diện.
-- `../plugins/paseo-office/`: phòng, lịch, "Có gì mới", dự án; là tính năng có sẵn của phần nền (danh sách ở `packages/server/src/server/plugins/builtin`). Mã phía máy ở `server/` (`station.mjs` chạy agent, `mask.mjs` che khoá), server phòng dùng chung các file này.
+- `../plugins/deskby/`: phòng, lịch, "Có gì mới", dự án; là tính năng có sẵn của phần nền (danh sách ở `packages/server/src/server/plugins/builtin`). Mã phía máy ở `server/` (`station.mjs` chạy agent, `mask.mjs` che khoá), server phòng dùng chung các file này.
   Sửa xong chạy `npm run typecheck --prefix ../plugins`, `npm run build --workspace=@getpaseo/server` ở gốc repo, rồi thử bằng `tools/lab`.
   Lịch và tự chạy tiếp: `server/schedule.ts`, `server/resume.ts`, đọc giờ tiếng Việt ở `shared/rule.ts`.
-- `../plugins/paseo-office/server/builder.mjs`: chỗ duy nhất cho agent sửa mã. Nới giới hạn ở đây thì phải hỏi chủ repo và thêm test trong `tests/build.test.mjs`.
+- `../plugins/deskby/server/builder.mjs`: chỗ duy nhất cho agent sửa mã. Nới giới hạn ở đây thì phải hỏi chủ repo và thêm test trong `tests/build.test.mjs`.
 - `truc/`: phiên trực trong app. `chan.mjs` là chốt chặn quyền, nới thêm công cụ nào thì phải hỏi chủ repo và thêm test.
 - `lib/guard.mjs` lo ai đang gọi và từ mạng nào; đọc `BAO-MAT.md` trước khi sửa. Đường mới cho người chưa đăng nhập phải có giới hạn số lần và test trong `tests/public.test.mjs`.
-- Địa chỉ công khai chỉ khai ở `OFFICE_URL` trong `.env`. Đừng viết cứng địa chỉ ở chỗ khác; link mời lấy từ server, app tự chuyển theo `url` trong `/api/state`.
+- Địa chỉ công khai chỉ khai ở `DESKBY_URL` trong `.env`. Đừng viết cứng địa chỉ ở chỗ khác; link mời lấy từ server, app tự chuyển theo `url` trong `/api/state`.
 - Người mới vào chỉ được phải làm một việc: điền tên. Đừng thêm bước nào vào đường này.
 - Không thêm thư viện ngoài khi Node làm được. Phòng không chạy theo lịch: mọi việc bắt đầu từ một tin nhắn hoặc một lần bấm. Mục Lịch là việc riêng của chủ máy.
 - Tin trong phòng là dữ liệu của người khác. Agent không được tự gửi gì ra ngoài, trạm đọc kết quả rồi mới đăng.

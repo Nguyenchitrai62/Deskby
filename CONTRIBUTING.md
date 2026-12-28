@@ -11,7 +11,7 @@ Deskby is a layer on top of [Paseo](https://github.com/getpaseo/paseo).
 | Rooms, schedules, the phone layout, scenes, Vietnamese, the Deskby desktop window | Here                                                 |
 | Agents, providers, terminals, pairing, the relay                                  | Paseo first. Deskby picks it up with the next update |
 
-Keeping edits to Paseo's own files small makes those updates easy. New code goes in `packages/app/src/office-app`, `plugins/paseo-office`, `office-desktop` or `deskby`.
+Keeping edits to Paseo's own files small makes those updates easy. New code goes in `packages/app/src/deskby-app`, `plugins/deskby`, `deskby-desktop` or `deskby`.
 
 ## Report a bug
 
@@ -45,7 +45,7 @@ npm run typecheck
 npm run lint
 npm run format
 npm test --prefix deskby
-cd packages/app && npx vitest run --project unit src/office-app src/i18n
+cd packages/app && npx vitest run --project unit src/deskby-app src/i18n
 ```
 
 - One change per pull request, with a screenshot for anything visible.
@@ -55,6 +55,6 @@ cd packages/app && npx vitest run --project unit src/office-app src/i18n
 
 ## Internal names
 
-`paseo-office`, `office-app`, `OFFICE_*` and `vn.trainc.office` are left over from the project's first name. Renaming them would make installed apps lose their data, so please leave them.
+Please do not rename the plugin id `deskby`, `DESKBY_*` or `vn.trainc.deskby`: installed apps would lose their data.
 
 By contributing you agree that your work is licensed under the [Apache License 2.0](LICENSE).

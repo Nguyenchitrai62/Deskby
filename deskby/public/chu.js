@@ -1,5 +1,5 @@
-// Chữ của trang web Office. Câu tiếng Việt viết thẳng trong mã, dạng tr`Chào ${tên}`, và là khoá để tìm bản tiếng Anh ở dưới.
-// {0~}: phần ghép vào cũng là câu của Office nên dịch tiếp. {0|person|people}: chọn chữ theo số.
+// Chữ của trang web Deskby. Câu tiếng Việt viết thẳng trong mã, dạng tr`Chào ${tên}`, và là khoá để tìm bản tiếng Anh ở dưới.
+// {0~}: phần ghép vào cũng là câu của Deskby nên dịch tiếp. {0|person|people}: chọn chữ theo số.
 // Thêm câu mới mà quên dịch thì tests/trang-web.test.mjs báo.
 export const EN = {
   // Máy chủ phòng, thiết bị, ba kiểu phòng
@@ -484,7 +484,7 @@ export const EN = {
   "Claude lỗi khi chạy": "Claude failed",
   "Claude không chạy được": "Claude couldn't start",
 
-  // Dòng báo của Office trong phòng
+  // Dòng báo của Deskby trong phòng
   "{0} đã bị quản trị chặn.": "{0} was blocked by the admin.",
   "{0} đã vào phòng bằng link mời của {1}.": "{0} joined with {1}'s invite.",
   "{0} đã vào phòng do {1} duyệt.": "{0} joined, approved by {1}.",
@@ -531,7 +531,7 @@ export const EN = {
   "Agent của bạn chưa làm được việc này ({0}).\n{1} nhắn trong phòng \"{2}\":\n> {3}": "Your agent couldn't do this ({0~}).\n{1} wrote in \"{2}\":\n> {3}",
 };
 
-const KEY = "office-lang";
+const KEY = "deskby-lang";
 /** Đã chọn thì theo lựa chọn, chưa thì theo trình duyệt: tiếng Việt ra tiếng Việt, còn lại tiếng Anh. */
 export const pickLanguage = (saved, browser) => (["vi", "en"].includes(saved) ? saved : /^vi\b/i.test(browser ?? "") ? "vi" : "en");
 

@@ -1,4 +1,4 @@
-import { glass, isPhotoId, SCENES, type SceneId } from "@/office-app/scenes/catalog";
+import { glass, isPhotoId, SCENES, type SceneId } from "@/deskby-app/scenes/catalog";
 import { Platform, type ViewStyle } from "react-native";
 import { isWeb } from "@/constants/platform";
 import { darkHighlightColors, lightHighlightColors } from "@getpaseo/highlight/themes";

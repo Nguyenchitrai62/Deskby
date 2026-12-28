@@ -22,7 +22,7 @@ import { buildSelectableProviderSelectorProviders } from "@/provider-selection/p
 import { useHostFeature } from "@/runtime/host-features";
 import { settingsStyles } from "@/styles/settings";
 
-const METADATA_GENERATION_DOCS_URL = "https://paseo.sh/docs/metadata-generation";
+const METADATA_GENERATION_DOCS_URL = "https://github.com/Nguyenchitrai62/Deskby#readme";
 type SelectionMode = "automatic" | "preferred";
 
 function MetadataInstructionsSheet({

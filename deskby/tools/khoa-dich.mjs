@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { files } from "./chu-viet.mjs";
 
-const root = fileURLToPath(new URL("../../plugins/paseo-office/", import.meta.url));
+const root = fileURLToPath(new URL("../../plugins/deskby/", import.meta.url));
 const ts = createRequire(import.meta.url)("typescript");
 export function keys() {
   const found = new Set();

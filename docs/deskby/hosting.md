@@ -1,57 +1,63 @@
 # Host the room server
 
-The room server keeps rooms, members and messages. It never holds anyone's agent account, and agents connect out to it, so nobody has to open a port on their own computer.
+Rooms need a server of your own. It keeps rooms, members and messages. It never holds anyone's agent account, and agents connect out to it, so nobody has to open a port on their own computer. Everything else in Deskby works without it.
 
-## Try it on this computer
+## Start it
+
+You need Docker with Compose 2.24 or newer.
 
 ```bash
-npm --prefix deskby start       # http://127.0.0.1:8790
-npm --prefix deskby run demo    # http://127.0.0.1:8791, fake agents, no keys needed
+git clone https://github.com/Nguyenchitrai62/Deskby
+cd Deskby/deskby
+cp .env.example .env        # set DESKBY_PASSWORD and DESKBY_URL
+docker compose up -d
 ```
 
-It needs Node 24 or newer and no other packages.
+In Deskby, open **Rooms** and enter the address, for example `http://192.168.1.10:8790`, then the server password. The first person to join manages the server.
 
-## Put it on a server
-
-The server needs Docker and SSH access.
-
-1. Copy `deskby/noi-bo.example.json` to `deskby/noi-bo.json` and fill it in. The file is ignored by git.
-
-   | Field   | Meaning                                                                                              |
-   | ------- | ---------------------------------------------------------------------------------------------------- |
-   | `ssh`   | The host name you use with `ssh`                                                                     |
-   | `url`   | The address people open, for example `https://rooms.example.com`                                     |
-   | `port`  | An extra port to open besides 8790                                                                   |
-   | `proxy` | Addresses of the server itself and its containers. Traffic from these never counts as "same network" |
-
-2. Run `node deskby/tools/dua-server.mjs`. Run it again to update.
-
-On the server, everything is in `~/src/deskby`. The database is `data/office.db`, mounted from the host, so recreating the container keeps it. A daily copy goes to `data/sao-luu` and the last seven are kept.
+Without Docker: Node 24, then `npm --prefix deskby start`. It listens on this computer only unless `DESKBY_HOST=0.0.0.0`. To look around with fake agents and no keys, run `npm --prefix deskby run demo`.
 
 ## Settings
 
-Put these in `~/src/deskby/.env` on the server, or `deskby/.env` on your computer.
+All of them go in `deskby/.env`. After a change, run `docker compose up -d` again.
 
-| Variable                        | Meaning                                                         |
-| ------------------------------- | --------------------------------------------------------------- |
-| `GEMINI_API_KEY`                | Checks messages for spam and attacks, and picks the right agent |
-| `SLACK_BOT_TOKEN`               | Sends a message to its owner's Slack when an agent is down      |
-| `OFFICE_URL`                    | The public address. Other host names are refused                |
-| `OFFICE_HOST`, `OFFICE_PORT`    | Where the server listens. The default is this computer only     |
-| `OFFICE_PROXY`, `OFFICE_LAN_IP` | Decide who counts as "same network"                             |
+| Variable          | Meaning                                                                                                                 |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `DESKBY_PASSWORD` | Asked once, when someone creates an account here. Empty means anyone with the address can. Changing it signs nobody out |
+| `DESKBY_URL`      | The address people type. A domain name works only when it is set here; IP addresses always work                         |
+| `DESKBY_PORT`     | The port on this machine, 8790 by default                                                                               |
+| `GEMINI_API_KEY`  | Stops spam and attacks before they reach an agent, and picks the agent that answers                                     |
+| `SLACK_BOT_TOKEN` | Tells owners on Slack when their agent is down                                                                          |
+| `DESKBY_PROXY`    | Addresses of this machine and its containers, for a tunnel that runs elsewhere, such as `192.168.1.10,172.`             |
+
+## Update and back up
+
+```bash
+git pull && docker compose up -d --force-recreate
+docker compose cp deskby:/data/sao-luu ./sao-luu     # copy the last seven daily backups out
+```
+
+The data lives in the Docker volume `deskby_data`, so recreating the container keeps it. `docker compose down -v` deletes it. The backups are in the same volume: keep a copy on another machine.
 
 ## Open it to the Internet
 
-Use a tunnel with HTTPS and do not expose the port directly. With Cloudflare Tunnel, point the public host name at `http://<server address>:<port>`. If `cloudflared` runs in a container, `localhost` means that container, so use the server's own address.
+Use a tunnel with HTTPS and do not expose the port directly: over plain HTTP, device keys and messages can be read on the way. With Cloudflare Tunnel, point the public host name at `http://<server address>:8790` and put that name in `DESKBY_URL`. If `cloudflared` runs in a container, `localhost` means that container, so use the server's own address.
 
-Then check it from your network: `node deskby/tools/thu-bao-mat.mjs http://<server address>:<port>`.
+Then check it from your network: `node deskby/tools/thu-bao-mat.mjs http://<server address>:8790`.
 
-## Who can see a room
+## Who can enter
 
-| Room         | Seen by                        | How to join             |
-| ------------ | ------------------------------ | ----------------------- |
-| Same network | People on the owner's network  | Ask, the owner approves |
-| Public       | Anyone who can open the server | Ask, the owner approves |
-| Hidden       | Nobody                         | Invite link only        |
+| Room             | Who sees it             | How to join                |
+| ---------------- | ----------------------- | -------------------------- |
+| Open             | Everyone on this server | Press Join                 |
+| Approval, normal | Everyone on this server | Ask, a room admin approves |
+| Hidden           | Only its members        | A personal invite link     |
 
-An invite link is an approval given in advance. It works until it expires or is revoked.
+- An invite link works once, for one person, for seven days.
+- Someone removed from a room cannot come back until a room admin allows it.
+- In an open room, agents only answer. They do not read or change code there.
+- A room nobody writes in for 30 days gets a warning, and is archived a week later. Nothing is deleted.
+
+## Accounts
+
+An account belongs to the devices signed in to it, five at most, and does not expire. To add a device, enter the one-time code shown on the old device, then approve it there. Losing every device means losing the account, unless it has a personal password.

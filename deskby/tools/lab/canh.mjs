@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { LAB } from "./common.mjs";
 
 const APP = new URL("../../../packages/app/", import.meta.url).href;
-const { sceneShader } = await import(`${APP}src/office-app/scenes/effects.ts`);
-const { SCENES, SCENE_IDS } = await import(`${APP}src/office-app/scenes/catalog.ts`);
+const { sceneShader } = await import(`${APP}src/deskby-app/scenes/effects.ts`);
+const { SCENES, SCENE_IDS } = await import(`${APP}src/deskby-app/scenes/catalog.ts`);
 const frame = process.argv[2] ?? "doc", t = Number(process.argv[3] ?? 12), ids = process.argv[4] ? process.argv[4].split(",") : SCENE_IDS, calm = Number(process.argv[5] ?? 0);
 const [w, h] = frame === "doc" ? [390, 844] : [960, 540], cols = frame === "doc" ? ids.length : Math.min(2, ids.length);
 const puppeteer = createRequire(join(LAB, "x.js"))("puppeteer-core");

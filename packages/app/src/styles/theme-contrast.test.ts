@@ -1,4 +1,4 @@
-import { SCENES } from "@/office-app/scenes/catalog";
+import { SCENES } from "@/deskby-app/scenes/catalog";
 import { describe, expect, it } from "vitest";
 import type { PluginThemeContribution } from "@getpaseo/plugin";
 import { buildPluginTheme } from "@/plugins/themes/palette";

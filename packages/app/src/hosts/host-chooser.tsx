@@ -1,4 +1,4 @@
-import { say } from "@/office-app/say";
+import { say } from "@/deskby-app/say";
 import { useOverlayRegistration, type KeyboardInputEvent } from "@/keyboard";
 import { useOpenAddHost } from "@/hosts/add-host";
 import { Modal } from "@/components/ui/modal";

@@ -4,7 +4,7 @@ import {
   resolveHostIndexRoute,
   resolveWorkspaceSelectionStatus,
 } from "@/navigation/host-runtime-bootstrap";
-import { useOpensOfficeHome } from "@/office-app/use-opens-home";
+import { useOpensDeskbyHome } from "@/deskby-app/use-opens-home";
 import { StartupSplashScreen } from "@/screens/startup-splash-screen";
 import { useHasHydratedWorkspaces, useWorkspaceExists } from "@/stores/session-store-hooks";
 import {
@@ -15,7 +15,7 @@ import {
 export default function HostIndexRoute() {
   const serverId = useHostRouteServerId();
   const lastWorkspace = useLastWorkspaceSelection();
-  const opensHome = useOpensOfficeHome();
+  const opensHome = useOpensDeskbyHome();
   const workspaceSelection = opensHome ? null : lastWorkspace;
   const isWorkspaceSelectionLoaded = useIsLastWorkspaceSelectionHydrated();
   const workspaceSelectionWorkspaceId =

@@ -45,7 +45,7 @@ import {
   useWorkspaceScriptsMenuPages,
   type UseWorkspaceScriptsMenuPagesInput,
 } from "@/screens/workspace/scripts";
-import { useOfficeText } from "@/office-app/text";
+import { useDeskbyText } from "@/deskby-app/text";
 import { usePluginWorkspaceMenu } from "@/plugins";
 
 const ThemedEllipsis = withUnistyles(Ellipsis);
@@ -256,7 +256,7 @@ function HeaderMenuProfileItem({
 export interface WorkspaceHeaderMenuMobileProps extends WorkspaceHeaderWorkspaceActions {
   pane?: WorkspaceCompactHeaderActions["pane"];
   onExitFocusMode?: () => void;
-  /** App Office: đầu chat không có nút mở file nên nó nằm ở đây. */
+  /** App Deskby: đầu chat không có nút mở file nên nó nằm ở đây. */
   onOpenFiles?: () => void;
   workspace: WorkspaceRef;
   scripts: UseWorkspaceScriptsMenuPagesInput;
@@ -303,7 +303,7 @@ export function WorkspaceHeaderMenuMobile({
     [onCreateTerminal, paneId],
   );
   const { t } = useTranslation();
-  const officeText = useOfficeText();
+  const deskbyText = useDeskbyText();
   const router = useRouter();
   const triggerStyle = useIconButtonChromeStyle({ size: "large" });
   const { config } = useDaemonConfig(serverId);
@@ -378,7 +378,7 @@ export function WorkspaceHeaderMenuMobile({
             leading={MENU_FILES_ICON}
             onSelect={onOpenFiles}
           >
-            {officeText("files")}
+            {deskbyText("files")}
           </DropdownMenuItem>
         ) : null}
         {onExitFocusMode ? (

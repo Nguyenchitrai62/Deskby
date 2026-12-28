@@ -4,11 +4,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { Builder } from "../../plugins/paseo-office/server/builder.mjs";
-import { OfficeLink } from "../../plugins/paseo-office/server/link.ts";
-import { cleanCopy } from "../../plugins/paseo-office/server/station.mjs";
+import { Builder } from "../../plugins/deskby/server/builder.mjs";
+import { DeskbyLink } from "../../plugins/deskby/server/link.ts";
+import { cleanCopy } from "../../plugins/deskby/server/station.mjs";
 import { openDb } from "../lib/db.mjs";
-import { Office } from "../lib/office.mjs";
+import { Deskby } from "../lib/deskby.mjs";
 import { createSlack } from "../lib/slack.mjs";
 import { createApp } from "../server.mjs";
 
@@ -18,7 +18,7 @@ const until = async (check, ms = 15000) => {
 };
 const KEY = `KGAT_${"a".repeat(24)}`;
 function setup(t) {
-  const dir = mkdtempSync(join(tmpdir(), "office-sua-"));
+  const dir = mkdtempSync(join(tmpdir(), "deskby-sua-"));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
   const repo = join(dir, "Thu_repo");
   mkdirSync(repo);
@@ -47,15 +47,15 @@ test("sửa trên nhánh riêng: bản chính không đổi, hook không chạy,
   const { dir, repo, git, b } = setup(t);
   const head = git("rev-parse", "main");
   const r = await b.build({ repo, id: 7, title: "Sửa a", limit: { files: 5, lines: 3 }, edit: async (d) => { writeFileSync(join(d, "a.txt"), "mot\nhai\n"); return { kind: "answer", text: "xong" }; } });
-  assert.deepEqual([r.branch, r.from, r.files, r.big], ["office/viec-7", "main", ["a.txt"], false]);
+  assert.deepEqual([r.branch, r.from, r.files, r.big], ["deskby/viec-7", "main", ["a.txt"], false]);
   assert.equal(git("rev-parse", "main"), head);
   assert.equal(git("status", "--porcelain", "-uno"), "");
-  assert.equal(git("show", "office/viec-7:a.txt"), "mot\nhai");
+  assert.equal(git("show", "deskby/viec-7:a.txt"), "mot\nhai");
   assert.ok(!existsSync(join(dir, "da-chay-hook")) && !existsSync(join(dir, "ma/nhanh/da-chay-hook")));
   const big = await b.build({ repo, id: 8, title: "Lớn", limit: { files: 5, lines: 3 }, edit: async (d) => { writeFileSync(join(d, "c.txt"), "x\n".repeat(9)); return { kind: "answer", text: "xong" }; } });
   assert.equal(big.big, true);
   await b.drop({ repo, ...r });
-  assert.equal(git("branch", "--list", "office/viec-7"), "");
+  assert.equal(git("branch", "--list", "deskby/viec-7"), "");
   await assert.rejects(b.drop({ repo, branch: "main", dir: r.dir }), /Không phải nhánh của Deskby/);
 });
 
@@ -69,54 +69,54 @@ test("agent đụng file cấm, .git, hoặc không sửa gì thì bỏ hết, k
     [() => {}, /không sửa được gì/],
   ];
   for (const [edit, message] of edits) await assert.rejects(b.build({ repo, id: 9, title: "x", edit: async (d) => { edit(d); return { kind: "answer", text: "" }; } }), message);
-  assert.equal(git("branch", "--list", "office/*"), "");
+  assert.equal(git("branch", "--list", "deskby/*"), "");
 });
 
 async function online(t, mode) {
   const { dir, repo, git } = setup(t);
-  const office = new Office({ db: openDb(), slack: createSlack() });
-  const server = createApp(office);
+  const deskby = new Deskby({ db: openDb(), slack: createSlack() });
+  const server = createApp(deskby);
   await new Promise((ok) => { server.listen(0, "127.0.0.1", ok); });
   const url = `http://127.0.0.1:${server.address().port}`;
-  const code = office.addMember({ id: "an", name: "An", admin: true });
-  office.addMember({ id: "binh", name: "Bình" });
-  const link = new OfficeLink({ dataDir: join(dir, "an"), engine: "fake" });
-  t.after(() => { link.stop(); office.close(); server.closeAllConnections(); server.close(); });
+  const code = deskby.addMember({ id: "an", name: "An", admin: true });
+  deskby.addMember({ id: "binh", name: "Bình" });
+  const link = new DeskbyLink({ dataDir: join(dir, "an"), engine: "fake" });
+  t.after(() => { link.stop(); deskby.close(); server.closeAllConnections(); server.close(); });
   await link.connect(`${url}/#vao-${code}`, "");
   await assert.rejects(link.saveAgent({ on: true, repo, hidden: [], mode, repos: [] }), /Chọn ít nhất một repo/);
   await link.saveAgent({ on: true, repo, hidden: [], mode, repos: [repo] });
   await until(async () => (await link.view()).agent.status === "ready");
-  const room = office.createRoom("an", "p", ["binh"]);
-  office.setAgentJoined("an", room, true);
-  return { office, link, room, git };
+  const room = deskby.createRoom("an", "p", ["binh"]);
+  deskby.setAgentJoined("an", room, true);
+  return { deskby, link, room, git };
 }
 
 test("hỏi rồi mới làm: chưa đồng ý thì không có nhánh nào; server tự nhận là đã duyệt cũng không được", async (t) => {
-  const { office, link, room, git } = await online(t, "ask");
-  office.post("binh", room, "sửa mã giúp");
-  const item = await until(() => office.view("an").inbox[0]);
+  const { deskby, link, room, git } = await online(t, "ask");
+  deskby.post("binh", room, "sửa mã giúp");
+  const item = await until(() => deskby.view("an").inbox[0]);
   assert.deepEqual([item.plan, item.situation], [1, "Sai ở a.txt"]);
-  assert.throws(() => office.decide("an", item.id, "approve"), /đề xuất sửa mã/);
-  office.decide("an", item.id, "build"); // không qua app của chủ
-  await until(() => office.view("an").inbox[0]?.situation.includes("chưa thấy lời đồng ý"));
-  assert.equal(git("branch", "--list", "office/*"), "");
+  assert.throws(() => deskby.decide("an", item.id, "approve"), /đề xuất sửa mã/);
+  deskby.decide("an", item.id, "build"); // không qua app của chủ
+  await until(() => deskby.view("an").inbox[0]?.situation.includes("chưa thấy lời đồng ý"));
+  assert.equal(git("branch", "--list", "deskby/*"), "");
 
-  office.post("binh", room, "sửa mã lần nữa");
-  const next = await until(() => office.view("an").inbox.find((i) => i.plan));
+  deskby.post("binh", room, "sửa mã lần nữa");
+  const next = await until(() => deskby.view("an").inbox.find((i) => i.plan));
   await link.decide(next.id, "build", "", false);
   const [work] = await until(async () => { const { works } = (await link.view()).agent; return works.length && works; });
   assert.deepEqual([work.jobId, work.files, work.requester], [next.id, ["sua.txt"], "Bình"]);
-  assert.match((await until(() => office.viewRoom("an", room).messages.find((m) => m.role === "agent"))).text, /nhánh riêng.*chưa chạy test/s);
+  assert.match((await until(() => deskby.viewRoom("an", room).messages.find((m) => m.role === "agent"))).text, /nhánh riêng.*chưa chạy test/s);
   await link.dropWork(next.id);
-  assert.equal(git("branch", "--list", "office/*"), "");
+  assert.equal(git("branch", "--list", "deskby/*"), "");
 });
 
 test("tự sửa lỗi nhỏ: sửa luôn; đụng file cấm thì báo chưa làm được", async (t) => {
-  const { office, link, room, git } = await online(t, "fix");
-  office.post("binh", room, "sửa mã giúp");
+  const { deskby, link, room, git } = await online(t, "fix");
+  deskby.post("binh", room, "sửa mã giúp");
   await until(async () => (await link.view()).agent.works.length);
-  assert.match(git("branch", "--list", "office/*"), /office\/viec-1/);
-  office.post("binh", room, "sửa mã cấm");
-  assert.equal((await until(() => office.view("an").inbox[0])).status, "dead");
-  assert.equal(git("branch", "--list", "office/viec-2"), "");
+  assert.match(git("branch", "--list", "deskby/*"), /deskby\/viec-1/);
+  deskby.post("binh", room, "sửa mã cấm");
+  assert.equal((await until(() => deskby.view("an").inbox[0])).status, "dead");
+  assert.equal(git("branch", "--list", "deskby/viec-2"), "");
 });

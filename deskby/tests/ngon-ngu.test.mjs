@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EN } from "../../plugins/paseo-office/shared/en.ts";
-import { parseRule, titleOf } from "../../plugins/paseo-office/shared/rule.ts";
-import { setLocale, tr, trText } from "../../plugins/paseo-office/shared/text.ts";
+import { EN } from "../../plugins/deskby/shared/en.ts";
+import { parseRule, titleOf } from "../../plugins/deskby/shared/rule.ts";
+import { setLocale, tr, trText } from "../../plugins/deskby/shared/text.ts";
 import { keys } from "../tools/khoa-dich.mjs";
 
 test("mọi chữ trong tiện ích đều có bản tiếng Anh", () => {

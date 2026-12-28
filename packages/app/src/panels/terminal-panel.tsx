@@ -1,4 +1,4 @@
-import { say } from "@/office-app/say";
+import { say } from "@/deskby-app/say";
 import { useRetainedPanelActive } from "@/components/retained-panel";
 import { useCallback, useLayoutEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";

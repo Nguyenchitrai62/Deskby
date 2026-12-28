@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const read = () => { try { return JSON.parse(readFileSync(new URL("../noi-bo.json", import.meta.url), "utf8")); } catch { return {}; } };
 const own = read();
 /** Tên máy để ssh vào, địa chỉ mọi người mở, và địa chỉ các máy đứng giữa (tunnel, container). */
-export const HOST = process.env.OFFICE_SSH || own.ssh;
+export const HOST = process.env.DESKBY_SSH || own.ssh;
 export const SERVER = own.url;
 export const PROXY = own.proxy;
 /** Cổng mở thêm trên máy chủ, ngoài 8790. */

@@ -22,7 +22,7 @@ import { useViewportSnapshot } from "@/shell-layout/viewport-context";
 import { WindowChromeSafeArea } from "@/utils/desktop-window";
 import type { ShortcutKey } from "@/utils/format-shortcut";
 import { useTopBand } from "@/window-layout";
-import { isOfficeApp } from "@/office-app";
+import { isDeskbyApp } from "@/deskby-app";
 
 const ThemedArrowLeft = withUnistyles(ArrowLeft);
 
@@ -81,7 +81,7 @@ export function CompactHeader({
     [usesTitlebarHeight, insets.top, insets.left, insets.right],
   );
 
-  const filled = isOfficeApp();
+  const filled = isDeskbyApp();
 
   return (
     <IconButtonChromeProvider value="header-island">
@@ -201,7 +201,7 @@ const styles = StyleSheet.create((theme) => ({
     flexDirection: "row",
     alignItems: "center",
   },
-  // App Office: nút nằm trong nền tròn, dễ thấy và dễ bấm một tay.
+  // App Deskby: nút nằm trong nền tròn, dễ thấy và dễ bấm một tay.
   filledIsland: {
     backgroundColor: theme.colors.surface2,
     borderRadius: theme.borderRadius.full,

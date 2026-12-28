@@ -2,8 +2,9 @@
 
 This repository is **Deskby**, a modified version of Paseo. Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/deskby/architecture.md](docs/deskby/architecture.md) first; [deskby/AGENTS.md](deskby/AGENTS.md) covers rooms and the room server.
 
-- Put new code in `packages/app/src/office-app`, `plugins/paseo-office`, `office-desktop` or `deskby`. Keep edits to other Paseo files small, so new Paseo versions merge cleanly.
-- Do not rename `paseo-office`, `OFFICE_*` or `vn.trainc.office`: installed apps would lose their data.
+- Put new code in `packages/app/src/deskby-app`, `plugins/deskby`, `deskby-desktop` or `deskby`. Keep edits to other Paseo files small, so new Paseo versions merge cleanly.
+- Do not rename the plugin id `deskby`, `DESKBY_*` or `vn.trainc.deskby`: installed apps would lose their data.
+- Nothing people see in the app names Paseo. Keep the word in Paseo's own source; `src/deskby-app/brand.ts` and `scripts/dung-nen.mjs` replace it.
 - Every visible sentence needs English and Vietnamese.
 - Never commit addresses, tokens or names from a private setup. Those go in `deskby/noi-bo.json` or `noi-bo/`, which git ignores.
 

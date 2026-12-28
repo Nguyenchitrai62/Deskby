@@ -27,23 +27,23 @@ const theme = (id) => page.evaluate((t) => { const k = "@paseo:app-settings"; lo
 const go = async (path, wait = 4500) => { await page.goto(`http://127.0.0.1:${PORTS.web}${path}`); await sleep(wait); };
 try {
   await theme("sakura"); await go("/", 6500); await save("home");
-  await page.click('[data-testid="office-recent"] [role=button]'); await sleep(2500);
+  await page.click('[data-testid="deskby-recent"] [role=button]'); await sleep(2500);
   await theme("dark"); await go(new URL(page.url()).pathname); await save("chat");
-  await page.click('[data-testid="office-tab-projects"]'); await sleep(2000); await save("projects");
+  await page.click('[data-testid="deskby-tab-projects"]'); await sleep(2000); await save("projects");
   await theme("halong"); await go("/settings/appearance");
   await page.evaluate(() => document.querySelector('[data-testid="scene-sakura"]').scrollIntoView({ block: "center" })); await sleep(1500); await save("scenes");
 } finally { await ui.close(); }
 
 // Phòng: ba người, hai agent trả lời câu soạn sẵn.
 const answers = { an: "The sign-in page belongs to An. It breaks since build 214: the error line pushes the button down.\n\nA one-line fix is ready and waiting for An to approve it.", binh: "Build 214 is live since 09:40 today. Build 215 is still in tests, about 20 minutes left." };
-const { office, server } = await start({ dbPath: ":memory:", demo: true, assistant: { answer: async (job) => ({ kind: "answer", text: answers[job.agentId ?? job.agent ?? job.ownerId] ?? answers[/build|live/i.test(job.text) ? "binh" : "an"] }) }, env: { ...process.env, OFFICE_PORT: "8796", OFFICE_URL: "" } });
-const login = office.addMember({ id: "an", name: "An Tran", skills: "Web app", admin: true });
-office.addMember({ id: "binh", name: "Binh Le", skills: "Releases" });
-office.addMember({ id: "mai", name: "Mai Pham", skills: "Testing" });
-const room = office.createRoom("mai", "Release 2.4", ["an", "binh"]);
-office.setAgentJoined("an", room, true); office.setAgentJoined("binh", room, true);
-office.post("mai", room, "@agent-an the sign-in button jumps when the password is wrong. Whose part is that?"); await sleep(1800);
-office.post("mai", room, "@agent-binh which build is live right now?"); await sleep(1800);
+const { deskby, server } = await start({ dbPath: ":memory:", demo: true, assistant: { answer: async (job) => ({ kind: "answer", text: answers[job.agentId ?? job.agent ?? job.ownerId] ?? answers[/build|live/i.test(job.text) ? "binh" : "an"] }) }, env: { ...process.env, DESKBY_PORT: "8796", DESKBY_URL: "" } });
+const login = deskby.addMember({ id: "an", name: "An Tran", skills: "Web app", admin: true });
+deskby.addMember({ id: "binh", name: "Binh Le", skills: "Releases" });
+deskby.addMember({ id: "mai", name: "Mai Pham", skills: "Testing" });
+const room = deskby.createRoom("mai", "Release 2.4", ["an", "binh"]);
+deskby.setAgentJoined("an", room, true); deskby.setAgentJoined("binh", room, true);
+deskby.post("mai", room, "@agent-an the sign-in button jumps when the password is wrong. Whose part is that?"); await sleep(1800);
+deskby.post("mai", room, "@agent-binh which build is live right now?"); await sleep(1800);
 const browser = await createRequire(join(LAB, "x.js"))("puppeteer-core").launch({ executablePath: "C:/Program Files/Google/Chrome/Application/chrome.exe", headless: true, userDataDir: join(LAB, "chrome-phong"), args: ["--lang=en"], defaultViewport: { width: 1180, height: 680, deviceScaleFactor: 2 } });
 try {
   const web = await (await browser.createBrowserContext()).newPage();

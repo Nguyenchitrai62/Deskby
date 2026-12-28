@@ -10,8 +10,8 @@ try {
     await page.goto("http://127.0.0.1:8099/"); await sleep(1500); await ui.shot(`gd-${id}-0`);
     await sleep(3500); await ui.shot(`gd-${id}-1`);
     if (mobile) {
-      await page.click('[data-testid="office-recent"] [role=button]').catch(() => {}); await sleep(2500); await ui.shot(`gd-${id}-2`);
-      await press("office-tab-projects"); await ui.shot(`gd-${id}-3`);
+      await page.click('[data-testid="deskby-recent"] [role=button]').catch(() => {}); await sleep(2500); await ui.shot(`gd-${id}-2`);
+      await press("deskby-tab-projects"); await ui.shot(`gd-${id}-3`);
       await press("menu-button"); await ui.shot(`gd-${id}-4`);
     } else { await ui.click("Nút đăng nhập bị lệch"); await sleep(2000); await ui.shot(`gd-${id}-2`); }
   }

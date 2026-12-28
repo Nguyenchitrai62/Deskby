@@ -11,5 +11,5 @@
     "jsx": "react-jsx"
   },
   "include": ["**/*.ts", "**/*.tsx"],
-  "exclude": ["node_modules", "paseo-office", "**/*.test.ts"]
+  "exclude": ["node_modules", "deskby", "**/*.test.ts"]
 }

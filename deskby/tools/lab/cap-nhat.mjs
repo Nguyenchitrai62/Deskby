@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { sleep } from "./common.mjs";
 import { open } from "./ui.mjs";
 
-const latest = JSON.parse(readFileSync(join(homedir(), ".office-app", "ban-moi.json"), "utf8"));
+const latest = JSON.parse(readFileSync(join(homedir(), ".deskby-app", "ban-moi.json"), "utf8"));
 const source = readFileSync(latest.file);
 const ui = await open(true);
 const { page } = ui;
@@ -16,7 +16,7 @@ try {
     const parts = [];
     let size = 0;
     const update = { begin: async () => { parts.length = 0; size = 0; }, append: async (b) => { const bytes = Uint8Array.from(atob(b), (c) => c.charCodeAt(0)); parts.push(bytes); size += bytes.length; return size; }, install: async () => { globalThis.daCai = await new Blob(parts).arrayBuffer().then((x) => crypto.subtle.digest("SHA-256", x)).then((h) => [...new Uint8Array(h)].map((n) => n.toString(16).padStart(2, "0")).join("")); } };
-    Object.defineProperty(globalThis, "__OFFICE_APP__", { configurable: true, get: () => ({ build: 1, platform: "android", update }), set() {} });
+    Object.defineProperty(globalThis, "__DESKBY_APP__", { configurable: true, get: () => ({ build: 1, platform: "android", update }), set() {} });
   });
   await page.reload();
   await sleep(5000);

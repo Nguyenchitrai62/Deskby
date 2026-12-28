@@ -40,7 +40,7 @@ export function createGuard({ publicUrl = null, gateway = null, proxies = [], no
     return { ip: socket, lan };
   }
 
-  /** Chặn trang web lạ mượn trình duyệt của người trong công ty để đọc Office (DNS rebinding), và tên miền chưa khai. */
+  /** Chặn trang web lạ mượn trình duyệt của người trong công ty để đọc Deskby (DNS rebinding), và tên miền chưa khai. */
   function hostAllowed(req) {
     const host = String(req.headers.host ?? "").toLowerCase();
     const name = host.replace(/:\d+$/, "").replace(/^\[|\]$/g, "");

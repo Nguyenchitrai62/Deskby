@@ -4,7 +4,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { files, strings } from "./chu-viet.mjs";
 
-const root = fileURLToPath(new URL("../../plugins/paseo-office/", import.meta.url));
+const root = fileURLToPath(new URL("../../plugins/deskby/", import.meta.url));
 const quote = (s) => s.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\$\{/g, "\\${").replace(/\n/g, "\\n");
 for (const f of process.argv.slice(2).flatMap((p) => { const x = join(root, p); return statSync(x).isDirectory() ? files(x) : [x]; })) {
   if (/shared[\\/](en|text)\.ts$/.test(f)) continue;

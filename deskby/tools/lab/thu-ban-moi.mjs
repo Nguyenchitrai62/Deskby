@@ -5,7 +5,7 @@ import { sleep } from "./common.mjs";
 const step = async (name, command, wait = 2) => { shell(`${command}; sleep ${wait}`); shot(`m-${name}`); };
 const tap = (x, y) => `input tap ${x} ${y}`, BACK = "input keyevent 4";
 if (process.argv[2]) console.log(install(process.argv[2]).trim());
-await step(1, "logcat -c; am force-stop vn.trainc.office; monkey -p vn.trainc.office 1 > /dev/null 2>&1", 9);
+await step(1, "logcat -c; am force-stop vn.trainc.deskby; monkey -p vn.trainc.deskby 1 > /dev/null 2>&1", 9);
 await step(2, tap(405, 2200)); // Dự án
 await step(3, tap(675, 2200)); // Phòng
 await step(4, tap(540, 480)); // vào phòng đầu

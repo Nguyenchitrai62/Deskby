@@ -9,12 +9,12 @@ Deskby is an independent project. It is not made, sponsored or endorsed by the P
 "Paseo" is used here only to say where the code comes from.
 
 What Deskby changes:
-- packages/app: the phone and desktop layout in src/office-app (home screen, tab bar, scenes, Vietnamese),
+- packages/app: the phone and desktop layout in src/deskby-app (home screen, tab bar, scenes, Vietnamese),
   and small hooks in the Paseo files that load it
-- packages/app/modules/office-update: background downloads and app updates on Android
-- office-desktop: a small desktop window that connects to a running Paseo
-- plugins/paseo-office: rooms, schedules and the news screen, listed as a built-in of the daemon
+- packages/app/modules/deskby-update: background downloads and app updates on Android
+- deskby-desktop: a small desktop window that connects to a running Paseo
+- plugins/deskby: rooms, schedules and the news screen, listed as a built-in of the daemon
 - deskby: the room server, tests and tools
-- scripts/build-office.mjs, scripts/office-brand.py: build and artwork
+- scripts/build-deskby.mjs, scripts/deskby-brand.py: build and artwork
 
 Every changed file is visible in the git history after the Paseo commit cf95fd294.

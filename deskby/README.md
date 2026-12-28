@@ -19,15 +19,15 @@ Trên máy chủ, thư mục `~/src/deskby` có `.env` (cấu hình), `data/` (d
 - Đưa file cài app lên cho mọi người cập nhật: `node tools/dua-app.mjs`. Cài lần đầu ở `<địa chỉ server>/deskby.apk` và `<địa chỉ server>/Deskby-Setup.exe`, chỉ tải được khi cùng mạng.
 - **Mở ra Internet:** làm theo `BAO-MAT.md`. Chưa có HTTPS thì chỉ dùng trong mạng nội bộ.
 
-**Vào phòng không cần link:** lúc tạo phòng, chọn ai thấy phòng (cùng mạng, công khai, ẩn). Người thấy phòng bấm **Xin vào**, chủ phòng duyệt trong **Có gì mới**. Đổi lại lúc nào cũng được ở thông tin phòng.
+**Vào phòng không cần link:** lúc tạo phòng, chọn kiểu phòng (Mở, Duyệt, Ẩn). Phòng Mở bấm là vào, phòng Duyệt thì xin và admin phòng duyệt trong **Thông báo**. Đổi lại lúc nào cũng được ở thông tin phòng.
 
 ## Lịch và tự chạy tiếp 
 
 Mục **Lịch** ở thanh bên. Viết một câu như "Mỗi sáng 8h30 xem log train đêm qua" rồi bấm **Tạo lịch**: giờ đọc từ câu, dự án và agent lấy theo chat gần nhất.
 
 - Kết quả từng lần chạy đọc ngay trong lịch, muốn hỏi thêm thì mở chat. **Chỉ báo khi có chuyện** thì không có gì mới sẽ im lặng.
-- **Mở Paseo cùng Windows**: công tắc ở cuối màn hình Lịch, hoặc Cài đặt → Deskby. Mặc định tắt. Nó dùng danh sách Startup của Windows nên cũng tắt được ở Task Manager.
-- PC phải bật và Paseo phải đang chạy. Lỡ giờ dưới 12 tiếng thì mở lên chạy bù một lần, lâu hơn thì đợi lần sau.
+- **Mở Deskby cùng Windows**: công tắc ở cuối màn hình Lịch, hoặc Cài đặt → Deskby. Mặc định tắt. Nó dùng danh sách Startup của Windows nên cũng tắt được ở Task Manager.
+- PC phải bật và Deskby phải đang chạy. Lỡ giờ dưới 12 tiếng thì mở lên chạy bù một lần, lâu hơn thì đợi lần sau.
 - Chat nào dừng vì hết hạn mức thì tự làm tiếp khi hạn mức mở lại. Cuối chat có thanh báo giờ, bấm chạy ngay hoặc thôi. Tắt cho mọi chat ở cuối màn hình Lịch.
 
 ## Agent trong phòng được làm tới đâu
@@ -40,14 +40,14 @@ Chọn ở **Phòng → Agent của tôi**:
 | Hỏi rồi mới làm | Tìm ra lỗi thì gửi bạn cách sửa, bạn bấm **Cho sửa** mới sửa |
 | Tự sửa lỗi nhỏ | Sửa luôn, tối đa 5 file và 150 dòng; lớn hơn thì để bạn xem |
 
-Hai chế độ sau cần chọn repo. Bản sửa luôn nằm ở nhánh `office/viec-<số>` trên máy bạn, chưa chạy test. Bấm **Kiểm và chạy test** để mở một chat kiểm tra, hoặc **Bỏ bản sửa**.
+Hai chế độ sau cần chọn repo. Bản sửa luôn nằm ở nhánh `deskby/viec-<số>` trên máy bạn, chưa chạy test. Bấm **Kiểm và chạy test** để mở một chat kiểm tra, hoặc **Bỏ bản sửa**.
 Agent không đẩy, không gộp, không chạy lệnh, không sửa được cấu hình CI, git, công cụ, `AGENTS.md`.
 
 ## Đỡ phải gõ trên điện thoại
 
 - **Màn chính** của app Deskby trên điện thoại: lời chào, ba chat đáng mở lại nhất, ô nhập ở đáy; góc phải là tìm và chuông. Thanh tab dưới (Chat, Dự án, Phòng, Lịch) luôn hiện, có chấm đỏ khi có gì mới. Danh sách chat vuốt từ mép trái.
 - **File tải về** nằm trong thư mục Tải xuống của điện thoại, bấm Mở là xem.
-- **Có gì mới** (chuông trong app Deskby, đầu menu trong Paseo): việc cần bạn, chat vừa xong kèm ý chính, lịch, phòng có tin. Đáp và duyệt ngay tại đó. Không tốn lượt AI.
+- **Thông báo** (chuông trên điện thoại, một dòng ở cột trái trên máy tính): việc cần bạn, chat vừa xong kèm ý chính, lịch, phòng có tin. Đáp và duyệt ngay tại đó. Không tốn lượt AI.
 - Cuối câu trả lời có nút mũi tên để gửi sang một phòng, sửa được trước khi gửi.
 
 - Agent hỏi "làm luôn không?" hoặc đưa vài cách để chọn: cuối chat có nút bấm là gửi.
@@ -59,7 +59,7 @@ Agent không đẩy, không gộp, không chạy lệnh, không sửa được c
 - **Người khác**: bấm link mời, điền tên là vào, có trợ lí ngay. Không cài gì, không cần tài khoản.
 - Muốn trợ lí trả lời được nhiều hơn: kéo tài liệu vào **Tài liệu cho trợ lí**.
 
-Cho máy khác trong mạng vào thì đặt `OFFICE_HOST=0.0.0.0` và `OFFICE_URL` là địa chỉ máy này trong `.env` (mẫu ở `.env.example`). Chưa có HTTPS nên chỉ dùng trong mạng nội bộ.
+Dựng cho cả nhóm dùng: chép `.env.example` thành `.env`, đặt mật khẩu rồi `docker compose up -d`. Xem [hosting](../docs/deskby/hosting.md).
 Khoá Gemini lưu ở `data/gemini.key`, hoặc đặt `GEMINI_API_KEY` trong `.env`.
 
 ## Thử không cần khoá

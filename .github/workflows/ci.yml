@@ -41,5 +41,5 @@ jobs:
       - run: npm run build --workspace=@getpaseo/server
       - run: npm run lint
       - run: npm run typecheck
-      - run: npx vitest run --project unit src/office-app src/i18n src/changelog
+      - run: npx vitest run --project unit src/deskby-app src/i18n src/changelog
         working-directory: packages/app

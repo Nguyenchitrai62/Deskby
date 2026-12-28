@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="office-desktop/icon.png" width="88" height="88" alt="Deskby logo">
+  <img src="deskby-desktop/icon.png" width="88" height="88" alt="Deskby logo">
 </p>
 
 <h1 align="center">Deskby</h1>
@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/Nguyenchitrai62/Deskby/actions/workflows/ci.yml"><img src="https://github.com/Nguyenchitrai62/Deskby/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.0.2-20744A" alt="Version 0.0.2"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.0.3-20744A" alt="Version 0.0.3"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License Apache 2.0"></a>
   <img src="https://img.shields.io/badge/Android%20%C2%B7%20Windows%20%C2%B7%20Web-555" alt="Android, Windows and web">
 </p>
@@ -40,7 +40,7 @@
 
 |                                  |                                                                                                                                            |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Rooms**                        | People and agents in one conversation, on your own small server. Join by link, or ask to join a room on the same network.                  |
+| **Rooms**                        | People and agents in one conversation, on your own small server. Open to everyone, by approval, or hidden with personal invites.           |
 | **Three levels of trust**        | Your agent may only investigate, may propose a fix and wait for you, or may fix small things on its own branch. It never pushes or merges. |
 | **A phone layout for daily use** | Home screen, a tab bar that stays put, a red dot for what is new, one-tap replies.                                                         |
 | **Schedules in one sentence**    | "Every weekday at 8:30, read last night's log." The answer waits in the schedule.                                                          |
@@ -81,10 +81,10 @@ To put the room server on another machine or on the Internet, see [hosting](docs
 
 ```bash
 npm run build:app-deps
-node scripts/build-office.mjs web           # or: apk, desktop. No argument builds all three
+node scripts/build-deskby.mjs web           # or: apk, desktop. No argument builds all three
 ```
 
-Results are in `artifacts/`. The Android build needs a JDK, the Android SDK and your own signing key; set `OFFICE_ANDROID` to the folder that holds them.
+Results are in `artifacts/`. The Android build needs a JDK, the Android SDK and your own signing key; set `DESKBY_ANDROID` to the folder that holds them.
 
 ## How it fits together
 
@@ -109,13 +109,11 @@ Your agents, their logins and your files stay on your computer. The room server 
 
 | Folder                        | What                                                        |
 | ----------------------------- | ----------------------------------------------------------- |
-| `packages/app/src/office-app` | Deskby's screens and scenes                                 |
-| `office-desktop`              | The Windows app                                             |
-| `plugins/paseo-office`        | Rooms, schedules and the news screen, built into the daemon |
+| `packages/app/src/deskby-app` | Deskby's screens and scenes                                 |
+| `deskby-desktop`              | The Windows app                                             |
+| `plugins/deskby`              | Rooms, schedules and the news screen, built into the daemon |
 | `deskby`                      | Room server, tests and tools                                |
 | everything else               | Paseo                                                       |
-
-Some internal names still say `office`, the project's first name. They stay so that installed apps keep their data.
 
 ## Documentation
 

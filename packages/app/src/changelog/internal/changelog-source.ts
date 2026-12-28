@@ -1,9 +1,9 @@
-import { isOfficeApp } from "@/office-app";
-import { deskbyLinks } from "@/office-app/version";
+import { isDeskbyApp } from "@/deskby-app";
+import { deskbyLinks } from "@/deskby-app/version";
 import { useCallback, useEffect, useState } from "react";
 import { parseChangelog, type ChangelogRelease } from "./parse-changelog";
 
-const CHANGELOG_URL = "https://raw.githubusercontent.com/getpaseo/paseo/main/CHANGELOG.md";
+const CHANGELOG_URL = "https://raw.githubusercontent.com/Nguyenchitrai62/Deskby/main/CHANGELOG.md";
 
 export type ChangelogState =
   | { status: "loading" }
@@ -43,7 +43,7 @@ export function useChangelog(enabled: boolean): Changelog {
 
     void (async () => {
       try {
-        const response = await fetch(isOfficeApp() ? deskbyLinks.changelogSource : CHANGELOG_URL, {
+        const response = await fetch(isDeskbyApp() ? deskbyLinks.changelogSource : CHANGELOG_URL, {
           signal: controller.signal,
         });
         if (!response.ok) throw new Error(`Changelog request failed: ${response.status}`);

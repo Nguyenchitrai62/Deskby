@@ -6,7 +6,7 @@ import {
   resolveWorkspaceBarActions,
 } from "@/window-layout";
 import { IconButtonChromeProvider } from "@/components/ui/icon-button-chrome";
-import { isOfficeApp } from "@/office-app";
+import { isDeskbyApp } from "@/deskby-app";
 
 export { MobileWorkspaceTabSwitcher } from "./tab-switcher";
 export { WorkspaceWindowActions } from "./window-actions";
@@ -56,14 +56,14 @@ export function CompactWorkspaceHeader({
       <Fragment key={symbol}>{symbols[symbol]}</Fragment>
     )),
   ];
-  const office = isOfficeApp();
-  const officeActions = [
+  const deskby = isDeskbyApp();
+  const deskbyActions = [
     <Fragment key="host-notice">{hostNotice}</Fragment>,
     <Fragment key="tab-count">{tabSwitcher}</Fragment>,
     <Fragment key="new-chat">{newChat}</Fragment>,
     <Fragment key="overflow">{menu}</Fragment>,
   ];
-  const compactActions = office ? officeActions : actions;
+  const compactActions = deskby ? deskbyActions : actions;
 
   return (
     <IconButtonChromeProvider value="header-island">
@@ -73,7 +73,7 @@ export function CompactWorkspaceHeader({
           inDesktopTitlebar={inDesktopTitlebar}
           title={title}
           titleTestID="workspace-header-title"
-          subtitle={office ? undefined : subtitle}
+          subtitle={deskby ? undefined : subtitle}
           loading={isLoading}
           actions={actionsInBar ? undefined : compactActions}
         />

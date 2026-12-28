@@ -6,7 +6,7 @@ import type { HostProfile } from "@/types/host-connection";
 import { buildDaemonWebSocketUrl } from "@/utils/daemon-endpoints";
 import { isWeb } from "@/constants/platform";
 import { i18n } from "@/i18n/i18next";
-import { saveToDownloads } from "@/office-app/downloads";
+import { saveToDownloads } from "@/deskby-app/downloads";
 
 interface DownloadProgress {
   percent: number;

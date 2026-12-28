@@ -75,8 +75,8 @@ function resolveBuildProfile(isFdroidBuild) {
         "expo-notifications",
         {
           icon:
-            process.env.APP_VARIANT === "office"
-              ? "./assets/images/office/notification.png"
+            process.env.APP_VARIANT === "deskby"
+              ? "./assets/images/deskby/notification.png"
               : "./assets/images/notification-icon.png",
           color: "#20744A",
         },
@@ -100,12 +100,12 @@ function resolveVariant(appVariant, isAndroidNightly) {
 
   const variants = {
     // Bản riêng: tên và mã khác nên cài song song với Paseo gốc. Thông báo cần dự án Firebase riêng.
-    office: {
+    deskby: {
       name: "Deskby",
-      packageId: "vn.trainc.office",
+      packageId: "vn.trainc.deskby",
       googleServicesFile: resolveSecretFile({
-        envKey: "GOOGLE_SERVICES_FILE_OFFICE",
-        fallbackRelativePath: "./.secrets/google-services.office.json",
+        envKey: "GOOGLE_SERVICES_FILE_DESKBY",
+        fallbackRelativePath: "./.secrets/google-services.deskby.json",
       }),
       googleServiceInfoPlist: undefined,
     },
@@ -138,21 +138,21 @@ function resolveVariant(appVariant, isAndroidNightly) {
   return variants[appVariant] ?? variants.production;
 }
 
-/** Bản riêng có bộ icon của nó (scripts/office-brand.py) và số bản dựng tăng dần (scripts/build-office.mjs). */
+/** Bản riêng có bộ icon của nó (scripts/deskby-brand.py) và số bản dựng tăng dần (scripts/build-deskby.mjs). */
 function resolveBrand(appVariant) {
-  const own = appVariant === "office";
+  const own = appVariant === "deskby";
   return {
-    brand: (original, office) =>
-      own ? `./assets/images/office/${office}` : `./assets/images/${original}`,
+    brand: (original, deskby) =>
+      own ? `./assets/images/deskby/${deskby}` : `./assets/images/${original}`,
     iconBackground: own ? "#20744A" : "#000000",
-    ownVersion: own ? require("./src/office-app/version.json").version : null,
-    officeBuild: own ? require("./src/office-app/build.json").build : 0,
+    ownVersion: own ? require("./src/deskby-app/version.json").version : null,
+    deskbyBuild: own ? require("./src/deskby-app/build.json").build : 0,
   };
 }
 
-function androidVersionCode(officeBuild, appConfigVersion) {
-  const versionCode = officeBuild
-    ? 3000000 + officeBuild
+function androidVersionCode(deskbyBuild, appConfigVersion) {
+  const versionCode = deskbyBuild
+    ? 3000000 + deskbyBuild
     : appConfigVersion.native?.androidVersionCode;
   return versionCode == null ? {} : { versionCode };
 }
@@ -164,7 +164,7 @@ function shownVersion(ownVersion, appConfigVersion) {
 
 module.exports = ({ config } = {}) => {
   const appVariant = process.env.APP_VARIANT ?? "production";
-  const { brand, iconBackground, officeBuild, ownVersion } = resolveBrand(appVariant);
+  const { brand, iconBackground, deskbyBuild, ownVersion } = resolveBrand(appVariant);
   const isFdroidBuild = process.env.PASEO_FDROID_BUILD === "1";
   const isWatchdogBuild = process.env.PASEO_WATCHDOG_BUILD === "1";
   const isProfileBuild = process.env.PASEO_PROFILE_BUILD === "1";
@@ -221,7 +221,7 @@ module.exports = ({ config } = {}) => {
       usesCleartextTraffic: true,
       permissions: buildProfile.androidPermissions,
       package: variant.packageId,
-      ...androidVersionCode(officeBuild, appConfigVersion),
+      ...androidVersionCode(deskbyBuild, appConfigVersion),
       ...(variant.googleServicesFile ? { googleServicesFile: variant.googleServicesFile } : {}),
     },
     web: {
@@ -301,10 +301,10 @@ module.exports = ({ config } = {}) => {
       diagnosticBuildTime: process.env.PASEO_DIAGNOSTIC_BUILD_TIME,
       router: {},
       // Bản riêng không dùng dự án Expo của tác giả Paseo.
-      ...(appVariant === "office"
+      ...(appVariant === "deskby"
         ? {}
         : { eas: { projectId: "0e7f65ce-0367-46c8-a238-2b65963d235a" } }),
     },
-    ...(appVariant === "office" ? {} : { owner: "getpaseo" }),
+    ...(appVariant === "deskby" ? {} : { owner: "getpaseo" }),
   };
 };

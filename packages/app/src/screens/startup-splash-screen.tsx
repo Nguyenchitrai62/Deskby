@@ -1,4 +1,4 @@
-import { say } from "@/office-app/say";
+import { say } from "@/deskby-app/say";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
@@ -26,7 +26,7 @@ interface StartupSplashScreenProps {
   };
 }
 
-const DOCS_URL = "https://paseo.sh/docs";
+const DOCS_URL = "https://github.com/Nguyenchitrai62/Deskby#readme";
 
 function openDocs(): void {
   void openExternalUrl(DOCS_URL);

@@ -4,7 +4,7 @@ import { DaemonConnectionError, type DaemonClient } from "@getpaseo/client/inter
 import { createAgentAttentionController } from "@/utils/agent-attention";
 import { getIsAppActivelyVisible } from "@/utils/app-visibility";
 import { isWeb } from "@/constants/platform";
-import { isOfficeApp } from "@/office-app";
+import { isDeskbyApp } from "@/deskby-app";
 import { useStableEvent } from "@/hooks/use-stable-event";
 
 type AttentionReason = "finished" | "error" | "permission" | null | undefined;
@@ -90,8 +90,8 @@ export function useAgentAttentionClear({
       attentionReason,
       focusRequest,
     });
-    // App Office trên điện thoại: đang mở đúng chat này trước mặt thì coi như đã xem, khỏi hiện chấm đỏ.
-    if (requiresAttention && !isWeb && isOfficeApp()) controller.focus();
+    // App Deskby trên điện thoại: đang mở đúng chat này trước mặt thì coi như đã xem, khỏi hiện chấm đỏ.
+    if (requiresAttention && !isWeb && isDeskbyApp()) controller.focus();
   }, [
     controller,
     client,

@@ -3,7 +3,7 @@ import { request } from "node:http";
 import test from "node:test";
 import { openDb } from "../lib/db.mjs";
 import { createGuard, defaultGateway } from "../lib/guard.mjs";
-import { GATE_PER_DAY, Office } from "../lib/office.mjs";
+import { GATE_PER_DAY, Deskby } from "../lib/deskby.mjs";
 import { createSlack } from "../lib/slack.mjs";
 import { createApp } from "../server.mjs";
 
@@ -26,8 +26,8 @@ test("nhận diện mạng: sau tunnel không ai được tính là cùng mạng
   assert.equal(defaultGateway(() => { throw new Error("không có"); }), null);
 });
 
-function office(t) {
-  const o = new Office({ db: openDb(), slack: createSlack() });
+function deskby(t) {
+  const o = new Deskby({ db: openDb(), slack: createSlack() });
   t.after(() => o.close());
   o.addMember({ id: "an", name: "An", admin: true });
   o.addMember({ id: "binh", name: "Bình" });
@@ -35,7 +35,7 @@ function office(t) {
 }
 
 test("xin vào phòng: chỉ admin phòng đó thấy và duyệt; bị từ chối thì hôm nay không xin lại được", (t) => {
-  const o = office(t);
+  const o = deskby(t);
   o.addMember({ id: "cuong", name: "Cường" });
   const hidden = o.createRoom("an", "Ẩn", [], { visibility: "hidden" }), r = o.createRoom("an", "Nhóm");
   assert.throws(() => o.ask("cuong", hidden), /Không có phòng này/);
@@ -57,7 +57,7 @@ test("xin vào phòng: chỉ admin phòng đó thấy và duyệt; bị từ ch�
 
 test("phiên: đăng xuất nơi khác, chặn người thì mất hết đường vào", (t) => {
   let now = Date.now();
-  const o = new Office({ db: openDb(), slack: createSlack(), now: () => now });
+  const o = new Deskby({ db: openDb(), slack: createSlack(), now: () => now });
   t.after(() => o.close());
   o.addMember({ id: "an", name: "An", admin: true });
   const code = o.addMember({ id: "binh", name: "Bình" });
@@ -78,7 +78,7 @@ test("phiên: đăng xuất nơi khác, chặn người thì mất hết đườ
 
 test("khách không kéo được người lạ vào phòng; hết mức Gemini trong ngày thì để chủ tự xem", async (t) => {
   let asked = 0;
-  const o = new Office({ db: openDb(), slack: createSlack(), gateRetryMs: [], coordinator: { route: async () => { asked += 1; return { work: false }; } } });
+  const o = new Deskby({ db: openDb(), slack: createSlack(), gateRetryMs: [], coordinator: { route: async () => { asked += 1; return { work: false }; } } });
   t.after(() => o.close());
   o.addMember({ id: "an", name: "An", admin: true });
   o.addMember({ id: "binh", name: "Bình" });
@@ -95,8 +95,8 @@ test("khách không kéo được người lạ vào phòng; hết mức Gemini 
 });
 
 test("qua HTTP: tên miền lạ bị từ chối, sai khoá nhiều thì chặn, có header bảo vệ, người chưa có tài khoản không thấy gì", async (t) => {
-  const o = office(t);
-  o.publicUrl = "https://office.vi-du.vn";
+  const o = deskby(t);
+  o.publicUrl = "https://deskby.vi-du.vn";
   const server = createApp(o);
   await new Promise((ok) => { server.listen(0, "127.0.0.1", ok); });
   t.after(() => { server.closeAllConnections(); server.close(); });
@@ -109,7 +109,7 @@ test("qua HTTP: tên miền lạ bị từ chối, sai khoá nhiều thì chặn
     r.on("error", fail);
     r.end(body && JSON.stringify(body));
   });
-  const from = (ip) => ({ host: "office.vi-du.vn", headers: { "cf-connecting-ip": ip } });
+  const from = (ip) => ({ host: "deskby.vi-du.vn", headers: { "cf-connecting-ip": ip } });
   assert.equal((await call("/", { host: "xau.vn" })).status, 421);
   const page = await call("/", from("198.51.100.1"));
   assert.equal(page.status, 200);
@@ -140,14 +140,14 @@ test("qua HTTP: tên miền lạ bị từ chối, sai khoá nhiều thì chặn
 });
 
 test("web: đăng ký mật khẩu lưu hash ở server + HttpOnly cookie, chặn tạo phòng trên web, tự xoá & quản trị reset/xoá", async (t) => {
-  const o = office(t);
-  o.publicUrl = "https://office.vi-du.vn";
+  const o = deskby(t);
+  o.publicUrl = "https://deskby.vi-du.vn";
   const server = createApp(o);
   await new Promise((ok) => { server.listen(0, "127.0.0.1", ok); });
   t.after(() => { server.closeAllConnections(); server.close(); });
   const { port } = server.address();
   const call = (path, { body, headers = {} } = {}) => new Promise((ok, fail) => {
-    const r = request({ port, path, method: body === undefined ? "GET" : "POST", headers: { host: "office.vi-du.vn", "cf-connecting-ip": "198.51.100.20", ...(body !== undefined && { "content-type": "application/json" }), ...headers } }, (res) => {
+    const r = request({ port, path, method: body === undefined ? "GET" : "POST", headers: { host: "deskby.vi-du.vn", "cf-connecting-ip": "198.51.100.20", ...(body !== undefined && { "content-type": "application/json" }), ...headers } }, (res) => {
       let text = "";
       res.on("data", (d) => { text += d; }).on("end", () => ok({ status: res.statusCode, headers: res.headers, body: text.startsWith("{") ? JSON.parse(text) : text }));
     });
@@ -219,7 +219,7 @@ test("web: đăng ký mật khẩu lưu hash ở server + HttpOnly cookie, chặ
 
 test("xoá mềm phòng 7 ngày cho chủ phòng/admin, khôi phục đặc biệt, và quét phòng ngủ đông 30 ngày", (t) => {
   let now = Date.UTC(2026, 0, 1);
-  const o = new Office({ db: openDb(), slack: createSlack(), now: () => now });
+  const o = new Deskby({ db: openDb(), slack: createSlack(), now: () => now });
   t.after(() => o.close());
   o.addMember({ id: "an", name: "An", admin: true });
   o.addMember({ id: "binh", name: "Bình" });
@@ -269,7 +269,7 @@ test("xoá mềm phòng 7 ngày cho chủ phòng/admin, khôi phục đặc bi�
 });
 
 test("trạng thái online, ghim tin nhắn, tìm kiếm lịch sử và gửi ảnh an toàn trong phòng", () => {
-  const o = new Office({ db: openDb(":memory:") });
+  const o = new Deskby({ db: openDb(":memory:") });
   o.addMember({ id: "an", name: "An" });
   o.addMember({ id: "binh", name: "Bình" });
   o.addMember({ id: "cuong", name: "Cường" });

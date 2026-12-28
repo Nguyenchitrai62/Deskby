@@ -1,4 +1,4 @@
-// Đi qua các màn hình Office như người dùng thật và chụp lại: node tools/lab/shots.mjs [may-tinh]
+// Đi qua các màn hình Deskby như người dùng thật và chụp lại: node tools/lab/shots.mjs [may-tinh]
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LAB, sleep } from "./common.mjs";

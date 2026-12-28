@@ -76,7 +76,7 @@ import {
   type LinkSubmission,
 } from "./host-confirmation";
 import { shouldUseDesktopDaemon } from "@/desktop/daemon/desktop-daemon";
-import { connectThisComputer } from "@/office-app/this-computer";
+import { connectThisComputer } from "@/deskby-app/this-computer";
 import { isWeb } from "@/constants/platform";
 import {
   connectToDaemon,

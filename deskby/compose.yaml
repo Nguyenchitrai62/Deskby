@@ -1,0 +1,33 @@
+# Máy chủ phòng của Deskby. Dùng image node có sẵn, không build gì.
+#   cp .env.example .env      rồi sửa mật khẩu, địa chỉ
+#   docker compose up -d
+name: deskby
+services:
+  deskby:
+    container_name: deskby
+    image: node:24-slim
+    working_dir: /app/deskby
+    command: ["node", "--no-warnings", "server.mjs"]
+    env_file: [{ path: .env, required: false }]
+    environment:
+      DESKBY_HOST: 0.0.0.0
+      DESKBY_PORT: "8790"
+      DESKBY_DATA: /data
+      DESKBY_BACKUP: /data/sao-luu
+      # Địa chỉ của chính máy chủ và các container trên đó, để nhận ra địa chỉ thật của người vào qua tunnel.
+      DESKBY_PROXY: "${DESKBY_PROXY:-172.}"
+      TZ: "${TZ:-Asia/Ho_Chi_Minh}"
+    ports: ["${DESKBY_PORT:-8790}:8790"]
+    volumes:
+      - ..:/app:ro
+      - data:/data
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 200
+    logging: { driver: json-file, options: { max-size: 5m, max-file: "3" } }
+volumes:
+  data:

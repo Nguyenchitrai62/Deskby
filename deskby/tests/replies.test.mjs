@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gist, suggestReplies } from "../../plugins/paseo-office/shared/replies.ts";
+import { gist, suggestReplies } from "../../plugins/deskby/shared/replies.ts";
 
 const labels = (s) => suggestReplies(s).map((r) => r.label);
 

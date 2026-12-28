@@ -6,5 +6,5 @@ import { HOME, PASEO } from "./common.mjs";
 // Chạy từ một chat trong Paseo thì các biến này trỏ lệnh về chat đó.
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^PASEO/i.test(key)));
 const home = process.argv[2] === "that" ? [] : ["--home", HOME];
-const out = execFileSync("cmd.exe", ["/c", join(PASEO, "bin", "paseo.cmd"), ...home, "plugin", "reload", "paseo-office"], { encoding: "utf8", env });
+const out = execFileSync("cmd.exe", ["/c", join(PASEO, "bin", "paseo.cmd"), ...home, "plugin", "reload", "deskby"], { encoding: "utf8", env });
 console.log(out.split("\n").map((l) => l.trimEnd().replace(/\s{3,}/g, "  ")).join("\n"));

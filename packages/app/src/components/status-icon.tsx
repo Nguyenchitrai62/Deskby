@@ -1,4 +1,4 @@
-import { say } from "@/office-app/say";
+import { say } from "@/deskby-app/say";
 import { useMemo, type ReactElement, type ReactNode } from "react";
 import { View } from "react-native";
 import CircleAlert from "lucide-react-native/icons/circle-alert";

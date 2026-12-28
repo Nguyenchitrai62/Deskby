@@ -4,9 +4,9 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync,
 import { join } from "node:path";
 import { LAB, REPO } from "./common.mjs";
 
-const app = join(REPO, "packages", "app"), tools = process.env.OFFICE_ANDROID ?? "F:\\Android";
+const app = join(REPO, "packages", "app"), tools = process.env.DESKBY_ANDROID ?? "F:\\Android";
 const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(PASEO|PATH$)/i.test(k)));
-Object.assign(env, { APP_VARIANT: "office", NODE_ENV: "production", CI: "1", EXPO_NO_TELEMETRY: "1", Path: `C:\\Windows\\System32;${process.env.Path ?? process.env.PATH}`, JAVA_HOME: join(tools, readdirSync(tools).find((n) => n.startsWith("jdk-"))), ANDROID_HOME: join(tools, "sdk"), GRADLE_USER_HOME: join(tools, "gradle") });
+Object.assign(env, { APP_VARIANT: "deskby", NODE_ENV: "production", CI: "1", EXPO_NO_TELEMETRY: "1", Path: `C:\\Windows\\System32;${process.env.Path ?? process.env.PATH}`, JAVA_HOME: join(tools, readdirSync(tools).find((n) => n.startsWith("jdk-"))), ANDROID_HOME: join(tools, "sdk"), GRADLE_USER_HOME: join(tools, "gradle") });
 if (!existsSync(join(app, "android", "gradlew.bat"))) for (const [command, cwd] of [["node postinstall.mjs", join(REPO, "packages", "react-native-enriched-markdown")], ["npx expo prebuild --platform android --no-install", app]]) {
   const { status } = spawnSync(command, { cwd, env, stdio: "inherit", shell: true });
   if (status) process.exit(status);

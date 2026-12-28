@@ -5,11 +5,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDb } from "../lib/db.mjs";
-import { Office } from "../lib/office.mjs";
+import { Deskby } from "../lib/deskby.mjs";
 import { createSlack } from "../lib/slack.mjs";
 import { createApp } from "../server.mjs";
-import { maskResult, shareKnowledge } from "../../plugins/paseo-office/server/station.mjs";
-import { OfficeLink, parseLink, reachOf } from "../../plugins/paseo-office/server/link.ts";
+import { maskResult, shareKnowledge } from "../../plugins/deskby/server/station.mjs";
+import { DeskbyLink, parseLink, reachOf } from "../../plugins/deskby/server/link.ts";
 
 const until = async (check, ms = 8000) => {
   for (const end = Date.now() + ms; Date.now() < end;) {
@@ -30,7 +30,7 @@ function makeRepo(dir) {
 }
 
 test("cả repo trừ phần giấu, file khoá và khoá nằm trong chữ", () => {
-  const dir = mkdtempSync(join(tmpdir(), "office-"));
+  const dir = mkdtempSync(join(tmpdir(), "deskby-"));
   const out = join(dir, "out");
   shareKnowledge(makeRepo(dir), ["."], out, ["kien-thuc/rieng"]);
   assert.equal(readFileSync(join(out, "AGENTS.md"), "utf8"), "chào, khoá là [đã che]");
@@ -52,29 +52,29 @@ test("ô máy chủ nhận địa chỉ, link mời, link riêng, link thêm thi
 });
 
 test("hai máy: vào bằng link, nhắn, agent trả lời, báo tin, mất server thì tự nối lại", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "office-"));
-  const office = new Office({ db: openDb(":memory:"), slack: createSlack({}) });
-  const listen = (port = 0) => new Promise((ok) => { const s = createApp(office); s.listen(port, "127.0.0.1", () => ok(s)); });
+  const dir = mkdtempSync(join(tmpdir(), "deskby-"));
+  const deskby = new Deskby({ db: openDb(":memory:"), slack: createSlack({}) });
+  const listen = (port = 0) => new Promise((ok) => { const s = createApp(deskby); s.listen(port, "127.0.0.1", () => ok(s)); });
   let server = await listen();
   const { port } = server.address();
   const url = `http://127.0.0.1:${port}`;
-  const code = office.addMember({ id: "an", name: "An", admin: true });
+  const code = deskby.addMember({ id: "an", name: "An", admin: true });
   const notices = [];
-  const mine = new OfficeLink({ dataDir: join(dir, "an"), engine: "fake", notify: (n) => notices.push(n) });
-  const theirs = new OfficeLink({ dataDir: join(dir, "binh"), engine: "fake" });
+  const mine = new DeskbyLink({ dataDir: join(dir, "an"), engine: "fake", notify: (n) => notices.push(n) });
+  const theirs = new DeskbyLink({ dataDir: join(dir, "binh"), engine: "fake" });
   try {
     assert.equal((await mine.view()).status, "unset");
     await mine.connect(`${url}/#vao-${code}`, "");
     await until(async () => (await mine.view()).status === "online");
-    const roomId = office.createRoom("an", "Thử", [], { visibility: "hidden" });
+    const roomId = deskby.createRoom("an", "Thử", [], { visibility: "hidden" });
     await assert.rejects(mine.saveAgent({ on: true, repo: join(dir, "khong-co"), hidden: [] }), /Không thấy folder/);
     await mine.saveAgent({ on: true, repo: makeRepo(dir), hidden: ["kien-thuc/rieng"] });
     await until(async () => (await mine.view()).agent.status === "ready");
-    office.setAgentJoined("an", roomId, true);
+    deskby.setAgentJoined("an", roomId, true);
 
     let events = 0;
     theirs.watch(() => { events += 1; });
-    assert.equal(await theirs.connect(`${url}/#moi-${office.createInvites("an", roomId)[0]}`, "Bình"), roomId);
+    assert.equal(await theirs.connect(`${url}/#moi-${deskby.createInvites("an", roomId)[0]}`, "Bình"), roomId);
     await until(async () => (await theirs.view()).status === "online");
     await theirs.request(`/api/rooms/${roomId}/messages`, { text: "server chạy bản nào?" });
     const answer = await until(async () => (await theirs.room(roomId)).messages.find((m) => m.role === "agent"));
@@ -95,7 +95,7 @@ test("hai máy: vào bằng link, nhắn, agent trả lời, báo tin, mất ser
   } finally {
     mine.stop();
     theirs.stop();
-    office.close();
+    deskby.close();
     server.closeAllConnections();
     server.close();
     rmSync(dir, { recursive: true, force: true });
@@ -103,26 +103,26 @@ test("hai máy: vào bằng link, nhắn, agent trả lời, báo tin, mất ser
 });
 
 test("server đổi địa chỉ: app tự chuyển theo, link mời dùng địa chỉ mới; địa chỉ mới chưa vào được thì ở lại chỗ cũ", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "office-doi-"));
-  const office = new Office({ db: openDb(), slack: createSlack({}) });
-  const code = office.addMember({ id: "an", name: "An", admin: true });
-  const roomId = office.createRoom("an", "Thử", [], { visibility: "hidden" });
+  const dir = mkdtempSync(join(tmpdir(), "deskby-doi-"));
+  const deskby = new Deskby({ db: openDb(), slack: createSlack({}) });
+  const code = deskby.addMember({ id: "an", name: "An", admin: true });
+  const roomId = deskby.createRoom("an", "Thử", [], { visibility: "hidden" });
   const serve = async () => {
-    const server = createApp(office);
+    const server = createApp(deskby);
     await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
     return { server, url: `http://127.0.0.1:${server.address().port}` };
   };
   const before = await serve(), after = await serve();
-  const link = new OfficeLink({ dataDir: dir, engine: "fake" });
+  const link = new DeskbyLink({ dataDir: dir, engine: "fake" });
   try {
-    office.publicUrl = "http://127.0.0.1:9";
+    deskby.publicUrl = "http://127.0.0.1:9";
     await link.connect(`${before.url}/#vao-${code}`, "");
     await until(async () => (await link.view()).status === "online");
     assert.equal(link.url, before.url);
     link.stop();
 
-    office.publicUrl = after.url;
-    const again = new OfficeLink({ dataDir: dir, engine: "fake" });
+    deskby.publicUrl = after.url;
+    const again = new DeskbyLink({ dataDir: dir, engine: "fake" });
     again.start();
     await until(() => again.url === after.url);
     await until(async () => (await again.view()).status === "online");
@@ -131,27 +131,27 @@ test("server đổi địa chỉ: app tự chuyển theo, link mời dùng đị
     again.stop();
   } finally {
     link.stop();
-    office.close();
+    deskby.close();
     for (const { server } of [before, after]) { server.closeAllConnections(); server.close(); }
     rmSync(dir, { recursive: true, force: true });
   }
-  assert.deepEqual(["http://127.0.0.1:8790", "http://192.168.1.10:8790", "https://office.vn"].map(reachOf), ["machine", "lan", "all"]);
+  assert.deepEqual(["http://127.0.0.1:8790", "http://192.168.1.10:8790", "https://deskby.vn"].map(reachOf), ["machine", "lan", "all"]);
 });
 
 /** Một máy chủ thật trên cổng tạm. */
 async function serve(options = {}) {
-  const office = new Office({ db: openDb(), slack: createSlack({}), ...options });
-  const server = createApp(office);
+  const deskby = new Deskby({ db: openDb(), slack: createSlack({}), ...options });
+  const server = createApp(deskby);
   await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
-  return { office, url: `127.0.0.1:${server.address().port}`, stop() { office.close(); server.closeAllConnections(); server.close(); } };
+  return { deskby, url: `127.0.0.1:${server.address().port}`, stop() { deskby.close(); server.closeAllConnections(); server.close(); } };
 }
 
 test("app mới cài: nhập địa chỉ, đặt tên, thấy phòng; máy thứ hai nhập mã là cùng một người", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "office-moi-"));
-  const { office, url, stop } = await serve({ serverPassword: "mo-cua" });
+  const dir = mkdtempSync(join(tmpdir(), "deskby-moi-"));
+  const { deskby, url, stop } = await serve({ serverPassword: "mo-cua" });
   const notices = [];
-  const pc = new OfficeLink({ dataDir: join(dir, "pc"), engine: "fake", notify: (n) => notices.push(n) });
-  const laptop = new OfficeLink({ dataDir: join(dir, "laptop"), engine: "fake", claimMs: 30, notify: (n) => notices.push(n) });
+  const pc = new DeskbyLink({ dataDir: join(dir, "pc"), engine: "fake", notify: (n) => notices.push(n) });
+  const laptop = new DeskbyLink({ dataDir: join(dir, "laptop"), engine: "fake", claimMs: 30, notify: (n) => notices.push(n) });
   try {
     await assert.rejects(pc.check("127.0.0.1:9"), /Không nối được máy chủ/);
     const found = await pc.check(url);
@@ -161,9 +161,9 @@ test("app mới cài: nhập địa chỉ, đặt tên, thấy phòng; máy th�
     await until(async () => (await pc.view()).status === "online");
     const me = (await pc.view()).state.me;
     assert.deepEqual([me.name, me.webOnly], ["Trai", false]);
-    const roomId = office.createRoom(me.id, "Chung", [], { visibility: "open" });
-    office.register({ name: "Nam", serverPassword: "mo-cua" });
-    office.createRoom("nam", "Của Nam");
+    const roomId = deskby.createRoom(me.id, "Chung", [], { visibility: "open" });
+    deskby.register({ name: "Nam", serverPassword: "mo-cua" });
+    deskby.createRoom("nam", "Của Nam");
     assert.deepEqual((await pc.directory()).rooms.map((r) => [r.name, r.kind]), [["Của Nam", "ask"]]);
 
     const { link } = await pc.request("/api/devices/code", {});
@@ -183,17 +183,17 @@ test("app mới cài: nhập địa chỉ, đặt tên, thấy phòng; máy th�
     await pc.request(`/api/rooms/${roomId}/mute`, { muted: true });
     assert.deepEqual((await laptop.view()).muted, [roomId]);
     await laptop.leaveServer();
-    assert.deepEqual([(await laptop.view()).status, office.devices(me.id).length], ["unset", 1]);
+    assert.deepEqual([(await laptop.view()).status, deskby.devices(me.id).length], ["unset", 1]);
   } finally { pc.stop(); laptop.stop(); stop(); rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("hai máy đều có tài khoản: gộp xong máy kia vẫn vào bằng khoá cũ, thấy phòng của cả hai", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "office-gop-"));
-  const { office, url, stop } = await serve();
-  const a = new OfficeLink({ dataDir: join(dir, "a"), engine: "fake" }), b = new OfficeLink({ dataDir: join(dir, "b"), engine: "fake", claimMs: 30 });
+  const dir = mkdtempSync(join(tmpdir(), "deskby-gop-"));
+  const { deskby, url, stop } = await serve();
+  const a = new DeskbyLink({ dataDir: join(dir, "a"), engine: "fake" }), b = new DeskbyLink({ dataDir: join(dir, "b"), engine: "fake", claimMs: 30 });
   try {
     await a.register(`http://${url}`, "Trai", ""); await b.register(`http://${url}`, "Nam", "");
-    office.createRoom("trai", "Một"); office.createRoom("nam", "Hai");
+    deskby.createRoom("trai", "Một"); deskby.createRoom("nam", "Hai");
     const { code } = await a.request("/api/devices/code", {});
     const look = await b.lookDevice(`http://${url}`, code);
     assert.deepEqual([look.merge, look.mine.name], [true, "Nam"]);
@@ -206,8 +206,8 @@ test("hai máy đều có tài khoản: gộp xong máy kia vẫn vào bằng kh
 });
 
 test("địa chỉ không phải máy chủ Deskby, hoặc máy chủ khác đời, thì báo rõ", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "office-la-"));
-  const link = new OfficeLink({ dataDir: dir, engine: "fake" });
+  const dir = mkdtempSync(join(tmpdir(), "deskby-la-"));
+  const link = new DeskbyLink({ dataDir: dir, engine: "fake" });
   const answer = async (body, expected) => {
     const server = createServer((_, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(body)); });
     await new Promise((ok) => server.listen(0, "127.0.0.1", ok));

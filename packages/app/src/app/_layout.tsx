@@ -1,7 +1,7 @@
-import { isOfficeApp, registerOfficeApp } from "@/office-app";
-import { OfficeTabLayout } from "@/office-app/tab-layout";
-import { SceneBackground } from "@/office-app/scenes/background";
-import { LookSync } from "@/office-app/scenes/look-sync";
+import { isDeskbyApp, registerDeskbyApp } from "@/deskby-app";
+import { DeskbyTabLayout } from "@/deskby-app/tab-layout";
+import { SceneBackground } from "@/deskby-app/scenes/background";
+import { LookSync } from "@/deskby-app/scenes/look-sync";
 import { useHardwareKeyboardPresent } from "@/keyboard";
 import { LaunchScreen, useNativeSplashLaunchCommit } from "@/native-splash";
 import {
@@ -176,7 +176,7 @@ import { buildNewWorkspaceRoute } from "@/utils/host-routes";
 import { NotificationOpenRouter } from "@/notification-open/react";
 import { ensureOsNotificationPermission } from "@/utils/os-notifications";
 
-registerOfficeApp();
+registerDeskbyApp();
 
 polyfillCrypto();
 
@@ -406,7 +406,7 @@ interface AppContainerProps {
 }
 
 const WINDOW_SIDEBAR_TOGGLE_HORIZONTAL_PADDING = 12;
-const OFFICE_DRAWER_SHARE = 0.86;
+const DESKBY_DRAWER_SHARE = 0.86;
 
 function AppShellLayoutProvider({
   chromeEnabled,
@@ -436,7 +436,7 @@ function AppShellLayoutProvider({
       focusMode: isWorkspaceFocusModeEnabled,
       leadingWantedDocked,
       leadingPreferredWidth,
-      compactDrawerShare: isOfficeApp() ? OFFICE_DRAWER_SHARE : 1,
+      compactDrawerShare: isDeskbyApp() ? DESKBY_DRAWER_SHARE : 1,
       trailingWantedOpen: explorerIntent.open,
       trailingPreferredWidth: explorerIntent.preferredWidth,
       trailingMinWidth: explorerIntent.minWidth,
@@ -543,7 +543,7 @@ function AppContainer({ children, chromeEnabled: chromeEnabledOverride }: AppCon
       />
       <WorkspaceExplorerOpenGesture enabled={chromeEnabled && isCompactLayout}>
         <WindowChromeRegion corners={contentCorners}>
-          <OfficeTabLayout enabled={chromeEnabled && isCompactLayout}>{children}</OfficeTabLayout>
+          <DeskbyTabLayout enabled={chromeEnabled && isCompactLayout}>{children}</DeskbyTabLayout>
         </WindowChromeRegion>
       </WorkspaceExplorerOpenGesture>
     </WindowLayoutSurface>

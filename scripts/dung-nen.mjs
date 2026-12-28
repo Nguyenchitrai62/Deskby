@@ -39,7 +39,7 @@ for (const name of PACKAGES) {
   const file = files.find((entry) => entry.startsWith(`getpaseo-${name}-`));
   dependencies[`@getpaseo/${name}`] = `file:goi/${file}`;
 }
-const versionFile = path.join(root, "packages/app/src/office-app/version.json");
+const versionFile = path.join(root, "packages/app/src/deskby-app/version.json");
 const manifest = {
   name: "deskby-nen",
   version: JSON.parse(readFileSync(versionFile, "utf8")).version,
@@ -59,6 +59,27 @@ for (const file of readdirSync(path.join(root, "patches"))) {
   copyFileSync(path.join(root, "patches", file), path.join(patches, file));
 }
 run(`node "${path.join(root, "node_modules/patch-package/index.js")}" --error-on-fail`, out);
+
+// Mã nguồn giữ chữ Paseo để dễ lấy bản mới; bản đóng gói thì mọi câu người dùng và agent đọc đều là Deskby.
+// Không đụng tên trong mã (PaseoClient), tiêu đề HTTP (X-Paseo-...) và lệnh `paseo` viết thường.
+const NAME = /(?<!\w|X-)Paseo(?!\w|\.desktop)/g;
+const DOCS = /https:\/\/paseo\.sh\/docs[\w/.#-]*\w/g;
+let renamed = 0;
+for (const name of PACKAGES) {
+  const dist = path.join(out, "node_modules", "@getpaseo", name, "dist");
+  if (!existsSync(dist)) continue;
+  for (const file of readdirSync(dist, { recursive: true })) {
+    if (!/\.[cm]?js$/.test(file)) continue;
+    const source = readFileSync(path.join(dist, file), "utf8");
+    const text = source
+      .replace(NAME, "Deskby")
+      .replace(DOCS, "https://github.com/Nguyenchitrai62/Deskby#readme");
+    if (text === source) continue;
+    writeFileSync(path.join(dist, file), text);
+    renamed += 1;
+  }
+}
+console.log(`Đổi tên Paseo thành Deskby trong ${renamed} file`);
 
 // Lệnh `paseo` mà agent gọi được, chạy bằng chính Deskby.exe (nằm ở resources/nen).
 const shim = [

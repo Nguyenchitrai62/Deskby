@@ -1,4 +1,4 @@
-import { isOfficeApp } from "@/office-app";
+import { isDeskbyApp } from "@/deskby-app";
 import { router, type Href } from "expo-router";
 import { navigateToLastWorkspace } from "@/stores/navigation-active-workspace-store";
 import {
@@ -38,8 +38,8 @@ export function openSettingsFromSidebar(
   const panels = usePanelStore.getState();
   const targetRoute = input.route ?? buildSettingsRoute();
   const targetPathname = typeof targetRoute === "string" ? targetRoute : targetRoute.pathname;
-  // App Office: từ Cài đặt bấm quay lại là về đúng màn trước đó, không mở lại danh sách chat.
-  if (!isOfficeApp() && input.isCompact && panels.mobilePanel.target === "agent-list") {
+  // App Deskby: từ Cài đặt bấm quay lại là về đúng màn trước đó, không mở lại danh sách chat.
+  if (!isDeskbyApp() && input.isCompact && panels.mobilePanel.target === "agent-list") {
     if (input.currentPathname === targetPathname) {
       presentSettingsSidebarVisit();
       panels.showMobileAgent();
@@ -139,11 +139,11 @@ export function returnFromSettings(
     ? { ...DEFAULT_RETURN_FROM_SETTINGS_DEPS, ...deps }
     : DEFAULT_RETURN_FROM_SETTINGS_DEPS;
   if (view.kind === "root") {
-    if (isOfficeApp() && router.canGoBack()) {
+    if (isDeskbyApp() && router.canGoBack()) {
       router.back();
       return;
     }
-    if (resolved.canOpenSidebar && !isOfficeApp()) {
+    if (resolved.canOpenSidebar && !isDeskbyApp()) {
       resolved.openSidebar();
       return;
     }

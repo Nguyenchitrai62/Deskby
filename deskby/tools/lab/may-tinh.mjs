@@ -1,13 +1,13 @@
-// Mở thử app Office trên máy tính với Paseo tạm rồi chụp: node tools/lab/may-tinh.mjs
+// Mở thử app Deskby trên máy tính với Paseo tạm rồi chụp: node tools/lab/may-tinh.mjs
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { LAB, PORTS, REPO, sleep } from "./common.mjs";
 
 const puppeteer = createRequire(join(LAB, "x.js"))("puppeteer-core");
-const exe = process.env.OFFICE_EXE ?? join(REPO, "artifacts", "desktop", "win-unpacked", "Deskby.exe");
+const exe = process.env.DESKBY_EXE ?? join(REPO, "artifacts", "desktop", "win-unpacked", "Deskby.exe");
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(PASEO|ELECTRON)/i.test(key)));
-const child = spawn(exe, ["--remote-debugging-port=9333", "--lang=vi"], { env: { ...env, OFFICE_DESKTOP_DATA: join(LAB, "may-tinh"), OFFICE_DESKTOP_NO_BACKEND: "1" }, stdio: "ignore" });
+const child = spawn(exe, ["--remote-debugging-port=9333", "--lang=vi"], { env: { ...env, DESKBY_DESKTOP_DATA: join(LAB, "may-tinh"), DESKBY_DESKTOP_NO_BACKEND: "1" }, stdio: "ignore" });
 try {
   let browser;
   for (let i = 0; i < 30 && !browser; i++) { await sleep(500); browser = await puppeteer.connect({ browserURL: "http://127.0.0.1:9333", defaultViewport: null }).catch(() => null); }
@@ -36,6 +36,6 @@ try {
   await press(["Bỏ qua", "Skip setup"]);
   await sleep(1500);
   await page.screenshot({ path: join(LAB, "anh", "mt-app.png") });
-  console.log("địa chỉ:", page.url().slice(0, 60), "| có menu Deskby:", (await text()).includes("Có gì mới"), "| bản:", await page.evaluate(() => globalThis.__OFFICE_APP__?.build));
+  console.log("địa chỉ:", page.url().slice(0, 60), "| có menu Deskby:", (await text()).includes("Có gì mới"), "| bản:", await page.evaluate(() => globalThis.__DESKBY_APP__?.build));
   await browser.close().catch(() => {});
 } finally { child.kill(); }

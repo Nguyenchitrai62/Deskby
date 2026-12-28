@@ -2,12 +2,12 @@ import { CompactSidebarTopChrome } from "./desktop/compact-sidebar-top-chrome";
 import { router } from "expo-router";
 import { SidebarViewSlot, useIsDefaultSidebarViewShown } from "@/plugins/sidebar-view";
 import { useAddHost } from "@/hosts/add-host";
-import { isOfficeApp } from "@/office-app";
+import { isDeskbyApp } from "@/deskby-app";
 import {
-  OfficeMoreTrigger,
-  OfficeSidebarMenu,
-  OfficeSidebarSettings,
-} from "@/office-app/desktop-sidebar";
+  DeskbyMoreTrigger,
+  DeskbySidebarMenu,
+  DeskbySidebarSettings,
+} from "@/deskby-app/desktop-sidebar";
 import type { LucideIcon } from "lucide-react-native";
 import Archive from "lucide-react-native/icons/archive";
 import Blocks from "lucide-react-native/icons/blocks";
@@ -384,8 +384,8 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
       }
       return (
         <>
-          {!isCompactLayout && isOfficeApp() ? (
-            <OfficeDesktopMenu
+          {!isCompactLayout && isDeskbyApp() ? (
+            <DeskbyDesktopMenu
               labels={labels}
               onBeforeNavigate={closeSidebar}
               onAddProject={handleOpenProject}
@@ -398,7 +398,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
               onOpenHostSettings={handleOpenHostSettings}
             />
           ) : null}
-          {!isCompactLayout && !isOfficeApp() ? (
+          {!isCompactLayout && !isDeskbyApp() ? (
             <DesktopSidebarNavRows onBeforeNavigate={closeSidebar} />
           ) : null}
 
@@ -497,7 +497,7 @@ export const LeftSidebar = memo(function LeftSidebar({ active }: { active: boole
 type SidebarWorkspaceListProps = React.ComponentProps<typeof SidebarWorkspaceList>;
 
 /** Deskby's extras behind "More". Its own Schedule row replaces Paseo's schedules page. */
-const OFFICE_MORE_ACTIONS = [
+const DESKBY_MORE_ACTIONS = [
   "add-project",
   "hosts",
   "archived",
@@ -505,10 +505,10 @@ const OFFICE_MORE_ACTIONS = [
   "plugins",
   "help",
 ] as const;
-const renderOfficeMoreTrigger = (open: boolean) => <OfficeMoreTrigger open={open} />;
+const renderDeskbyMoreTrigger = (open: boolean) => <DeskbyMoreTrigger open={open} />;
 
 /** Deskby: labelled rows at the top of the sidebar in place of the footer's icon line. */
-function OfficeDesktopMenu({
+function DeskbyDesktopMenu({
   onBeforeNavigate,
   ...actions
 }: Omit<
@@ -518,7 +518,7 @@ function OfficeDesktopMenu({
   const { arrangement } = useSidebarArrangement("wide");
   const entries = useMemo(
     (): SidebarFooterOverflowEntry[] => [
-      ...OFFICE_MORE_ACTIONS.map((action) => ({ kind: "action" as const, action })),
+      ...DESKBY_MORE_ACTIONS.map((action) => ({ kind: "action" as const, action })),
       ...shownSidebarItems(arrangement.footer).flatMap((item) =>
         item.kind === "plugin" && isPluginSidebarFooterIcon(item.group)
           ? [{ kind: "plugin" as const, item }]
@@ -530,15 +530,15 @@ function OfficeDesktopMenu({
   return (
     <UsageSidebarRoot>
       <SidebarNavScroll>
-        <OfficeSidebarMenu onBeforeNavigate={onBeforeNavigate}>
+        <DeskbySidebarMenu onBeforeNavigate={onBeforeNavigate}>
           <SidebarNavRows onBeforeNavigate={onBeforeNavigate} />
           <SidebarFooterOverflowMenu
             {...actions}
             entries={entries}
             onBeforePluginNavigate={onBeforeNavigate}
-            renderTrigger={renderOfficeMoreTrigger}
+            renderTrigger={renderDeskbyMoreTrigger}
           />
-        </OfficeSidebarMenu>
+        </DeskbySidebarMenu>
       </SidebarNavScroll>
     </UsageSidebarRoot>
   );
@@ -668,7 +668,7 @@ function DesktopSidebarTopChrome({
         ) : null}
         <View style={styles.chromeSpacer} />
         {DEV_BUILD_LABEL ? <DevBuildBadge label={DEV_BUILD_LABEL} /> : null}
-        {isOfficeApp() ? null : (
+        {isDeskbyApp() ? null : (
           <View style={styles.topBarActions}>
             <TopBarIconButton
               onPress={handleSearch}
@@ -837,7 +837,7 @@ export function SidebarFooter({
   const iconLineRef = useRef<View | null>(null);
   const isInline = (action: SidebarFooterAction) => inline.includes(action);
 
-  if (isOfficeApp()) {
+  if (isDeskbyApp()) {
     return (
       <UsageSidebarRoot>
         <View style={styles.footerContainer} testID="sidebar-footer">
@@ -846,7 +846,7 @@ export function SidebarFooter({
             onBeforeNavigate={onBeforeNavigate}
           />
           <View style={styles.sidebarFooter}>
-            <OfficeSidebarSettings onPress={handleSettings} />
+            <DeskbySidebarSettings onPress={handleSettings} />
           </View>
         </View>
       </UsageSidebarRoot>

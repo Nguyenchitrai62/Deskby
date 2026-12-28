@@ -1,8 +1,8 @@
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useAppSettings } from "@/hooks/use-settings";
-import { isSceneId, SCENES } from "@/office-app/scenes/catalog";
-import { useOfficeLanguage } from "@/office-app/text";
+import { isSceneId, SCENES } from "@/deskby-app/scenes/catalog";
+import { useDeskbyLanguage } from "@/deskby-app/text";
 import { useContributedThemes } from "./provider";
 import {
   resolveThemeCatalog,
@@ -14,7 +14,7 @@ export type { BuiltInThemePreference, ThemeCatalogOption };
 
 export function useThemeOptions(): readonly ThemeCatalogOption[] {
   const { t } = useTranslation();
-  const language = useOfficeLanguage();
+  const language = useDeskbyLanguage();
   const { settings, updateSettings } = useAppSettings();
   const { options: pluginThemes, selected: selectedPluginTheme, select } = useContributedThemes();
 

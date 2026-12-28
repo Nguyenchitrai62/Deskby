@@ -2,13 +2,13 @@
 import { readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { runStation } from "../../plugins/paseo-office/server/station.mjs";
+import { runStation } from "../../plugins/deskby/server/station.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 export function loadConfig(path) {
   const config = { engine: "claude", share: [], folders: [], timeoutSec: 300, ...JSON.parse(readFileSync(path, "utf8")) };
-  for (const key of ["office", "key"]) if (!config[key]) throw new Error(`station.json thiếu "${key}"`);
+  for (const key of ["deskby", "key"]) if (!config[key]) throw new Error(`station.json thiếu "${key}"`);
   if (config.share.length && !(config.repo && statSync(config.repo).isDirectory())) throw new Error('station.json thiếu "repo"');
   return config;
 }

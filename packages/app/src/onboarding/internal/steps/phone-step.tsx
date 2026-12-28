@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { StyleSheet } from "react-native-unistyles";
 import { Button } from "@/components/ui/button";
 import { WaysToConnect } from "@/devices";
-import { deskbyLinks } from "@/office-app/version";
+import { deskbyLinks } from "@/deskby-app/version";
 import { openExternalUrl } from "@/utils/open-external-url";
 
 /** Deskby is only on Android, and its file is on the releases page instead of a store. */

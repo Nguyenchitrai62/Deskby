@@ -14,9 +14,9 @@ import { CopyableLink } from "./copyable-link";
 import { PairingQrTile } from "./pairing-qr-tile";
 import { useRelayPairing, type RelayOfferState } from "./use-relay-pairing";
 
-const RELAY_DOCS_URL = "https://paseo.sh/docs/security";
-export const CONNECTIVITY_DOCS_URL = "https://paseo.sh/docs/connectivity";
-const TAILSCALE_DOCS_URL = `${CONNECTIVITY_DOCS_URL}#tailscale`;
+const RELAY_DOCS_URL = "https://github.com/Nguyenchitrai62/Deskby#readme";
+export const CONNECTIVITY_DOCS_URL = "https://github.com/Nguyenchitrai62/Deskby#readme";
+const TAILSCALE_DOCS_URL = CONNECTIVITY_DOCS_URL;
 const FLEX_ONE_STYLE = { flex: 1 } as const;
 const ThemedShieldCheck = withUnistyles(ShieldCheck);
 const ThemedNetwork = withUnistyles(Network);

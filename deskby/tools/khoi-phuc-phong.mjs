@@ -5,20 +5,20 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDb } from "../lib/db.mjs";
-import { Office } from "../lib/office.mjs";
+import { Deskby } from "../lib/deskby.mjs";
 import { createSlack } from "../lib/slack.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const dbPath = process.env.OFFICE_DB || join(ROOT, "data", "office.db");
-const office = new Office({ db: openDb(dbPath), slack: createSlack() });
+const dbPath = process.env.DESKBY_DB || join(ROOT, "data", "deskby.db");
+const deskby = new Deskby({ db: openDb(dbPath), slack: createSlack() });
 
 try {
   const id = process.argv[2] ? Number(process.argv[2]) : null;
   if (id) {
-    const room = office.restoreRoom(id);
+    const room = deskby.restoreRoom(id);
     console.log(`Đã khôi phục phòng #${room.id} "${room.name}".`);
   } else {
-    const rows = office.deletedRooms();
+    const rows = deskby.deletedRooms();
     if (!rows.length) console.log("Không có phòng nào đang chờ xoá vĩnh viễn.");
     else {
       for (const r of rows) {
@@ -29,6 +29,6 @@ try {
     }
   }
 } finally {
-  office.close();
-  office.db.close();
+  deskby.close();
+  deskby.db.close();
 }

@@ -9,5 +9,5 @@ export const PASEO = join(process.env.LOCALAPPDATA ?? "", "Programs", "Paseo", "
 /** Phần nền dựng từ chính repo này: npm run build:server. */
 export const CLI = join(REPO, "packages", "cli", "bin", "paseo");
 export const HOME = join(LAB, "home");
-export const PORTS = { daemon: 6791, web: 8099, office: 8795 };
+export const PORTS = { daemon: 6791, web: 8099, deskby: 8795 };
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

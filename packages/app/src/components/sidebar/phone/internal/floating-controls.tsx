@@ -28,8 +28,8 @@ import {
   type SidebarPlace,
 } from "@/sidebar-nav";
 import { useKeyboardShortcutsStore } from "@/stores/keyboard-shortcuts-store";
-import { isOfficeApp } from "@/office-app";
-import { OfficeDrawerBar } from "@/office-app/drawer-bar";
+import { isDeskbyApp } from "@/deskby-app";
+import { DeskbyDrawerBar } from "@/deskby-app/drawer-bar";
 import { FloatingPlusLauncher } from "./floating-plus-launcher";
 import { PhoneMoreSheet, type PhoneMoreActions } from "./more-sheet";
 
@@ -79,15 +79,15 @@ export const PhoneFloatingControls = memo(function PhoneFloatingControls({
         backdrop="surfaceSidebar"
         testID="sidebar-floating-bar"
       >
-        {isOfficeApp() ? (
-          <OfficeDrawerBar
+        {isDeskbyApp() ? (
+          <DeskbyDrawerBar
             settingsLabel={t("sidebar.actions.settings")}
             searchLabel={t(builtinSidebarNavLabelKey("search"))}
             onSettings={actions.onSettings}
             onSearch={openSearch}
           >
             {plusButton}
-          </OfficeDrawerBar>
+          </DeskbyDrawerBar>
         ) : (
           <FloatingBarRow>
             <Animated.View style={peerDimStyle}>

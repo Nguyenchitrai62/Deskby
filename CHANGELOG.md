@@ -2,6 +2,29 @@
 
 Deskby has its own version numbers. The Paseo release it is built on is written with each version, and Paseo's own history is in [CHANGELOG.paseo.md](CHANGELOG.paseo.md).
 
+## 0.0.3 - 2026-12-28
+
+Rooms now live on a server you run yourself. **Uninstall the old app before installing this version**: internal names changed, so it does not update over 0.0.2. Phones need to scan the QR code again.
+
+### Added
+
+- Join rooms by entering a server address and its password. No server address is built in, and everything else works without one
+- Run a room server from a plain clone: copy `.env.example` to `.env`, then `docker compose up -d`
+- One room account on up to five devices. A one-time code adds a device, and two accounts can be merged
+- Open, approval and hidden rooms, room admins, bans, muting and deleting messages. Invite links work once, for one person
+- On computers, a labelled menu at the top of the sidebar with rooms, schedules and notifications. Settings is at the bottom
+
+### Changed
+
+- Your agent stays out of a room until you turn it on there. In open rooms it only answers and never touches code
+- Rooms are part of the app and no longer ask for permission to run
+- Rooms nobody writes in are archived instead of deleted
+- The app no longer mentions Paseo. Deskby is still built on it, and phones still reach your computer through Paseo's relay
+
+### Fixed
+
+- A chat imported from Claude stopped at the moment of the import. It now follows the original session, and opening it no longer writes to that session
+
 ## 0.0.2 - 2026-12-28
 
 Paseo is no longer needed on Windows.

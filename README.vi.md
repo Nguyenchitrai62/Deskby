@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="office-desktop/icon.png" width="88" height="88" alt="Logo Deskby">
+  <img src="deskby-desktop/icon.png" width="88" height="88" alt="Logo Deskby">
 </p>
 
 <h1 align="center">Deskby</h1>
@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/Nguyenchitrai62/Deskby/actions/workflows/ci.yml"><img src="https://github.com/Nguyenchitrai62/Deskby/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.0.2-20744A" alt="Version 0.0.2"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.0.3-20744A" alt="Version 0.0.3"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License Apache 2.0"></a>
   <img src="https://img.shields.io/badge/Android%20%C2%B7%20Windows%20%C2%B7%20Web-555" alt="Android, Windows and web">
 </p>
@@ -38,15 +38,15 @@
 
 ## Deskby thêm gì so với Paseo
 
-|                                            |                                                                                                                            |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| **Phòng**                                  | Người và agent chung một cuộc trò chuyện, trên server nhỏ của chính bạn. Vào bằng link, hoặc xin vào phòng cùng mạng.      |
-| **Ba mức quyền**                           | Agent chỉ điều tra, hoặc đề xuất cách sửa rồi chờ bạn, hoặc tự sửa lỗi nhỏ ở nhánh riêng. Không bao giờ tự đẩy hay gộp mã. |
-| **Giao diện điện thoại để dùng hằng ngày** | Màn chính, thanh tab luôn hiện, chấm đỏ khi có gì mới, bấm một cái là trả lời.                                             |
-| **Đặt lịch bằng một câu**                  | "Mỗi sáng 8h30 xem log đêm qua." Kết quả nằm sẵn trong lịch.                                                               |
-| **Tự chạy tiếp khi hết hạn mức**           | Chat dừng vì hết hạn mức thì làm tiếp khi hạn mức mở lại.                                                                  |
-| **Cảnh động**                              | Bảy cảnh nền động, hoặc ảnh của bạn. Mặc định là nền trơn.                                                                 |
-| **Tiếng Việt và tiếng Anh**                | Theo máy, hoặc theo bạn chọn.                                                                                              |
+|                                            |                                                                                                                                                 |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Phòng**                                  | Người và agent chung một cuộc trò chuyện, trên server nhỏ của chính bạn. Phòng mở, phòng phải duyệt, hoặc phòng ẩn chỉ vào bằng link mời riêng. |
+| **Ba mức quyền**                           | Agent chỉ điều tra, hoặc đề xuất cách sửa rồi chờ bạn, hoặc tự sửa lỗi nhỏ ở nhánh riêng. Không bao giờ tự đẩy hay gộp mã.                      |
+| **Giao diện điện thoại để dùng hằng ngày** | Màn chính, thanh tab luôn hiện, chấm đỏ khi có gì mới, bấm một cái là trả lời.                                                                  |
+| **Đặt lịch bằng một câu**                  | "Mỗi sáng 8h30 xem log đêm qua." Kết quả nằm sẵn trong lịch.                                                                                    |
+| **Tự chạy tiếp khi hết hạn mức**           | Chat dừng vì hết hạn mức thì làm tiếp khi hạn mức mở lại.                                                                                       |
+| **Cảnh động**                              | Bảy cảnh nền động, hoặc ảnh của bạn. Mặc định là nền trơn.                                                                                      |
+| **Tiếng Việt và tiếng Anh**                | Theo máy, hoặc theo bạn chọn.                                                                                                                   |
 
 ## Tải về
 
@@ -81,10 +81,10 @@ Deskby dùng chung thư mục dữ liệu và cổng với Paseo. Máy đang ch�
 
 ```bash
 npm run build:app-deps
-node scripts/build-office.mjs web           # hoặc apk, desktop. Không ghi gì thì dựng cả ba
+node scripts/build-deskby.mjs web           # hoặc apk, desktop. Không ghi gì thì dựng cả ba
 ```
 
-Kết quả ở `artifacts/`. Bản Android cần JDK, Android SDK và khoá ký của bạn; đặt `OFFICE_ANDROID` là thư mục chứa chúng.
+Kết quả ở `artifacts/`. Bản Android cần JDK, Android SDK và khoá ký của bạn; đặt `DESKBY_ANDROID` là thư mục chứa chúng.
 
 ## An toàn
 
@@ -92,8 +92,6 @@ Kết quả ở `artifacts/`. Bản Android cần JDK, Android SDK và khoá ký
 - Câu trả lời được quét khoá trước khi rời máy bạn.
 - Server có khoá Gemini thì tin rác và tin tấn công bị chặn trước khi tới agent.
 - Tin trong phòng **không** mã hoá đầu cuối: người chạy server phòng đọc được.
-
-Vài tên trong mã vẫn là `office`, tên đầu tiên của dự án, để máy đã cài không mất dữ liệu.
 
 ## Tài liệu
 

@@ -43,10 +43,10 @@ function outcomes(node, source) {
 test("câu server gửi cho trang web đều dịch được sang tiếng Anh", () => {
   const said = new Set();
   const add = (node, source) => node && outcomes(node, source).filter((s) => VIETNAMESE.test(s)).forEach((s) => said.add(s));
-  for (const file of ["lib/office.mjs", "lib/assistant.mjs", "server.mjs"]) {
+  for (const file of ["lib/deskby.mjs", "lib/assistant.mjs", "server.mjs"]) {
     const source = parse(file);
     visit(source, (n) => {
-      if (ts.isNewExpression(n) && n.expression.getText() === "OfficeError") add(n.arguments[1], source);
+      if (ts.isNewExpression(n) && n.expression.getText() === "DeskbyError") add(n.arguments[1], source);
       if (ts.isPropertyAssignment(n) && ["reason", "error"].includes(n.name.getText())) add(n.initializer, source);
       if (ts.isReturnStatement(n) && file.endsWith("assistant.mjs") && n.expression) add(n.expression, source);
       if (!ts.isCallExpression(n)) return;

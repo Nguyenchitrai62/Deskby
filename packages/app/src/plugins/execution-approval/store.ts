@@ -64,7 +64,14 @@ export class PluginExecutionApprovals {
   private bypassWriteGeneration = 0;
   private bypassPersistDirty = false;
 
-  constructor(private readonly storage: PluginExecutionApprovalStorage) {}
+  /**
+   * `builtin` plugins are part of the app and never ask. A host refuses to install another plugin
+   * under one of these IDs.
+   */
+  constructor(
+    private readonly storage: PluginExecutionApprovalStorage,
+    private readonly builtin: ReadonlySet<string> = new Set(),
+  ) {}
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -150,7 +157,7 @@ export class PluginExecutionApprovals {
   }
 
   getEffectiveDecision(serverId: string, pluginId: string): PluginExecutionDecision | null {
-    return this.bypass ? null : this.getDecision(serverId, pluginId);
+    return this.bypass || this.builtin.has(pluginId) ? null : this.getDecision(serverId, pluginId);
   }
 
   getDecidedPluginIds(serverId: string): string[] {
@@ -159,6 +166,7 @@ export class PluginExecutionApprovals {
   }
 
   isApproved(serverId: string, pluginId: string): boolean {
+    if (this.builtin.has(pluginId)) return true;
     if (!this.hydrated) {
       if (this.preHydrationBypass === true) {
         return true;
@@ -191,7 +199,7 @@ export class PluginExecutionApprovals {
       (item) => item.serverId === serverId && !activeIds.has(item.pluginId),
     );
     for (const pluginId of pluginIds) {
-      if (this.getDecision(serverId, pluginId) !== null) continue;
+      if (this.builtin.has(pluginId) || this.getDecision(serverId, pluginId) !== null) continue;
       if (this.queue.some((item) => item.serverId === serverId && item.pluginId === pluginId)) {
         continue;
       }

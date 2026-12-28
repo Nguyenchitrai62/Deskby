@@ -28,7 +28,7 @@ export const builtinPlugins = [
   "opencode-go-usage-source",
   "openrouter-host-usage-source",
   // Deskby: rooms, schedules, the news screen and projects.
-  "paseo-office",
+  "deskby",
   "tailscale-funnel",
   "worktree-include",
   "zai-usage-source",

@@ -16,11 +16,11 @@ flowchart LR
 
 | Part                   | Folder                                          | Notes                                                                            |
 | ---------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------- |
-| App                    | `packages/app`, own screens in `src/office-app` | Expo. The same code runs on Android, in the browser and in the desktop window    |
+| App                    | `packages/app`, own screens in `src/deskby-app` | Expo. The same code runs on Android, in the browser and in the desktop window    |
 | Daemon                 | `packages/server`                               | From Paseo. Runs agents and stores chats                                         |
-| Rooms, schedules, news | `plugins/paseo-office`                          | A built-in of the daemon, listed in `packages/server/src/server/plugins/builtin` |
+| Rooms, schedules, news | `plugins/deskby`                                | A built-in of the daemon, listed in `packages/server/src/server/plugins/builtin` |
 | Room server            | `deskby`                                        | Plain Node with SQLite, no dependencies                                          |
-| Desktop window         | `office-desktop`                                | Bundles the daemon (`nen.cjs`) and starts it unless one is already listening     |
+| Desktop window         | `deskby-desktop`                                | Bundles the daemon (`nen.cjs`) and starts it unless one is already listening     |
 
 ## One message in a room
 
@@ -32,7 +32,7 @@ flowchart LR
 
 ## Versions
 
-Deskby's version is in `packages/app/src/office-app/version.json`. The version in the `package.json` files is the Paseo version underneath: the app and the daemon use it to agree on features, so it is not changed.
+Deskby's version is in `packages/app/src/deskby-app/version.json`. The version in the `package.json` files is the Paseo version underneath: the app and the daemon use it to agree on features, so it is not changed.
 
 `build.json` next to it goes up with every build. Android and the updater use it to tell which build is newer.
 
@@ -52,5 +52,5 @@ Then rebuild, run the tests, and update the version named in `README.md`, `NOTIC
 ## Publish a version
 
 1. Raise `version.json`, add the entry to `CHANGELOG.md`, and commit.
-2. `node scripts/build-office.mjs` builds the web app, the APK and the Windows installer.
+2. `node scripts/build-deskby.mjs` builds the web app, the APK and the Windows installer.
 3. Push `main`, then run `node scripts/phat-hanh.mjs`. It sends the files through a temporary branch, and a workflow in that branch creates the release and removes the branch.

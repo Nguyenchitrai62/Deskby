@@ -6,7 +6,7 @@
   "ignorePatterns": [
     ".dev/**",
     "deskby/**",
-    "plugins/paseo-office/**",
+    "plugins/deskby/**",
     "packages/react-native-enriched-markdown/**"
   ],
   "plugins": ["react", "react-perf", "unicorn", "typescript", "oxc", "import", "promise"],

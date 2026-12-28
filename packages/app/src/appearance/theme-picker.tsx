@@ -6,7 +6,7 @@ import { StyleSheet } from "react-native-unistyles";
 import { PressHighlight } from "@/components/ui/press-highlight";
 import { useIsCompactFormFactor } from "@/constants/layout";
 import { darkTheme, lightTheme, type Theme } from "@/styles/theme";
-import { isSceneId } from "@/office-app/scenes/catalog";
+import { isSceneId } from "@/deskby-app/scenes/catalog";
 import { useThemeOptions } from "./theme-options";
 
 const PREVIEW_ASPECT_RATIO = 16 / 9;

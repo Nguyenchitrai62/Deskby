@@ -1,4 +1,4 @@
-import { say } from "@/office-app/say";
+import { say } from "@/deskby-app/say";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import { useIsFocused } from "expo-router/react-navigation";
 import type { PluginIcon, PluginScreenParams, PluginScreenProps } from "@getpaseo/plugin/client";
@@ -48,10 +48,10 @@ import {
   type PluginSurfacePlaceholderStatus,
 } from "./surface-contribution";
 import { resolvePluginPlatform } from "./platform";
-import { isOfficeApp } from "@/office-app";
-import { OfficeHomeActions } from "@/office-app/home";
-import { OFFICE_PLUGIN_ID, OFFICE_TAB_SCREENS, officeFallbackTitle } from "@/office-app/tabs";
-import { useOfficeLanguage } from "@/office-app/text";
+import { isDeskbyApp } from "@/deskby-app";
+import { DeskbyHomeActions } from "@/deskby-app/home";
+import { DESKBY_PLUGIN_ID, DESKBY_TAB_SCREENS, deskbyFallbackTitle } from "@/deskby-app/tabs";
+import { useDeskbyLanguage } from "@/deskby-app/text";
 
 const EMPTY_SHORTCUT_KEYS: ShortcutKey[] = [];
 const mutedColorMapping = (theme: Theme) => ({ color: theme.colors.foregroundMuted });
@@ -225,15 +225,15 @@ export function PluginSurfaceScreenView({
     const serverIds = getPluginSurfaceContributionServerIds(installations, pluginId, identity);
     return hosts.filter((candidate) => serverIds.includes(candidate.serverId));
   }, [hosts, identity, installations, pluginId]);
-  const officeLanguage = useOfficeLanguage();
+  const deskbyLanguage = useDeskbyLanguage();
   const title = useMemo(() => {
     if (surface && plugin)
       return resolvePluginScreenTitle(surface, sidebarItem, params, (text) =>
         plugin.i18n.resolve(text, plugin.locale),
       );
     if (sidebarItem && plugin) return plugin.i18n.resolve(sidebarItem.title, plugin.locale);
-    return officeFallbackTitle(pluginId, identity?.id, officeLanguage) ?? (pluginId || "Plugin");
-  }, [identity?.id, officeLanguage, params, plugin, pluginId, sidebarItem, surface]);
+    return deskbyFallbackTitle(pluginId, identity?.id, deskbyLanguage) ?? (pluginId || "Plugin");
+  }, [identity?.id, deskbyLanguage, params, plugin, pluginId, sidebarItem, surface]);
   const icon = sidebarItem?.icon ?? null;
   const layout = useMemo(() => ({ compact, platform: resolvePluginPlatform() }), [compact]);
   const host = useMemo(() => ({ id: serverId, label: hostLabel }), [hostLabel, serverId]);
@@ -285,13 +285,13 @@ export function PluginSurfaceScreenView({
 
   const insets = useSafeAreaInsets();
   const statusBarSpace = useMemo(() => ({ height: insets.top }), [insets.top]);
-  const tabRoot = isOfficeTabScreen(pluginId, identity) && Object.keys(params).length === 0;
+  const tabRoot = isDeskbyTabScreen(pluginId, identity) && Object.keys(params).length === 0;
   const compactActions = useMemo(
     () =>
       tabRoot ? (
         <>
           {hostFilter}
-          <OfficeHomeActions />
+          <DeskbyHomeActions />
         </>
       ) : (
         hostFilter
@@ -300,7 +300,7 @@ export function PluginSurfaceScreenView({
   );
 
   // Một phòng, một lịch đã tự có đầu màn với nút quay lại, thêm nữa là hai tầng.
-  const ownsHeader = isOfficeTabScreen(pluginId, identity) && !tabRoot;
+  const ownsHeader = isDeskbyTabScreen(pluginId, identity) && !tabRoot;
   const compactHeader = ownsHeader ? (
     <View style={statusBarSpace} />
   ) : (
@@ -347,12 +347,12 @@ export function PluginSurfaceScreenView({
   );
 }
 
-function isOfficeTabScreen(
+function isDeskbyTabScreen(
   pluginId: string,
   identity: PluginSurfaceContributionIdentity | null,
 ): boolean {
-  if (!isOfficeApp() || pluginId !== OFFICE_PLUGIN_ID) return false;
-  return Object.values<string | undefined>(OFFICE_TAB_SCREENS).includes(identity?.id);
+  if (!isDeskbyApp() || pluginId !== DESKBY_PLUGIN_ID) return false;
+  return Object.values<string | undefined>(DESKBY_TAB_SCREENS).includes(identity?.id);
 }
 
 export function PluginSurfaceScreen() {
@@ -379,7 +379,7 @@ export function PluginSurfaceScreen() {
   }, [serverId]);
   const focused = useIsFocused();
   // Từ một phòng về danh sách phòng là đóng phòng đó, không phải mở chồng thêm một danh sách nữa.
-  const inDetail = isOfficeTabScreen(pluginId, identity) && Object.keys(params).length > 0;
+  const inDetail = isDeskbyTabScreen(pluginId, identity) && Object.keys(params).length > 0;
   const listPath =
     inDetail && identity ? buildPluginSurfaceRoute(serverId, pluginId, identity) : null;
   const navigate = useCallback(

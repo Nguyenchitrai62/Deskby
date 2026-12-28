@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { ReturnPoint } from "./model";
 
 // Lưu xuống máy vì Android hay tắt hẳn app khi đang ẩn.
-const KEY = "@office:return-points";
+const KEY = "@deskby:return-points";
 const MAX_CHATS = 200;
 
 let points: Map<string, ReturnPoint> | null = null;

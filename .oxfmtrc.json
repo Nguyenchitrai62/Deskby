@@ -13,7 +13,7 @@
   "bracketSpacing": true,
   "ignorePatterns": [
     "deskby/**",
-    "plugins/paseo-office/**",
+    "plugins/deskby/**",
     "*.lock",
     "**/*.gen.ts",
     "**/*.gen.tsx",

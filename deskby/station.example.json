@@ -1,6 +1,6 @@
 {
-  "office": "http://127.0.0.1:8790",
-  "key": "bấm Nối agent trong Office để lấy",
+  "deskby": "http://127.0.0.1:8790",
+  "key": "bấm Nối agent trong Deskby để lấy",
   "engine": "claude",
   "model": "",
   "repo": "D:/du-an/tri-thuc",

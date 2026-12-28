@@ -1,4 +1,4 @@
-// Gửi tin riêng qua ứng dụng Slack của Office. Không có token thì trả "simulated": tin chỉ hiện trên màn hình.
+// Gửi tin riêng qua ứng dụng Slack của Deskby. Không có token thì trả "simulated": tin chỉ hiện trên màn hình.
 export function createSlack({ token, fetchImpl = (...a) => fetch(...a) } = {}) {
   return {
     async send(slackId, text) {
