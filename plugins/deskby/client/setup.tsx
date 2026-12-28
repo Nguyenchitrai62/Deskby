@@ -64,14 +64,13 @@ export function AgentForm({ theme, agent, state, host, openChat, send, onSaved }
   const needsRepo = mode !== "read" && !repos.length;
   const change = (part: Partial<Draft>) => {
     const next = { ...draft, ...part };
-    if (next.on && !next.repo) { setPicking("repo"); return; }
     setDraft(next);
     // Còn thiếu repo thì đợi chọn xong mới lưu.
     if (next.on && next.mode !== "read" && !next.repos.length) return;
     save.mutate(next);
   };
   const picked = (path: string) => {
-    if (picking === "repo") change({ repo: path, ...(!agent.repo && { on: true }) });
+    if (picking === "repo") change({ repo: path });
     else if (picking === "repos") change({ repos: [...new Set([...repos, path])] });
     else change({ hidden: [...new Set([...hidden, path.slice(repo.replace(/[\\/]+$/, "").length + 1).replace(/\\/g, "/")])] });
   };
@@ -97,14 +96,14 @@ export function AgentForm({ theme, agent, state, host, openChat, send, onSaved }
           </View>
           <Icon name="ChevronRight" size={18} color={theme.colors.foregroundMuted} />
         </Pressable>
-        <T theme={theme} tone="muted" size={13}>{tr`Nằm trên máy ${host.label}. Agent đọc folder này để hiểu việc của bạn. File khoá và .env luôn bị bỏ ra.`}</T>
+        <T theme={theme} tone="muted" size={13}>{repo ? tr`Nằm trên máy ${host.label}. Agent đọc folder này để hiểu việc của bạn. File khoá và .env luôn bị bỏ ra.` : tr`Không bắt buộc. Có folder thì agent tự trả lời được nhiều hơn, chưa có thì nó dựa vào câu bạn đã dạy và hỏi bạn phần còn lại.`}</T>
       </View>
       <View style={{ gap: 8 }}>
         <T theme={theme} bold size={14}>{tr`Agent được làm tới đâu`}</T>
         {(Object.keys(MODES) as AgentMode[]).map((m) => (
           <Pressable key={m} accessibilityRole="radio" accessibilityLabel={MODES[m].label} accessibilityState={{ checked: mode === m }} onPress={() => change({ mode: m })}
             style={{ flexDirection: "row", gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: mode === m ? theme.colors.accent : theme.colors.border, backgroundColor: theme.colors.surface1 }}>
-            <Icon name={mode === m ? "CircleCheck" : "Circle"} size={20} color={mode === m ? theme.colors.statusSuccess : theme.colors.foregroundMuted} />
+            <Icon name={mode === m ? "CircleCheck" : "Circle"} size={20} color={mode === m ? theme.colors.accent : theme.colors.foregroundMuted} />
             <View style={{ flex: 1 }}><T theme={theme} bold size={14}>{MODES[m].label}</T><T theme={theme} tone="muted" size={13}>{MODES[m].hint}</T></View>
           </Pressable>
         ))}

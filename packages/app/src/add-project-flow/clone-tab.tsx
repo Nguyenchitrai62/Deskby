@@ -48,8 +48,8 @@ function isTypedChoice(choice: GithubRepositoryChoice | undefined): boolean {
 }
 
 function cloneEmptyText(host: AddProjectHost, query: string): string {
-  if (!host.canSearchGithubRepositories) return "Paste a Git URL or owner/repo";
-  return query.trim() ? "No matching projects" : "Search GitHub or paste a Git URL";
+  if (!host.canSearchGithubRepositories) return say("Paste a Git URL or owner/repo");
+  return query.trim() ? say("No matching projects") : say("Search GitHub or paste a Git URL");
 }
 
 export interface CloneTabView extends AddProjectTabView {
@@ -57,7 +57,7 @@ export interface CloneTabView extends AddProjectTabView {
   destination: string;
 }
 
-const CLONE_UNAVAILABLE = "Update the host to clone projects";
+const cloneUnavailable = () => say("Update the host to clone projects");
 
 export function useCloneTab(input: {
   state: AddProjectFlowState;
@@ -103,9 +103,9 @@ export function useCloneTab(input: {
     : location;
 
   return useMemo<CloneTabView>(() => {
-    const unavailable = host && canClone ? null : CLONE_UNAVAILABLE;
+    const unavailable = host && canClone ? null : cloneUnavailable();
     let notice: AddProjectTabView["notice"] = null;
-    if (!host || unavailable) notice = { kind: "empty", text: CLONE_UNAVAILABLE };
+    if (!host || unavailable) notice = { kind: "empty", text: cloneUnavailable() };
     else if (search.error) notice = { kind: "error", text: search.error };
     else if (search.pending) notice = { kind: "pending", text: say("Searching...") };
     else notice = { kind: "empty", text: cloneEmptyText(host, query) };

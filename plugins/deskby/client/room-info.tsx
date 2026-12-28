@@ -127,7 +127,7 @@ export function RoomInfo({ theme, room, state, send, open, onClose, onInvite, on
           </View>
         ) : null}
         {room.admin ? (
-          <View style={{ gap: 10, marginTop: 6 }}>
+          <View style={{ gap: 16, marginTop: 6 }}>
             {room.closed ? null : <Toggle theme={theme} label={tr`Người mới chỉ thấy tin từ lúc vào`} hint={tr`Tắt thì người mới đọc được cả tin cũ`} value={room.fromJoin} disabled={busy} onChange={(fromJoin) => { void run(() => send({ type: "fromJoin", roomId: room.id, fromJoin })); }} />}
             {room.closed ? null : <VisibilityPicker theme={theme} value={room.visibility} disabled={busy} onChange={(visibility) => { void run(() => send({ type: "visibility", roomId: room.id, visibility })); }} />}
             <Field theme={theme} label={tr`Tên phòng`} autoCapitalize="sentences" value={name ?? room.name} onChangeText={setName} />

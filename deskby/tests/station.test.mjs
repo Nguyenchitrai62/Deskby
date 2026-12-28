@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCoordinator } from "../lib/coordinator.mjs";
@@ -8,7 +8,7 @@ import { maskSecrets } from "../../plugins/deskby/server/mask.mjs";
 import { checkKey, createAssistant } from "../lib/assistant.mjs";
 import { createSlack } from "../lib/slack.mjs";
 import { getEngine, readAntigravity, readClaude, readCodex } from "../../plugins/deskby/server/engines.mjs";
-import { toResult } from "../../plugins/deskby/server/prompt.mjs";
+import { buildPrompt, toResult } from "../../plugins/deskby/server/prompt.mjs";
 import { runStation, shareKnowledge } from "../../plugins/deskby/server/station.mjs";
 import { start } from "../server.mjs";
 
@@ -161,4 +161,14 @@ test("trợ lí Gemini: gửi kèm tài liệu, che khoá cả lúc gửi và l�
   assert.equal((await createAssistant({ apiKey: "k", fetchImpl: async () => ({ ok: false, status: 429 }) }).answer(job, [])).error, "quota");
   assert.match(await checkKey("ngắn"), /không đúng dạng/);
   assert.equal(await checkKey("a".repeat(39), async () => ({ ok: true })), null);
+});
+
+test("chưa có folder tri thức: bản chép rỗng, không lấy nhầm thư mục đang chạy, lời dặn bảo hỏi chủ", (t) => {
+  const target = mkdtempSync(join(tmpdir(), "deskby-rong-"));
+  t.after(() => rmSync(target, { recursive: true, force: true }));
+  shareKnowledge("", [], target, []);
+  assert.deepEqual(readdirSync(target), []);
+  const { rules } = buildPrompt({ owner: "An", others: [], history: [], room: "x", requester: "Bình", text: "?" }, { whole: true, hasKnowledge: false });
+  assert.match(rules, /chưa chọn folder tri thức/);
+  assert.doesNotMatch(rules, /là bản chép repo tri thức/);
 });

@@ -56,5 +56,6 @@ const styles = StyleSheet.create((theme) => ({
   pill: {
     borderRadius: theme.borderRadius.full,
     borderColor: theme.colors.borderAccent,
+    backgroundColor: theme.colors.surfaceFloating,
   },
 }));

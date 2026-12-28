@@ -1,3 +1,4 @@
+import { say } from "@/deskby-app/say";
 import { useMemo } from "react";
 import { useFetchQuery } from "@/data/query";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -41,7 +42,7 @@ export function useDirectorySearch(input: {
     retry: false,
     staleTimeMs: 15_000,
   });
-  const failed = search.isError ? "Unable to search folders" : null;
+  const failed = search.isError ? say("Unable to search folders") : null;
   return useMemo(
     () =>
       resolveSearch({
@@ -87,7 +88,7 @@ export function useGithubRepositorySearch(input: {
     retry: false,
     staleTimeMs: 15_000,
   });
-  const failed = search.isError ? "Unable to search GitHub" : null;
+  const failed = search.isError ? say("Unable to search GitHub") : null;
   return useMemo(
     () =>
       resolveSearch({

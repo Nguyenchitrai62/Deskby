@@ -40,7 +40,7 @@ export function useNewFolderTab(input: {
       notice: null,
       location,
       destination: previewName ? joinDirectoryPath(location, previewName) : location,
-      unavailable: canCreate ? null : "Update the host to create folders",
+      unavailable: canCreate ? null : say("Update the host to create folders"),
       nameError,
       primary: {
         label: say("Create project"),

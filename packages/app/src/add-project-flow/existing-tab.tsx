@@ -8,6 +8,7 @@ import Search from "lucide-react-native/icons/search";
 import { buildProjectPickerOptions } from "@/components/project-picker-options";
 import { Button } from "@/components/ui/button";
 import { FormTextInput } from "@/components/ui/form-field";
+import { unquotePath } from "@/utils/unquote-path";
 import { isWeb } from "@/constants/platform";
 import { ICON_SIZE, type Theme } from "@/styles/theme";
 import { shortenPath } from "@/utils/shorten-path";
@@ -30,7 +31,7 @@ export function useExistingTab(input: {
   actions: AddProjectActions;
 }): AddProjectTabView {
   const { state, host, recommendedPaths, actions } = input;
-  const { query } = state.existing;
+  const query = unquotePath(state.existing.query);
   const canAddProject = host?.canAddProject === true;
   const search = useDirectorySearch({
     hostId: state.hostId,
@@ -53,7 +54,7 @@ export function useExistingTab(input: {
         return {
           id: option.path,
           title: option.kind === "path" ? shortPath : pathBaseName(option.path),
-          subtitle: option.kind === "path" ? "Open this path" : shortPath,
+          subtitle: option.kind === "path" ? say("Open this path") : shortPath,
           icon: Folder,
           testID: `add-project-flow-folder-${encodeURIComponent(option.path)}`,
         };
@@ -68,12 +69,16 @@ export function useExistingTab(input: {
   const activePath = paths[activeIndex]?.path ?? null;
 
   return useMemo<AddProjectTabView>(() => {
-    const unavailable = canAddProject ? null : "Update the host to add projects";
+    const unavailable = canAddProject ? null : say("Update the host to add projects");
     let notice: AddProjectTabView["notice"] = null;
     if (unavailable) notice = { kind: "empty", text: unavailable };
     else if (search.error) notice = { kind: "error", text: search.error };
     else if (search.pending) notice = { kind: "pending", text: say("Searching...") };
-    else notice = { kind: "empty", text: query.trim() ? "No matching folders" : "No folders yet" };
+    else
+      notice = {
+        kind: "empty",
+        text: query.trim() ? say("No matching folders") : say("No folders yet"),
+      };
     return {
       rows,
       activeIndex,

@@ -154,7 +154,7 @@ export default function contribute(server: PluginServerContext) {
       wait,
     },
   });
-  /** Các cặp dự án và agent dùng gần đây, để tạo lịch mà không phải chọn gì. */
+  /** Các cặp dự án và agent dùng gần đây, để tạo lịch mà không phải chọn gì. Dự án chưa có chat thì dùng agent gần nhất, hoặc agent có sẵn trên máy. */
   const places = async (): Promise<Place[]> => {
     const { entries } = await agents.list();
     const found = new Map<string, Place>();
@@ -164,6 +164,13 @@ export default function contribute(server: PluginServerContext) {
       const key = `${place.cwd}|${place.provider}`;
       if (!found.has(key)) found.set(key, place);
     }
+    const { projects } = await server.paseo.projects.list().catch(() => ({ projects: [] }));
+    const known = new Set([...found.values()].map((p) => p.cwd.toLowerCase()));
+    const rest = projects.filter((p) => !known.has(p.projectRootPath.toLowerCase()));
+    const recent = [...found.values()][0];
+    const ready = recent || !rest.length ? [] : (await server.paseo.providers.listAvailable()).providers.filter((p) => p.available).map((p) => p.provider);
+    const provider = recent?.provider ?? ready.find((id) => id === "claude") ?? ready[0];
+    if (provider) for (const p of rest) found.set(p.projectRootPath, { cwd: p.projectRootPath, place: p.projectDisplayName, provider, modeId: recent?.modeId ?? null });
     return [...found.values()].slice(0, 8);
   };
 

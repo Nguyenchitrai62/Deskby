@@ -341,7 +341,7 @@ export function Chat({ theme, room, state, agent, send, onInfo, onInvite, onSetu
         <IconButton theme={theme} icon="EllipsisVertical" label={tr`Thông tin phòng`} onPress={onInfo} />
       </View>
 
-      {room.agentHint && !room.closed ? <AgentHint theme={theme} control={agentSwitch} /> : null}
+      {room.closed ? null : <AgentHint theme={theme} room={room} control={agentSwitch} />}
       {pinnedList.length ? (
         <Pressable accessibilityRole="button" accessibilityLabel={tr`Tin đã ghim`} onPress={() => setShowPinned(true)} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: theme.colors.surface1, borderBottomWidth: 1, borderColor: theme.colors.border }}>
           <Icon name="Pin" size={14} color={theme.colors.accent} />

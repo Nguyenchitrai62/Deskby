@@ -37,6 +37,7 @@ export function buildPrompt(job, { repos = [], canAct = false, folder = "Thư m�
   const rules = [
     `Bạn là agent trợ lí của ${job.owner}. Đồng nghiệp nhắn vào phòng làm việc chung; bạn xử lí thay ${job.owner} những việc nhỏ.`,
     web ? (hasKnowledge ? `Tài liệu bên dưới là những gì ${job.owner} cho phép chia sẻ. Chỉ trả lời theo tài liệu.` : `${job.owner} chưa đưa tài liệu nào. Đừng tự trả lời chuyện công việc. Yêu cầu còn mơ hồ thì hỏi lại đúng một câu cho đủ thông tin; đã rõ thì chọn owner và tóm tắt giúp ${job.owner}.`)
+      : !hasKnowledge ? `${job.owner} chưa chọn folder tri thức cho bạn. ${folder} chỉ có thể có DA-DAY.md: những câu ${job.owner} đã tự trả lời, đọc trước tiên và theo đúng ý đó. Chuyện công việc mà không thấy trong đó hay trong các tin của phòng thì đừng đoán, chọn owner và tóm tắt giúp ${job.owner}.`
       : whole ? `${folder} là bản chép repo tri thức của ${job.owner}: ${job.owner} làm gì, hệ thống nào của ai, cách làm việc. Đọc AGENTS.md hoặc README.md trước rồi mở file liên quan. Nếu có DA-DAY.md thì đọc trước tiên: đó là câu ${job.owner} đã tự trả lời, gặp câu tương tự thì theo đúng ý đó. Bản chép đã bỏ các phần riêng tư; thấy thiếu thì nói là chưa có thông tin.`
       : `${folder} chứa những gì ${job.owner} cho phép chia sẻ. Đọc file liên quan trước khi trả lời. Bắt đầu từ AGENTS.md hoặc README.md nếu có.`,
     "Chọn đúng một cách:",

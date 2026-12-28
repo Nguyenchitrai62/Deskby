@@ -149,8 +149,8 @@ const ENGINES = {
   // Chế độ --restricted: không chạy lệnh, không ra mạng, chỉ đọc trong thư mục được chia sẻ.
   claude: {
     label: "Claude Code",
-    run(job, { cwd, folders, model, signal, whole = false, repos = [] }) {
-      const { rules, task } = buildPrompt(job, { whole, repos });
+    run(job, { cwd, folders, model, signal, whole = false, hasKnowledge = true, repos = [] }) {
+      const { rules, task } = buildPrompt(job, { whole, hasKnowledge, repos });
       return runClaude({ rules, task, tools: "Read,Grep,Glob", schema: repos.length ? fixSchema(repos) : SCHEMA, extra: folders.length ? ["--add-dir", ...folders] : [], cwd, model, signal });
     },
     // Sửa file trong đúng một thư mục; vẫn không có công cụ chạy lệnh hay ra mạng.
@@ -162,8 +162,8 @@ const ENGINES = {
   // Antigravity CLI: chạy trong sandbox, chế độ plan để điều tra và accept-edits khi sửa trong worktree riêng.
   antigravity: {
     label: "Antigravity",
-    run(job, { cwd, folders = [], model, signal, whole = false, repos = [] }) {
-      const { rules, task } = buildPrompt(job, { whole, repos });
+    run(job, { cwd, folders = [], model, signal, whole = false, hasKnowledge = true, repos = [] }) {
+      const { rules, task } = buildPrompt(job, { whole, hasKnowledge, repos });
       const extra = folders.flatMap((dir) => ["--add-dir", dir]);
       return runAntigravity({ rules, task, schema: repos.length ? fixSchema(repos) : SCHEMA, mode: "plan", extra, cwd, model, signal });
     },

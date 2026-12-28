@@ -69,7 +69,7 @@ function JobEditor({ theme, job, places, open, onClose, act, onSaved }: { theme:
         <Field theme={theme} label={tr`Bạn muốn agent làm gì, khi nào?`} multiline autoCapitalize="sentences" placeholder={examples()[0]} value={prompt} onChangeText={setPrompt} />
         {prompt || job ? null : <View style={{ gap: 6 }}>{examples().slice(1).map((x) => <Pressable key={x} accessibilityRole="button" onPress={() => setPrompt(x)}><T theme={theme} tone="muted" size={13}>{tr`Ví dụ: `}{x}</T></Pressable>)}</View>}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><Icon name="Clock" size={17} color={theme.colors.statusSuccess} /><View style={{ flex: 1 }}><T theme={theme} bold>{describeRule(rule)}</T>{place ? <T theme={theme} tone="muted" size={13} numberOfLines={1}>{placeName(place)}</T> : null}</View></View>
-        {all.length ? null : <T theme={theme} tone="danger" size={13}>{tr`Hãy mở ít nhất một chat trước, lịch sẽ dùng dự án và agent của chat đó.`}</T>}
+        {all.length ? null : <T theme={theme} tone="danger" size={13}>{tr`Hãy thêm một dự án trước, để lịch biết làm ở đâu.`}</T>}
         {state.error ? <T theme={theme} tone="danger" size={13} accessibilityRole="alert">{state.error}</T> : null}
         <Button theme={theme} kind="primary" label={job ? tr`Lưu` : tr`Tạo lịch`} disabled={!prompt.trim() || badTime || !place || state.busy} onPress={() => { void save(); }} />
         {more ? <>
@@ -161,7 +161,7 @@ export function ScheduleScreen({ theme, host, layout, params, openScreen, naviga
   const waits = Object.entries(view.resume.waiting);
   const single = !view.jobs.length;
   const list = (
-    <ScrollView style={{ flex: 1 }} contentContainerStyle={single ? { padding: 16, paddingTop: layout.compact ? 16 : 48, paddingBottom: 32, gap: 20, maxWidth: 560, width: "100%", alignSelf: "center" } : { padding: 8, paddingBottom: 24, gap: 2 }}>
+    <ScrollView style={{ flex: 1 }} contentContainerStyle={single ? { padding: 14, paddingBottom: 32, gap: 14, maxWidth: 760, width: "100%", alignSelf: "center" } : { padding: 8, paddingBottom: 24, gap: 2 }}>
       {view.jobs.length ? (
         <View style={{ flexDirection: "row", alignItems: "center", paddingLeft: 12, minHeight: 48 }}>
           <T theme={theme} tone="muted" size={13} style={{ flex: 1 }}>{view.jobs.filter((j) => j.enabled).length}{tr` lịch đang bật`}</T>
@@ -181,13 +181,14 @@ export function ScheduleScreen({ theme, host, layout, params, openScreen, naviga
         </View>
       ))}
       {view.jobs.length ? null : (
-        <>
-          <View style={{ gap: 6 }}>
-            <T theme={theme} bold size={22}>{tr`Giao việc theo giờ`}</T>
-            <T theme={theme} tone="muted">{tr`Viết một câu, agent tự làm đúng giờ và để kết quả ở đây.`}</T>
+        <Card theme={theme}>
+          <View style={{ alignItems: "center", gap: 10, paddingVertical: 24, paddingHorizontal: 12 }}>
+            <Icon name="CalendarClock" size={32} color={theme.colors.accent} />
+            <T theme={theme} bold size={18}>{tr`Giao việc theo giờ`}</T>
+            <T theme={theme} tone="muted" style={{ textAlign: "center" }}>{tr`Viết một câu, agent tự làm đúng giờ và để kết quả ở đây.`}</T>
+            <Button theme={theme} kind="primary" icon="Plus" label={tr`Tạo lịch đầu tiên`} onPress={() => setEditing({ job: null, key: Date.now() })} />
           </View>
-          <View style={{ flexDirection: "row" }}><Button theme={theme} grow={layout.compact} kind="primary" icon="Plus" label={tr`Tạo lịch đầu tiên`} onPress={() => setEditing({ job: null, key: Date.now() })} /></View>
-        </>
+        </Card>
       )}
       {[...view.jobs].sort((a, b) => Number(b.enabled) - Number(a.enabled) || (a.nextAt ?? 0) - (b.nextAt ?? 0)).map((j) => <JobRow key={j.id} theme={theme} job={j} active={j.id === job?.id} onPress={() => go({ job: j.id, name: j.title })} />)}
       <View style={{ paddingHorizontal: single ? 0 : 4, paddingTop: single ? 0 : 16 }}><Card theme={theme}>

@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import type { FolderView } from "../shared/work.ts";
 
 /** "Copy as path" của Windows bọc đường dẫn trong ngoặc kép, dán vào phải dùng được luôn. */
-export const cleanPath = (text: string) => text.trim().replace(/^(["'])(.*)\1$/, "$2").trim();
+export const cleanPath = (text: string) => text.trim().replace(/^["']|["']$/g, "").trim();
 
 /** Mục cần giấu ghi theo folder tri thức; dán đường dẫn đầy đủ cũng hiểu. */
 export function insidePath(root: string, text: string): string {

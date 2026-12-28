@@ -80,6 +80,9 @@ export function Field({ theme, label, hint, ...input }: { theme: Theme; label: s
   );
 }
 
+/** Đường ray lúc tắt phải nhạt hơn hẳn lúc bật, nhất là khi màu nhấn cũng nhạt như trên cảnh nền. */
+const faded = (color: string) => (/^#[0-9a-f]{6}$/i.test(color) ? `${color}59` : color);
+
 /** Trên web, núm lúc bật có màu riêng (mặc định xanh ngọc) và không nghe `thumbColor`. */
 const WEB_THUMB = (theme: Theme) => (Platform.OS === "web" ? { activeThumbColor: "#fff" } : {});
 
@@ -90,7 +93,7 @@ export function Toggle({ theme, label, hint, value, onChange, disabled }: { them
         <T theme={theme}>{label}</T>
         {hint ? <T theme={theme} tone="muted" size={13}>{hint}</T> : null}
       </View>
-      <Switch accessibilityLabel={label} value={value} disabled={disabled} onValueChange={onChange} trackColor={{ true: theme.colors.accent, false: theme.colors.foregroundMuted }} thumbColor="#fff" {...WEB_THUMB(theme)} />
+      <Switch accessibilityLabel={label} value={value} disabled={disabled} onValueChange={onChange} trackColor={{ true: theme.colors.accent, false: faded(theme.colors.foregroundMuted) }} thumbColor="#fff" {...WEB_THUMB(theme)} />
     </View>
   );
 }

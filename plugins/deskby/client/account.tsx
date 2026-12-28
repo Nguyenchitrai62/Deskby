@@ -48,7 +48,7 @@ export function Account({ theme, host, state, url, hostId, send, onLeft }: { the
     <>
       <Card theme={theme}>
         <Field theme={theme} label={tr`Tên của bạn trong các phòng`} autoCapitalize="words" hint={tr`Mã của bạn: #${me.tag}. Phòng chỉ hiện mã khi có người trùng tên.`} value={name} onChangeText={setName} onSubmitEditing={() => { if (canRename) rename(); }} />
-        <View style={{ flexDirection: "row" }}><Button theme={theme} label={tr`Đổi tên`} disabled={!canRename} onPress={rename} /></View>
+        {canRename ? <View style={{ flexDirection: "row" }}><Button theme={theme} kind="primary" label={tr`Đổi tên`} onPress={rename} /></View> : null}
       </Card>
       <Card theme={theme}>
         <T theme={theme} bold>{tr`Thiết bị (${devices.length}/${me.maxDevices})`}</T>

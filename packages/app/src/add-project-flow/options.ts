@@ -1,3 +1,4 @@
+import { say } from "@/deskby-app/say";
 import {
   isCompleteGitRemote,
   parseGitHubRemoteUrl,
@@ -27,7 +28,7 @@ export function buildManualGithubRepositoryChoices(query: string): GithubReposit
         id: `${MANUAL_CHOICE_PREFIX}${repo}`,
         nameWithOwner: identity?.repo ?? remoteName,
         cloneUrl: repo,
-        description: "Clone this repository URL",
+        description: say("Clone this repository URL"),
         updatedAt: null,
       },
     ];
@@ -101,9 +102,9 @@ export function checkoutName(nameWithOwner: string): string {
 
 export function validateNewFolderName(name: string): string | null {
   const trimmed = name.trim();
-  if (!trimmed || trimmed === "." || trimmed === "..") return "Enter a folder name";
-  if (/[\\/]/.test(trimmed)) return "Use a name without slashes";
+  if (!trimmed || trimmed === "." || trimmed === "..") return say("Enter a folder name");
+  if (/[\\/]/.test(trimmed)) return say("Use a name without slashes");
   // The host rejects a drive prefix on every platform.
-  if (/^[A-Za-z]:/u.test(trimmed)) return "Use a name without a drive letter";
+  if (/^[A-Za-z]:/u.test(trimmed)) return say("Use a name without a drive letter");
   return null;
 }

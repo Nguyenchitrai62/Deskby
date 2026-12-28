@@ -22,7 +22,7 @@ export function VisibilityPicker({ theme, value, disabled, onChange }: { theme: 
       {(Object.keys(VISIBILITY) as Visibility[]).map((v) => (
         <Pressable key={v} accessibilityRole="radio" accessibilityLabel={VISIBILITY[v].label} accessibilityState={{ checked: value === v }} disabled={disabled} onPress={() => { if (v !== value) onChange(v); }}
           style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: value === v ? theme.colors.accent : theme.colors.border, backgroundColor: theme.colors.surface1, opacity: disabled ? 0.6 : 1 }}>
-          <Icon name={VISIBILITY[v].icon} size={19} color={value === v ? theme.colors.statusSuccess : theme.colors.foregroundMuted} />
+          <Icon name={VISIBILITY[v].icon} size={19} color={value === v ? theme.colors.accent : theme.colors.foregroundMuted} />
           <View style={{ flex: 1 }}><T theme={theme} bold size={14}>{VISIBILITY[v].label}</T><T theme={theme} tone="muted" size={12}>{VISIBILITY[v].hint}</T></View>
         </Pressable>
       ))}

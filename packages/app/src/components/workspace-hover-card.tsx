@@ -432,7 +432,7 @@ const styles = StyleSheet.create((theme) => ({
     color: theme.colors.foreground,
   },
   card: {
-    backgroundColor: theme.colors.surface1,
+    backgroundColor: theme.colors.surfacePopover,
     borderWidth: 1,
     borderColor: theme.colors.borderAccent,
     borderRadius: theme.borderRadius.lg,

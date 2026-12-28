@@ -17,6 +17,9 @@ Less typing, and the small annoyances of 0.0.3 fixed. Installs over 0.0.3.
 
 ### Changed
 
+- Turning on your agent in a room is one tap. The knowledge folder is optional and can be chosen later
+- Pasting works as copied: quoted paths when adding a project, and invite links with the text around them
+- A schedule can be created for any project, without opening a chat there first
 - My agent saves every change at once and shows the common choices first
 - Adding a room while you are on a server only asks for the invite link
 - Rooms on wide screens have a proper list beside the conversation, and the latest room opens by itself
@@ -26,6 +29,8 @@ Less typing, and the small annoyances of 0.0.3 fixed. Installs over 0.0.3.
 
 - The phone keyboard covered the field being typed in
 - Changing the language did nothing until a restart if a new version had been built on the same computer
+- Menus over a scene let the text below show through, and labels on the new chat screen were hard to read
+- Switches that are off no longer look like they are on
 - Limits kept showing the old percentage for minutes after they had reset
 - A chat waiting for its limit to reset could lose its turn when a background task finished
 

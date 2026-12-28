@@ -671,7 +671,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
       {baseField ? <View style={styles.desktopControl}>{baseField}</View> : null}
       {pluginItems}
       <View style={styles.launchSpacer} pointerEvents="none" />
-      {launchField}
+      {launchField ? <View style={styles.desktopControl}>{launchField}</View> : null}
       {pickers}
     </View>
   );
@@ -702,6 +702,9 @@ const styles = StyleSheet.create((theme) => ({
   desktopControl: {
     minWidth: 0,
     flexShrink: 1,
+    // Over a Deskby scene the labels need a surface of their own to stay readable.
+    borderRadius: theme.borderRadius.full,
+    backgroundColor: theme.colors.surfaceFloating,
   },
   // Pushes the launch control to the trailing edge of the desktop meta row.
   launchSpacer: {

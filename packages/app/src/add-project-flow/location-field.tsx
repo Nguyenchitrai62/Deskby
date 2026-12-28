@@ -61,7 +61,7 @@ export function LocationField({
         (option): ComboboxOption => ({
           id: option.path,
           label: shortenPath(option.path),
-          description: option.kind === "path" ? "Use this folder" : undefined,
+          description: option.kind === "path" ? say("Use this folder") : undefined,
           kind: "directory",
         }),
       ),
@@ -98,7 +98,7 @@ export function LocationField({
         remoteSearchPending={awaitingOptions}
         onSearchQueryChange={setQuery}
         searchPlaceholder={say("Search folders or enter a path")}
-        emptyText={search.error ?? (search.pending ? "Searching..." : "No matching folders")}
+        emptyText={search.error ?? (search.pending ? "Searching..." : say("No matching folders"))}
         title={say("Location")}
         open={open}
         onOpenChange={handleOpenChange}

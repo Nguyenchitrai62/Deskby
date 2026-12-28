@@ -306,6 +306,10 @@ export function buildLightSemanticColors(tint: LightThemeConfig) {
     surfaceHeader: tint.surface0,
     // Nền của cả một màn. Bộ giao diện có cảnh thì để trong suốt cho thấy cảnh phía sau.
     surfacePage: tint.surface0,
+    /** Menu và bảng nổi: luôn đặc, để chữ bên dưới không xuyên qua. */
+    surfacePopover: tint.surface1,
+    /** Nút đứng thẳng trên nền màn: chỉ cần nền riêng khi phía sau là cảnh. */
+    surfaceFloating: "transparent",
     surfaceSegmentThumb: tint.surface0,
     borderSegmentThumb: "transparent",
     interactionHighlight: "rgba(0, 0, 0, 0.06)",
@@ -454,6 +458,10 @@ export function buildDarkSemanticColors(tint: DarkThemeConfig) {
     surfaceWorkspace: tint.surface1,
     surfaceHeader: tint.surface1,
     surfacePage: tint.surface0,
+    /** Menu và bảng nổi: luôn đặc, để chữ bên dưới không xuyên qua. */
+    surfacePopover: tint.surface1,
+    /** Nút đứng thẳng trên nền màn: chỉ cần nền riêng khi phía sau là cảnh. */
+    surfaceFloating: "transparent",
     surfaceSegmentThumb: tint.surface3,
     borderSegmentThumb: "rgba(255, 255, 255, 0.08)",
     interactionHighlight: "rgba(255, 255, 255, 0.08)",
@@ -858,6 +866,8 @@ function overScene<Colors extends { surfaceHover: string }>(colors: Colors, id: 
   return {
     ...colors,
     surfacePage: "transparent",
+    surfacePopover: raised,
+    surfaceFloating: glass(base, dark ? 0.62 : 0.7),
     surfaceWorkspace: "transparent",
     surfaceHeader: glass(base, HEADER_VEIL),
     surface1: glass(raised, dark ? 0.66 : 0.72),

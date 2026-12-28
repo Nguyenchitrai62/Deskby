@@ -46,6 +46,8 @@ test("ô máy chủ nhận địa chỉ, link mời, link riêng, link thêm thi
   assert.deepEqual(parseLink("https://o.vn/#moi-moi_ab"), { url: "https://o.vn", invite: "moi_ab" });
   assert.deepEqual(parseLink("http://o.vn:1/#vao-nguoi_ab"), { url: "http://o.vn:1", code: "nguoi_ab" });
   assert.deepEqual(parseLink("https://o.vn/#may-K7QD-3MXP"), { url: "https://o.vn", device: "K7QD-3MXP" });
+  assert.deepEqual(parseLink("Vào phòng giúp mình: https://o.vn/#moi-moi_ab."), { url: "https://o.vn", invite: "moi_ab" });
+  assert.deepEqual(parseLink('"phong.o.vn"'), { url: "https://phong.o.vn" });
   assert.deepEqual(parseLink(" phong.o.vn/ "), { url: "https://phong.o.vn" });
   assert.deepEqual(parseLink("https://o.vn/#phong-3"), { url: "https://o.vn" });
   assert.deepEqual(parseLink("192.168.1.9:8790"), { url: "http://192.168.1.9:8790" });
@@ -69,6 +71,9 @@ test("hai máy: vào bằng link, nhắn, agent trả lời, báo tin, mất ser
     await until(async () => (await mine.view()).status === "online");
     const roomId = deskby.createRoom("an", "Thử", [], { visibility: "hidden" });
     await assert.rejects(mine.saveAgent({ on: true, repo: join(dir, "khong-co"), hidden: [] }), /Không thấy folder/);
+    await mine.saveAgent({ on: true, repo: "", hidden: ["thua"] }); // chưa có folder vẫn bật được, và không chép nhầm thư mục đang chạy
+    await until(async () => (await mine.view()).agent.status === "ready");
+    assert.deepEqual((await mine.view()).agent.hidden, []);
     await mine.saveAgent({ on: true, repo: makeRepo(dir), hidden: ["kien-thuc/rieng"] });
     await until(async () => (await mine.view()).agent.status === "ready");
     deskby.setAgentJoined("an", roomId, true);

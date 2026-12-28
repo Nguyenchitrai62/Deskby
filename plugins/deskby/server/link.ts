@@ -26,9 +26,12 @@ const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((done) => {
   signal.addEventListener("abort", () => { clearTimeout(timer); done(); }, { once: true });
 });
 
+/** Dán cả câu mời hay link có ngoặc thì vẫn lấy đúng phần link. */
+const linkIn = (text: string) => /https?:\/\/[^\s"'<>]+/i.exec(text)?.[0].replace(/[.,;:!?)\]]+$/, "") ?? text.trim().replace(/^["']|["']$/g, "");
+
 /** Tách địa chỉ máy chủ và mã từ thứ người dùng nhập. Gõ thiếu https:// cũng được; máy trong nhà thì thử http. */
 export function parseLink(text: string): { url: string; invite?: string; code?: string; device?: string } {
-  const at = text.trim();
+  const at = linkIn(text);
   const hash = at.indexOf("#");
   const address = (hash >= 0 ? at.slice(0, hash) : at).trim();
   let url: string;
@@ -156,7 +159,7 @@ export class DeskbyLink {
   lookDevice(url: string, code: string): Promise<DeviceLook> { return call<DeviceLook>(url, this.tokenFor(url), "/api/devices/claim", { code }); }
 
   async register(url: string, name: string, serverPassword: string): Promise<void> {
-    const { token } = await call<{ token: string }>(url, "", "/api/register", { name, serverPassword, app: true, device: LABEL });
+    const { token } = await call<{ token: string }>(url, "", "/api/register", { name, serverPassword: serverPassword.trim(), app: true, device: LABEL });
     await this.enter(url, token);
   }
 
@@ -234,10 +237,13 @@ export class DeskbyLink {
     const agent = { ...EMPTY.agent, ...input };
     agent.repo = cleanPath(agent.repo);
     agent.repos = agent.repos.map(cleanPath);
-    agent.hidden = agent.hidden.map((item) => insidePath(agent.repo, item));
+    agent.hidden = agent.repo ? agent.hidden.map((item) => insidePath(agent.repo, item)) : [];
     if (agent.on) {
-      if (!agent.repo || !statSync(agent.repo, { throwIfNoEntry: false })?.isDirectory()) throw new Error("Không thấy folder tri thức này trên máy");
-      shareKnowledge(agent.repo, ["."], this.workdir, agent.hidden); // Sai mục cần giấu thì báo ngay lúc lưu.
+      // Chưa chọn folder vẫn bật được: agent dựa vào câu đã dạy và tin trong phòng, còn lại hỏi chủ.
+      if (agent.repo) {
+        if (!statSync(agent.repo, { throwIfNoEntry: false })?.isDirectory()) throw new Error("Không thấy folder tri thức này trên máy");
+        shareKnowledge(agent.repo, ["."], this.workdir, agent.hidden); // Sai mục cần giấu thì báo ngay lúc lưu.
+      }
       if (agent.mode !== "read") {
         if (!agent.repos.length) throw new Error("Chọn ít nhất một repo agent được sửa");
         await this.builder.check(agent.repos);
@@ -402,7 +408,7 @@ export class DeskbyLink {
     this.station = stop;
     this.stationStatus = "offline";
     // Agent chỉ thấy bản chép đã bỏ phần giấu và khoá. Sửa mã thì theo chế độ chủ chọn, luôn trên nhánh riêng.
-    const config = { deskby: url, key: stationKey, engine: this.options.engine ?? agent.engine ?? "claude", repo: agent.repo, share: ["."], hidden: agent.hidden, folders: [], whole: true, timeoutSec: 300, mode: agent.mode, repos: agent.repos,
+    const config = { deskby: url, key: stationKey, engine: this.options.engine ?? agent.engine ?? "claude", repo: agent.repo, share: agent.repo ? ["."] : [], hidden: agent.hidden, folders: [], whole: true, hasKnowledge: !!agent.repo, timeoutSec: 300, mode: agent.mode, repos: agent.repos,
       code: {
         propose: (jobId: number, plan: Omit<Plan, "approved">) => { this.code.plans[jobId] = { ...plan, approved: false }; this.saveCode(); },
         approved: (jobId: number) => (this.code.plans[jobId]?.approved ? this.code.plans[jobId] : null),

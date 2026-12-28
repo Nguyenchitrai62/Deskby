@@ -9,34 +9,44 @@ import { Button, T, messageOf, type Theme } from "./ui";
 import { tr } from "../shared/text.ts";
 
 /**
- * Bật tắt agent của mình trong một phòng, chạm một cái. Chưa cài lần nào thì hỏi đúng một thứ là folder cho agent đọc.
+ * Bật tắt agent của mình trong một phòng, chạm một cái, không phải khai gì. Chưa có folder tri thức thì bật xong mới gợi ý chọn.
  * App nhớ riêng từng phòng; folder tri thức và quyền sửa mã thì chung, nằm ở "Agent của tôi".
  */
 export function useAgentSwitch(theme: Theme, room: Room, agent: LocalAgent, send: Send, onSetup: () => void) {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [offer, setOffer] = useState(false);
   const save = useRpc(saveAgent);
   const toast = useToast();
-  const set = async (joined: boolean, repo = agent.repo): Promise<boolean> => {
-    if (joined && !agent.on && !repo) { setAsking(true); return false; }
+  const set = async (joined: boolean): Promise<boolean> => {
     setBusy(true);
     try {
-      if (joined && !agent.on) await save({ on: true, engine: agent.engine, repo, hidden: agent.hidden, mode: agent.mode, repos: agent.repos });
+      if (joined && !agent.on) await save({ on: true, engine: agent.engine, repo: agent.repo, hidden: agent.hidden, mode: agent.mode, repos: agent.repos });
       await send({ type: "agentJoined", roomId: room.id, joined });
+      setOffer(joined && !agent.repo);
       if (joined) toast.show(room.visibility === "open" ? tr`Đã bật. Ai trong phòng cũng hỏi được, agent chỉ trả lời, không sửa mã.` : tr`Đã bật agent trong phòng này`);
       return true;
     } catch (e) { toast.error(messageOf(e)); return false; } finally { setBusy(false); }
+  };
+  const choose = async (repo: string) => {
+    setBusy(true);
+    try {
+      await save({ on: true, engine: agent.engine, repo, hidden: agent.hidden, mode: agent.mode, repos: agent.repos });
+      setAsking(false);
+      setOffer(false);
+      toast.show(tr`Agent đã đọc được folder này`);
+    } catch (e) { toast.error(messageOf(e)); } finally { setBusy(false); }
   };
   const setup = (
     <Modal title={tr`Agent đọc folder nào?`} open={asking} onOpenChange={setAsking}>
       <Modal.Content>
         <T theme={theme} tone="muted" size={13}>{tr`Agent đọc folder này để trả lời, người trong phòng hỏi được nội dung trong đó. File khoá và .env luôn bị bỏ ra.`}</T>
-        {asking ? <FolderBrowser theme={theme} busy={busy} action={tr`Bật với`} onPick={(path) => { void set(true, path).then((ok) => { if (ok) setAsking(false); }); }} /> : null}
+        {asking ? <FolderBrowser theme={theme} busy={busy} onPick={(path) => { void choose(path); }} /> : null}
         <Button theme={theme} label={tr`Chỉnh kỹ hơn`} onPress={() => { setAsking(false); onSetup(); }} />
       </Modal.Content>
     </Modal>
   );
-  return { busy, set, setup };
+  return { busy, set, setup, offer: offer && room.agentJoined && !agent.repo, ask: () => setAsking(true), later: () => setOffer(false) };
 }
 type Switch = ReturnType<typeof useAgentSwitch>;
 
@@ -53,13 +63,19 @@ export function AgentPill({ theme, on, compact, control }: { theme: Theme; on: b
   );
 }
 
-/** Nhắc một lần khi mới vào phòng. Trả lời rồi thì máy chủ nhớ, không hiện lại ở máy nào. */
-export function AgentHint({ theme, control }: { theme: Theme; control: Switch }) {
+function Strip({ theme, text, yes, onYes, onLater, disabled }: { theme: Theme; text: string; yes: string; onYes(): void; onLater(): void; disabled: boolean }) {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: theme.colors.surface1, borderBottomWidth: 1, borderColor: theme.colors.border }}>
-      <T theme={theme} size={13} style={{ flexGrow: 1 }}>{tr`Agent của bạn chưa ở trong phòng này.`}</T>
-      <Button theme={theme} small kind="primary" label={tr`Bật`} disabled={control.busy} onPress={() => { void control.set(true); }} />
-      <Button theme={theme} small label={tr`Để sau`} disabled={control.busy} onPress={() => { void control.set(false); }} />
+      <T theme={theme} size={13} style={{ flexGrow: 1, flexShrink: 1, flexBasis: 200 }}>{text}</T>
+      <Button theme={theme} small kind="primary" label={yes} disabled={disabled} onPress={onYes} />
+      <Button theme={theme} small label={tr`Để sau`} disabled={disabled} onPress={onLater} />
     </View>
   );
+}
+
+/** Nhắc một lần khi mới vào phòng; trả lời rồi thì máy chủ nhớ, không hiện lại ở máy nào. Vừa bật mà chưa có folder thì gợi ý chọn. */
+export function AgentHint({ theme, room, control }: { theme: Theme; room: Room; control: Switch }) {
+  if (control.offer) return <Strip theme={theme} text={tr`Agent đã bật. Chọn folder tri thức để nó tự trả lời được nhiều hơn, chưa chọn thì việc khó nó hỏi bạn.`} yes={tr`Chọn folder`} onYes={control.ask} onLater={control.later} disabled={control.busy} />;
+  if (!room.agentHint) return null;
+  return <Strip theme={theme} text={tr`Agent của bạn chưa ở trong phòng này.`} yes={tr`Bật`} onYes={() => { void control.set(true); }} onLater={() => { void control.set(false); }} disabled={control.busy} />;
 }
