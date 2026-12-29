@@ -13,6 +13,9 @@ import { ScrollView, View } from "react-native";
 import {
   DndContext,
   closestCenter,
+  type CollisionDetection,
+  type DragEndEvent,
+  type DragStartEvent,
   KeyboardSensor,
   MouseSensor,
   TouchSensor,
@@ -192,6 +195,8 @@ export function DraggableList<T>({
   // simultaneousGestureRef is native-only, ignored on web
   onDragBegin,
   nestable: _nestable = false,
+  dropZone,
+  reorderable = true,
 }: DraggableListProps<T>) {
   const { activeId, items, handlers } = useDragReorderState({
     data,
@@ -199,6 +204,37 @@ export function DraggableList<T>({
     onDragEnd,
     onDragBegin,
   });
+  const collisionDetection = useCallback<CollisionDetection>(
+    // Over itself, the row keeps its place in the list but still follows the pointer.
+    (args) => (!reorderable || dropZone?.isOver() ? [{ id: args.active.id }] : closestCenter(args)),
+    [dropZone, reorderable],
+  );
+  // The drop target is always in reach, so the list scrolls only to reorder, and never moves the
+  // target out from under the pointer.
+  const autoScroll = useMemo(
+    () => (reorderable ? { canScroll: () => !dropZone?.isOver() } : false),
+    [dropZone, reorderable],
+  );
+  const handleDragStart = useCallback(
+    (event: DragStartEvent) => {
+      handlers.onDragStart(event);
+      // Keyboard drags only move within the list.
+      if (!(event.activatorEvent instanceof KeyboardEvent))
+        dropZone?.begin(String(event.active.id));
+    },
+    [dropZone, handlers],
+  );
+  const handleDragCancel = useCallback(() => {
+    dropZone?.end();
+    handlers.onDragCancel();
+  }, [dropZone, handlers]);
+  const handleDragEnd = useCallback(
+    (event: DragEndEvent) => {
+      if (dropZone?.drop(String(event.active.id))) handlers.onDragCancel();
+      else handlers.onDragEnd(event);
+    },
+    [dropZone, handlers],
+  );
   const activationConstraints = getDragActivationConstraints(useDragHandle, DRAG_ACTIVATION_CONFIG);
 
   const sensors = useSensors(
@@ -239,11 +275,12 @@ export function DraggableList<T>({
           {items.length === 0 && ListEmptyComponent}
           <DndContext
             sensors={sensors}
-            collisionDetection={closestCenter}
+            collisionDetection={collisionDetection}
+            autoScroll={autoScroll}
             modifiers={DND_MODIFIERS}
-            onDragStart={handlers.onDragStart}
-            onDragCancel={handlers.onDragCancel}
-            onDragEnd={handlers.onDragEnd}
+            onDragStart={handleDragStart}
+            onDragCancel={handleDragCancel}
+            onDragEnd={handleDragEnd}
           >
             <SortableContext items={ids} strategy={verticalListSortingStrategy}>
               {items.map((item, index) => {
@@ -270,11 +307,12 @@ export function DraggableList<T>({
           {items.length === 0 && ListEmptyComponent}
           <DndContext
             sensors={sensors}
-            collisionDetection={closestCenter}
+            collisionDetection={collisionDetection}
+            autoScroll={autoScroll}
             modifiers={DND_MODIFIERS}
-            onDragStart={handlers.onDragStart}
-            onDragCancel={handlers.onDragCancel}
-            onDragEnd={handlers.onDragEnd}
+            onDragStart={handleDragStart}
+            onDragCancel={handleDragCancel}
+            onDragEnd={handleDragEnd}
           >
             <SortableContext items={ids} strategy={verticalListSortingStrategy}>
               {items.map((item, index) => {

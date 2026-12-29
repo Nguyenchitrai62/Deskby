@@ -86,6 +86,7 @@ const VI: Record<string, string> = {
   Close: "Đóng",
   "Plugin timeline item unavailable.": "Không hiện được mục này của plugin.",
   "Workspace project": "Dự án của workspace",
+  "Choose project": "Chọn dự án",
   "Workspace isolation": "Nơi làm việc của workspace",
   "Search projects": "Tìm dự án",
   "No projects available.": "Chưa có dự án nào.",

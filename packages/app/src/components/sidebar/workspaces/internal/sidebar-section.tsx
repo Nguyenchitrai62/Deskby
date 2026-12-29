@@ -6,7 +6,10 @@ import type { GestureType } from "react-native-gesture-handler";
 import { StyleSheet } from "react-native-unistyles";
 import Plus from "lucide-react-native/icons/plus";
 import type { DraggableRenderItemInfo } from "@/components/draggable-list";
-import type { DraggableListDragHandleProps } from "@/components/draggable-list.types";
+import type {
+  DraggableListDragHandleProps,
+  DraggableListDropZone,
+} from "@/components/draggable-list.types";
 import {
   SidebarFilterEmptyState,
   SidebarProjectEmptyState,
@@ -83,6 +86,8 @@ export interface SidebarSectionCallbacks {
   onAddProject?: () => void;
   onImportSession?: () => void;
   parentGestureRef?: MutableRefObject<GestureType | undefined>;
+  /** Takes a chat dragged out of its own list to pin it. Null where that is not offered. */
+  pinDropZone: DraggableListDropZone | null;
 }
 
 export interface SidebarSectionViewProps {
@@ -170,13 +175,7 @@ function TopLevelSectionView({
         />
       ) : (
         <View testID={resolved.listTestID}>
-          {resolved.items.map((row) => (
-            <SidebarWorkspaceRow
-              key={row.key}
-              row={row}
-              onToggleWorkspacePin={callbacks.onToggleWorkspacePin}
-            />
-          ))}
+          <FixedRowsBlock items={resolved.items} callbacks={callbacks} />
         </View>
       );
   }
@@ -289,13 +288,7 @@ function GroupSectionView({
             onToggleWorkspacePin={callbacks.onToggleWorkspacePin}
           />
         ) : null}
-        {resolved.items.map((row) => (
-          <SidebarWorkspaceRow
-            key={row.key}
-            row={row}
-            onToggleWorkspacePin={callbacks.onToggleWorkspacePin}
-          />
-        ))}
+        <FixedRowsBlock items={resolved.items} callbacks={callbacks} />
         <SectionMoreLink
           expandKey={section.expandKey}
           more={resolved.more}
@@ -416,6 +409,44 @@ function SectionBlockView({
   }
 }
 
+/** Rows in an order the user does not set. They drag only where a chat can be dropped on Pinned. */
+function FixedRowsBlock({
+  items,
+  callbacks,
+}: {
+  items: readonly SidebarRowPlacement[];
+  callbacks: SidebarSectionCallbacks;
+}) {
+  // Not decided by `canPin`: it arrives after the rows, and switching lists would remount them.
+  if (callbacks.pinDropZone) {
+    return <DraggableRowsBlock items={items} order={null} callbacks={callbacks} />;
+  }
+  return items.map((row) => (
+    <SidebarWorkspaceRow
+      key={row.key}
+      row={row}
+      onToggleWorkspacePin={callbacks.onToggleWorkspacePin}
+    />
+  ));
+}
+
+/** The pin target for one list's rows, or undefined for the pinned rows themselves. */
+function useRowsPinDropZone(
+  items: readonly SidebarRowPlacement[],
+  order: RowOrder | null,
+  zone: DraggableListDropZone | null,
+): DraggableListDropZone | undefined {
+  return useMemo(() => {
+    if (!zone || order?.kind === "pins") return undefined;
+    return {
+      ...zone,
+      begin: (key) => {
+        if (items.some((row) => row.key === key && row.canPin)) zone.begin(key);
+      },
+    };
+  }, [items, order, zone]);
+}
+
 function DraggableRowsBlock({
   items,
   order,
@@ -423,11 +454,12 @@ function DraggableRowsBlock({
   callbacks,
 }: {
   items: readonly SidebarRowPlacement[];
-  order: RowOrder;
-  testID: string;
+  order: RowOrder | null;
+  testID?: string;
   callbacks: SidebarSectionCallbacks;
 }) {
-  const { onToggleWorkspacePin, onReorderRows, parentGestureRef } = callbacks;
+  const { onToggleWorkspacePin, onReorderRows, parentGestureRef, pinDropZone } = callbacks;
+  const dropZone = useRowsPinDropZone(items, order, pinDropZone);
 
   const renderRow = useCallback(
     ({ item, drag, isActive, dragHandleProps }: DraggableRenderItemInfo<SidebarRowPlacement>) => (
@@ -444,7 +476,7 @@ function DraggableRowsBlock({
 
   const handleReorderKeys = useCallback(
     (keys: string[]) => {
-      onReorderRows(order, keys);
+      if (order) onReorderRows(order, keys);
     },
     [onReorderRows, order],
   );
@@ -458,6 +490,8 @@ function DraggableRowsBlock({
       testID={testID}
       extraData={onToggleWorkspacePin}
       parentGestureRef={parentGestureRef}
+      dropZone={dropZone}
+      reorderable={order !== null}
     />
   );
 }

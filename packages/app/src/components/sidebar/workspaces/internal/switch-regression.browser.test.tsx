@@ -1413,6 +1413,129 @@ describe("sidebar one-way decoupling (selection, visibility, and live entry isol
   });
 });
 
+describe("dragging a chat into Pinned", () => {
+  // Its own host, so replies still on their way to an earlier test do not replace these rows.
+  const SERVER_PINS = "srv-pins";
+  const row = (container: HTMLElement, id: string) =>
+    container.querySelector<HTMLElement>(
+      `[data-testid="sidebar-workspace-row-${SERVER_PINS}:${id}"]`,
+    )!;
+  const dropTarget = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>('[data-testid="sidebar-pin-drop"]');
+  const centre = (element: HTMLElement) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return { clientX: left + width / 2, clientY: top + height / 2 };
+  };
+  const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+  const move = async (point: { clientX: number; clientY: number }) => {
+    act(() => {
+      document.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, ...point }));
+    });
+    await settle();
+  };
+
+  async function pickUp(element: HTMLElement) {
+    const from = centre(element);
+    act(() => {
+      element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, ...from }));
+    });
+    await move({ ...from, clientY: from.clientY + 8 });
+    await move({ ...from, clientY: from.clientY + 10 });
+  }
+
+  async function release() {
+    act(() => {
+      document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    });
+    await settle();
+  }
+
+  async function mountWithPins(groupMode: SidebarGroupMode, pinnedIds: string[]) {
+    const container = await mountSidebarWithCommand({
+      compact: false,
+      groupMode,
+      command: NOOP_SWITCH_COMMAND,
+      readyTestId: `sidebar-workspace-row-${SERVER_PINS}:ws-3`,
+      hosts: [
+        {
+          serverId: SERVER_PINS,
+          label: "Host A",
+          workspaces: ["ws-1", "ws-2", "ws-3", "ws-4"].map((id, index) =>
+            makeWorkspace({
+              id,
+              name: id,
+              pinnedAt: pinnedIds.includes(id) ? `2026-12-10T0${9 - index}:00:00.000Z` : undefined,
+            }),
+          ),
+        },
+      ],
+    });
+    // dnd-kit cancels a drag when the window resizes, and mounting may just have resized it.
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 200)));
+    const setWorkspacePinned = vi.fn(async () => {});
+    const client = getHostRuntimeStore().getClient(SERVER_PINS) as unknown as Record<
+      string,
+      unknown
+    >;
+    client.setWorkspacePinned = setWorkspacePinned;
+    return { container, setWorkspacePinned };
+  }
+
+  it("pins a project's chat between the pinned rows it is dropped on", async () => {
+    const { container, setWorkspacePinned } = await mountWithPins("project", ["ws-1", "ws-2"]);
+    const projectOrder = useSidebarOrderStore.getState().workspaceOrderByProject;
+    await pickUp(row(container, "ws-4"));
+    expect(dropTarget(container)).not.toBeNull();
+    expect(dropTarget(container)?.dataset.over).toBeUndefined();
+
+    const second = row(container, "ws-2").getBoundingClientRect();
+    await move({ clientX: second.left + 20, clientY: second.top + 4 });
+    expect(dropTarget(container)?.dataset.over).toBe("true");
+    await release();
+
+    expect(setWorkspacePinned).toHaveBeenCalledExactlyOnceWith("ws-4", true);
+    expect(useSidebarOrderStore.getState().pinnedWorkspaceOrder).toEqual([
+      `${SERVER_PINS}:ws-1`,
+      `${SERVER_PINS}:ws-4`,
+      `${SERVER_PINS}:ws-2`,
+    ]);
+    expect(useSidebarOrderStore.getState().workspaceOrderByProject).toEqual(projectOrder);
+    expect(dropTarget(container)).toBeNull();
+  });
+
+  it.each(["project", "status", "none"] as const)(
+    "offers a strip to drop on while nothing is pinned, grouped by %s",
+    async (groupMode) => {
+      const { container, setWorkspacePinned } = await mountWithPins(groupMode, []);
+      await pickUp(row(container, "ws-3"));
+      await move(centre(dropTarget(container)!));
+      expect(dropTarget(container)?.dataset.over).toBe("true");
+      const strip = centre(dropTarget(container)!);
+      expect(Math.abs(centre(row(container, "ws-3")).clientY - strip.clientY)).toBeLessThan(4);
+      await release();
+
+      expect(setWorkspacePinned).toHaveBeenCalledExactlyOnceWith("ws-3", true);
+      expect(dropTarget(container)).toBeNull();
+    },
+  );
+
+  it("still reorders within the project, and offers no target for a pinned chat", async () => {
+    useSidebarViewStore.setState({ workspaceSort: "manual" });
+    const { container, setWorkspacePinned } = await mountWithPins("project", ["ws-1", "ws-2"]);
+    await pickUp(row(container, "ws-3"));
+    await move(centre(row(container, "ws-4")));
+    await release();
+    const [projectOrder] = Object.values(useSidebarOrderStore.getState().workspaceOrderByProject);
+    expect(projectOrder.slice(0, 2)).toEqual([`${SERVER_PINS}:ws-4`, `${SERVER_PINS}:ws-3`]);
+
+    await pickUp(row(container, "ws-1"));
+    expect(dropTarget(container)).toBeNull();
+    await release();
+    expect(setWorkspacePinned).not.toHaveBeenCalled();
+    useSidebarViewStore.setState({ workspaceSort: "created" });
+  });
+});
+
 describe("arrangement bucket transitions", () => {
   it("resets Show more expansion and scroll position on project <-> grouped transitions, preserving across status <-> none", async () => {
     const pinnedWorkspaces = Array.from({ length: 22 }, (_, index) =>

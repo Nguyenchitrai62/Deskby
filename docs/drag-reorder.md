@@ -20,6 +20,14 @@ If you put a reorderable list in another scroll view, such as a third-party keyb
 
 Inside a sheet, the `ScrollView` also registers the drag gesture with the sheet, so the sheet's pan-to-close waits for it.
 
+## Dropping a row outside its list
+
+Each web list has its own dnd-kit context, so a row cannot reach another list through dnd-kit. A list that lets rows leave takes a `dropZone` (`DraggableListDropZone`): the target follows the pointer itself and answers `isOver()` and `drop(key)`. While the pointer is over it, the other rows keep their places and the list does not scroll. With `reorderable={false}` the rows only drag to the target, which is how lists in a fixed order take part.
+
+The sidebar's Pinned section is the one target (`packages/app/src/components/sidebar/workspaces/internal/pin-drop/`). It is web only: a native list ignores `dropZone`, and phones pin from the chat's menu.
+
+dnd-kit cancels a drag when the window resizes. A test that resizes the viewport must let that settle before it picks a row up.
+
 ## Where the grip goes
 
 The grip hangs in the row's leading padding, absolutely positioned over the full row height. The row's content keeps the same left rail as rows that cannot be reordered, and the grip does not take a column. On a pointer device the grip shows on hover, focus, or while dragging. On touch and compact layouts it always shows, because there is no hover.

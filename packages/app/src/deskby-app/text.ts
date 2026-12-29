@@ -32,6 +32,7 @@ const TEXT = {
   },
   badgeDot: { vi: "Chấm đỏ", en: "Dot" },
   badgeCount: { vi: "Kèm số", en: "Count" },
+  dropToPin: { vi: "Thả vào đây để ghim", en: "Drop here to pin" },
   asking: { vi: "Cần bạn", en: "Needs you" },
   done: { vi: "Đã xong", en: "Finished" },
   running: { vi: "Đang chạy", en: "Running" },

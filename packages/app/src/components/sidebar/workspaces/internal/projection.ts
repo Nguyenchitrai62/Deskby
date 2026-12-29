@@ -54,6 +54,7 @@ const UNGROUPED_GROUP_KEY = "all";
 export const NO_PROJECT_GROUP_KEY = "no-project";
 export const PINNED_EXPAND_KEY = "pinned";
 
+const PINNED_SECTION_KEY = "section:pinned";
 const PINNED_VISIBILITY_POLICY = { kind: "pinned" } as const;
 const STATUS_GROUP_VISIBILITY_POLICY: SidebarGroupVisibilityPolicy<SidebarWorkspaceEntry> = {
   kind: "workspaces",
@@ -586,6 +587,16 @@ export function collectVisibleKeys(
   return keys;
 }
 
+/** Every pinned chat in the order shown, including rows behind "Show more" or a fold. */
+export function collectPinnedKeys(sections: readonly SidebarSection[]): string[] {
+  const rows = sections.find((section) => section.key === PINNED_SECTION_KEY)?.rows;
+  if (!rows) return [];
+  let items = rows.kind === "all" ? rows.items : [];
+  if (rows.kind === "collapsed") items = rows.hiddenItems;
+  if (rows.kind === "truncated") items = rows.allItems;
+  return items.map((row) => row.key);
+}
+
 interface RowBuilders {
   fromPlacement: (
     sectionKey: string,
@@ -651,7 +662,7 @@ function buildPinnedSection(args: {
       : pinnedChats.filter((placement) => input.workspaceEntriesByKey.has(placement.workspaceKey));
   if (pinnedItems.length === 0) return null;
 
-  const sectionKey = "section:pinned";
+  const sectionKey = PINNED_SECTION_KEY;
   const pinnedExpanded = input.expanded.has(PINNED_EXPAND_KEY);
   const sectionRows: SectionRowVisibility = partitionSidebarGroupRows({
     items: pinnedItems,

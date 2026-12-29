@@ -325,6 +325,10 @@ function SidebarWorkspaceRowInner({
   const serviceSummary = showsServiceStatus
     ? selectWorkspaceServiceSummary(workspace.scripts)
     : null;
+  const rowDataSet = useMemo(
+    () => ({ sidebarRow: workspace.workspaceKey }),
+    [workspace.workspaceKey],
+  );
   const rowSelected = isSelectionMode ? isBulkSelected : selected;
   const accessibilityState = useMemo(
     () => (isSelectionMode ? { checked: isBulkSelected } : { selected }),
@@ -376,6 +380,7 @@ function SidebarWorkspaceRowInner({
             {...dragAttributes}
             {...(disableDrag ? null : dragHandleProps?.listeners)}
             ref={dragHandleProps?.setActivatorNodeRef as unknown as Ref<View>}
+            dataSet={rowDataSet}
             style={styles.workspaceRowContainer}
             {...hoverHandlers}
           >

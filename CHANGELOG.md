@@ -2,11 +2,21 @@
 
 Deskby has its own version numbers. The Paseo release it is built on is written with each version, and Paseo's own history is in [CHANGELOG.paseo.md](CHANGELOG.paseo.md).
 
-## Unreleased
+## 0.0.6 - 2026-12-29
+
+Keep the chats you follow at the top, and agents that carry on after a restart. Installs over 0.0.5.
+
+### Added
+
+- On the computer, drag a chat from any project into Pinned, at the place you want it. While nothing is pinned, or when you have scrolled past Pinned, a strip at the top of the list takes it. On the phone, hold a chat and choose Pin
 
 ### Changed
 
-- Agents that were working when the app restarts, for an update or after a crash, continue on their own. A command that was running is cut off and may run again. Turn it off in the computer's settings, under Resume agents after restart. It works from the update after this version
+- Agents that were working when the app restarts, for an update or after a crash, continue on their own. A command that was running is cut off and may run again. Turn it off in the computer's settings, under Resume agents after restart. The update from 0.0.5 to this version is the exception: 0.0.5 does not note which agents were working unless that switch was already on
+
+### Fixed
+
+- "Choose project" in a new chat follows the app's language
 
 ## 0.0.5 - 2026-12-29
 

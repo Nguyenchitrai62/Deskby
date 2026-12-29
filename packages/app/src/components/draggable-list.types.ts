@@ -32,6 +32,18 @@ export interface DraggableRenderItemInfo<T> {
   dragHandleProps?: DraggableListDragHandleProps;
 }
 
+/** A target outside the list that can take a dragged row, instead of the list reordering. */
+export interface DraggableListDropZone {
+  /** The row with this key started moving. */
+  begin: (key: string) => void;
+  /** Whether releasing now would drop on the target. Rows keep their places while it is true. */
+  isOver: () => boolean;
+  /** The row was released. Returns whether the target took it. */
+  drop: (key: string) => boolean;
+  /** The drag was cancelled. */
+  end: () => void;
+}
+
 export interface DraggableListProps<T> {
   data: T[];
   keyExtractor: (item: T, index: number) => string;
@@ -75,6 +87,10 @@ export interface DraggableListProps<T> {
   onDragIntent?: () => void;
   /** Called when drag interaction ends (finger released). */
   onDragRelease?: () => void;
+  /** Web-only: a target outside the list that rows can be dropped on. */
+  dropZone?: DraggableListDropZone;
+  /** Web-only: when false, rows can only be dragged to `dropZone` and never change places. */
+  reorderable?: boolean;
   /**
    * Native-only: use the nestable draggable-flatlist variant for nested drag
    * lists coordinated by a shared NestableScrollContainer.

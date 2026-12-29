@@ -460,7 +460,7 @@ function useProjectTrigger(project: NewWorkspaceFormProps["project"]): {
   const value = {
     project: selectedProject?.projectName ?? "",
     "no-project": t("newWorkspace.fields.noProject"),
-    unset: "Choose project",
+    unset: say("Choose project"),
   }[choice.kind];
   return { icon, value };
 }

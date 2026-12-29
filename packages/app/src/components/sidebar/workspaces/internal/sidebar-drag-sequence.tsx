@@ -2,6 +2,7 @@ import { useCallback, type MutableRefObject, type ReactElement } from "react";
 import type { ViewStyle } from "react-native";
 import type { GestureType } from "react-native-gesture-handler";
 import { DraggableList, type DraggableRenderItemInfo } from "@/components/draggable-list";
+import type { DraggableListDropZone } from "@/components/draggable-list.types";
 import { isNative as platformIsNative } from "@/constants/platform";
 
 export interface SidebarDragSequenceProps<T> {
@@ -13,6 +14,9 @@ export interface SidebarDragSequenceProps<T> {
   containerStyle?: ViewStyle;
   extraData?: unknown;
   parentGestureRef?: MutableRefObject<GestureType | undefined>;
+  dropZone?: DraggableListDropZone;
+  /** False for a sequence with a fixed order, whose rows only drag to `dropZone`. */
+  reorderable?: boolean;
 }
 
 /**
@@ -29,6 +33,8 @@ export function SidebarDragSequence<T>({
   containerStyle,
   extraData,
   parentGestureRef,
+  dropZone,
+  reorderable,
 }: SidebarDragSequenceProps<T>) {
   const handleDragEnd = useCallback(
     (reorderedItems: T[]) => {
@@ -51,6 +57,8 @@ export function SidebarDragSequence<T>({
       simultaneousGestureRef={parentGestureRef}
       retainedGestureHost
       containerStyle={containerStyle}
+      dropZone={dropZone}
+      reorderable={reorderable}
     />
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, type MutableRefObject, type ReactNode } from "react";
 import { View } from "react-native";
 import type { GestureType } from "react-native-gesture-handler";
+import type { DraggableListDropZone } from "@/components/draggable-list.types";
 import { StyleSheet } from "react-native-unistyles";
 import {
   SidebarListScroll,
@@ -11,10 +12,11 @@ import { useSidebarWorkspacePinController } from "@/hooks/use-sidebar-workspace-
 import { registerSidebarVisibleWorkspaceKeysReader } from "@/sidebar-selection";
 import { persistRowReorder, persistSectionReorder, toggleSidebarFold } from "./actions";
 import { useSidebarModelStores, useSidebarVisualSnapshot } from "./model-provider";
-import { collectVisibleKeys } from "./projection";
+import { PinDropArea, PinDropStart } from "./pin-drop";
+import { collectPinnedKeys, collectVisibleKeys } from "./projection";
 import { SidebarSectionView, type SidebarSectionCallbacks } from "./sidebar-section";
 import { SidebarWorkspaceSwitchProvider } from "./sidebar-workspace-switch-context";
-import type { Fold, RowOrder, SectionOrder } from "./types";
+import type { Fold, RowOrder, SectionOrder, SidebarSection } from "./types";
 
 export interface SidebarWorkspaceListProps {
   /** Called before navigating to a new-workspace creation route (never for workspace switching). */
@@ -73,7 +75,21 @@ export function SidebarWorkspaceList({
     persistSectionReorder(order, reorderedVisibleKeys);
   }, []);
 
-  const callbacks = useMemo<SidebarSectionCallbacks>(
+  const getPinnedKeys = useCallback(
+    () => collectPinnedKeys(stores.visualStore.getSnapshot().projection.sections),
+    [stores],
+  );
+  const onPin = useCallback(
+    (key: string, pinnedOrder: string[]) => {
+      const workspace = stores.entriesStore.getEntry(key);
+      if (!workspace || workspace.pinnedAt != null) return;
+      persistRowReorder(PINNED_ORDER, pinnedOrder);
+      onToggleWorkspacePin(workspace);
+    },
+    [onToggleWorkspacePin, stores],
+  );
+
+  const callbacks = useMemo<Omit<SidebarSectionCallbacks, "pinDropZone">>(
     () => ({
       onToggleFold,
       onToggleMore,
@@ -102,15 +118,22 @@ export function SidebarWorkspaceList({
     <SidebarWorkspaceSwitchProvider>
       <View style={styles.container}>
         <View style={styles.listArea}>
-          <SidebarListScroll
-            leading={leading}
-            testID={projection.scrollTestID}
-            scrollResetKey={scrollResetVersion}
-          >
-            {projection.sections.map((section) => (
-              <SidebarSectionView key={section.key} section={section} callbacks={callbacks} />
-            ))}
-          </SidebarListScroll>
+          <PinDropArea getPinnedKeys={getPinnedKeys} onPin={onPin}>
+            {(pinDropZone) => (
+              <SidebarListScroll
+                leading={leading}
+                testID={projection.scrollTestID}
+                scrollResetKey={scrollResetVersion}
+              >
+                <PinDropStart />
+                <SidebarSections
+                  sections={projection.sections}
+                  callbacks={callbacks}
+                  pinDropZone={pinDropZone}
+                />
+              </SidebarListScroll>
+            )}
+          </PinDropArea>
         </View>
         <View style={toastAreaStyle} pointerEvents="box-none">
           <SidebarToastStage />
@@ -118,6 +141,26 @@ export function SidebarWorkspaceList({
       </View>
     </SidebarWorkspaceSwitchProvider>
   );
+}
+
+const PINNED_ORDER: RowOrder = { kind: "pins" };
+
+function SidebarSections({
+  sections,
+  callbacks: base,
+  pinDropZone,
+}: {
+  sections: readonly SidebarSection[];
+  callbacks: Omit<SidebarSectionCallbacks, "pinDropZone">;
+  pinDropZone: DraggableListDropZone | null;
+}) {
+  const callbacks = useMemo<SidebarSectionCallbacks>(
+    () => ({ ...base, pinDropZone }),
+    [base, pinDropZone],
+  );
+  return sections.map((section) => (
+    <SidebarSectionView key={section.key} section={section} callbacks={callbacks} />
+  ));
 }
 
 const styles = StyleSheet.create({
