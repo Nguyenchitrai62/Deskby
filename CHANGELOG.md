@@ -2,6 +2,12 @@
 
 Deskby has its own version numbers. The Paseo release it is built on is written with each version, and Paseo's own history is in [CHANGELOG.paseo.md](CHANGELOG.paseo.md).
 
+## Unreleased
+
+### Changed
+
+- Agents that were working when the app restarts, for an update or after a crash, continue on their own. A command that was running is cut off and may run again. Turn it off in the computer's settings, under Resume agents after restart. It works from the update after this version
+
 ## 0.0.5 - 2026-12-29
 
 A clearer message box, and updates that take seconds. Installs over 0.0.4.

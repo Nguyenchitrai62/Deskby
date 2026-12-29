@@ -166,6 +166,7 @@ export const EN: Record<string, string> = {
   "Bản mới đã sẵn sàng": "Update ready",
   "Đang chuẩn bị {0}%. Bạn cứ dùng tiếp.": "Getting it ready, {0}%. You can keep working.",
   "Khởi động lại để cập nhật": "Restart to update",
+  "Mất vài giây. Agent đang chạy tạm ngắt rồi tự làm tiếp.": "Takes a few seconds. Running agents pause, then continue on their own.",
   "Đang khởi động lại…": "Restarting…",
   "bản ": "build ",
   "Mất kết nối ở {0}%, có mạng là tải tiếp": "Connection lost at {0}%, will continue when back online",

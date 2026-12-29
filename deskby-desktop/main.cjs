@@ -102,8 +102,8 @@ function announce(restart) {
         "Restart Deskby to use the new version?",
       ),
       detail: say(
-        "Mất vài giây. Agent đang chạy sẽ dừng, mở lại chat rồi nhắn là làm tiếp.",
-        "Takes a few seconds. Running agents stop; open the chat and send a message to continue.",
+        "Mất vài giây. Agent đang chạy tạm ngắt rồi tự làm tiếp.",
+        "Takes a few seconds. Running agents pause, then continue on their own.",
       ),
       buttons: [say("Khởi động lại", "Restart"), say("Để sau", "Later")],
       defaultId: 0,

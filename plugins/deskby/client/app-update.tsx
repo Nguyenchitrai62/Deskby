@@ -53,6 +53,7 @@ function DesktopCard({ theme }: { theme: Theme }) {
       {notesFor(notes).split("\n").map((line) => <T key={line} theme={theme} tone="muted" size={13}>{line}</T>)}
       {phase === "loading" || phase === "waiting" ? <T theme={theme} tone="muted" size={13}>{phase === "waiting" ? tr`Mất kết nối ở ${percent}%, có mạng là tải tiếp` : tr`Đang chuẩn bị ${percent}%. Bạn cứ dùng tiếp.`}</T> : null}
       {error ? <T theme={theme} tone="danger" size={13} accessibilityRole="alert">{error}</T> : null}
+      {phase === "ready" ? <T theme={theme} tone="muted" size={13}>{tr`Mất vài giây. Agent đang chạy tạm ngắt rồi tự làm tiếp.`}</T> : null}
       {phase === "ready" ? <Button theme={theme} kind="primary" label={tr`Khởi động lại để cập nhật`} onPress={() => { void desktop.restart(); }} /> : null}
       {phase === "installing" ? <T theme={theme} tone="muted" size={13}>{tr`Đang khởi động lại…`}</T> : null}
       {phase === "failed" ? <Button theme={theme} label={tr`Thử lại`} onPress={() => desktop.check()} /> : null}

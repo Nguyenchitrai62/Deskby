@@ -14,8 +14,9 @@ Each live agent in `AgentManager` carries a `lastStatus` of `initializing`, `idl
 
 ## Daemon restart recovery
 
-Restart recovery is off by default. Enable `agents.resumeOnStartup` in host config or
-Settings → Host → Daemon to resume interrupted agents after graceful shutdown or a crash. The daemon
+Restart recovery is on by default in Deskby (Paseo ships it off), so updating the app does not leave
+work half done. It resumes interrupted agents after graceful shutdown or a crash. Turn it off with
+`agents.resumeOnStartup: false` in host config or in Settings → Host → Daemon. The daemon
 reopens the saved provider conversation and settings, then sends `Resume working.`. Customize
 the prompt with `agents.resumePrompt` or the same settings page.
 Disabling recovery consumes pending intent; enabling it later does not revive old work.
