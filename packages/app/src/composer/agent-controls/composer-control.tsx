@@ -74,6 +74,8 @@ export type ComposerControlItem =
       desktopMinWidth?: number;
       /** The choices are a scale, so the toolbar opens a slider instead of a list. */
       slider?: boolean;
+      /** What the scale belongs to, shown under the slider's value; pressing it leads there. */
+      sliderCaption?: { label: string; onPress: () => void };
       renderOption?: (args: {
         option: ComboboxOption;
         selected: boolean;

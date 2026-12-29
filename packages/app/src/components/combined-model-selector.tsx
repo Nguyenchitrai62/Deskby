@@ -22,6 +22,7 @@ import {
 } from "@/components/mobile-model-page";
 import { MOBILE_MODEL_PAGE_KEYBOARD_KEYS } from "@/components/mobile-model-page-view";
 import { useIsCompactFormFactor } from "@/constants/layout";
+import { useOpenSignal } from "@/deskby-app/effort-slider";
 import type { ProviderSelectorProvider } from "@/provider-selection/provider-selection";
 import { ICON_SIZE } from "@/styles/theme";
 import {
@@ -60,6 +61,8 @@ interface CombinedModelSelectorProps {
     pressed: boolean;
   }) => React.ReactNode;
   toggleAction?: KeyboardToggleAction;
+  /** Opens the picker each time it goes up, for a control elsewhere that leads here. */
+  openSignal?: number;
   onOpen?: () => void;
   onClose?: () => void;
   onRetryProvider?: (provider: AgentProvider) => void;
@@ -106,6 +109,7 @@ function DesktopCombinedModelSelector({
   onEditProfile,
   renderTrigger,
   toggleAction,
+  openSignal = 0,
   onOpen,
   onClose,
   onRetryProvider,
@@ -131,6 +135,8 @@ function DesktopCombinedModelSelector({
   const handleTriggerPress = useCallback(() => {
     handleOpenChange(!isOpen);
   }, [handleOpenChange, isOpen]);
+  const handleSignal = useCallback(() => handleOpenChange(true), [handleOpenChange]);
+  useOpenSignal(openSignal, handleSignal);
   const actions = useModelSelectorActions({
     onOpenChange: handleOpenChange,
     onSelect,
@@ -199,6 +205,7 @@ function CompactCombinedModelSelector({
   onEditProfile,
   renderTrigger,
   toggleAction,
+  openSignal = 0,
   onOpen,
   onClose,
   onRetryProvider,
@@ -238,6 +245,8 @@ function CompactCombinedModelSelector({
   const handleTriggerPress = useCallback(() => {
     handleOpenChange(!isOpen);
   }, [handleOpenChange, isOpen]);
+  const handleSignal = useCallback(() => handleOpenChange(true), [handleOpenChange]);
+  useOpenSignal(openSignal, handleSignal);
 
   useKeyboardToggle({
     action: toggleAction,

@@ -13,11 +13,13 @@ import { useShallow } from "zustand/shallow";
 import Settings2 from "lucide-react-native/icons/settings-2";
 import { readSelectOption, type ComposerOptionControls } from "@/agent-controls/option-controls";
 import { formatThinkingOptionLabel } from "@/agent-controls/labels";
+import { useModelCaption } from "@/deskby-app/effort-slider";
 import { CombinedModelSelector } from "@/components/combined-model-selector";
 import {
   buildProviderSelectorProviders,
   buildSelectableProviderSelectorProviders,
   buildSelectorProvider,
+  resolveSelectedModelLabel,
   type ProviderSelectorProvider,
 } from "@/provider-selection/provider-selection";
 import {
@@ -828,6 +830,28 @@ interface DesktopAgentControlsContentProps extends AgentControlsContentProps {
   handleCloseSheet: () => void;
 }
 
+/** The chosen model's name for the effort slider, or null when the model cannot be changed here. */
+function useModelCaptionLabel({
+  canSelectModel,
+  modelSelectorProviders,
+  provider,
+  selectedModelId,
+  isModelLoading,
+}: DesktopAgentControlsContentProps): string | null {
+  return useMemo(
+    () =>
+      canSelectModel
+        ? resolveSelectedModelLabel({
+            providers: modelSelectorProviders,
+            selectedProvider: provider,
+            selectedModel: selectedModelId ?? "",
+            isLoading: isModelLoading,
+          })
+        : null,
+    [canSelectModel, isModelLoading, modelSelectorProviders, provider, selectedModelId],
+  );
+}
+
 function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
   const sheetBridge = useComposerSheetBridge();
   const { theme } = useUnistyles();
@@ -866,6 +890,12 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
     modelSelectorServerId,
   } = props;
   const { action: toggleAction, keys: modelKeys } = useModelPickerShortcut(disabled);
+  const closeEffort = useCallback(() => handleSheetOpenChange(null), [handleSheetOpenChange]);
+  const effort = useModelCaption({
+    items: thinkingItems,
+    label: useModelCaptionLabel(props),
+    close: closeEffort,
+  });
   const modelTooltipLabel = t(getAgentControlHintKey("model"));
   const modelToolbar = useMemo(
     () => ({
@@ -899,6 +929,7 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
             isLoading={isModelLoading}
             disabled={disabled}
             toggleAction={toggleAction}
+            openSignal={effort.openSignal}
             onOpen={onModelSelectorOpen}
             onClose={onDropdownClose}
             onRetryProvider={onRetryModelProvider}
@@ -911,7 +942,7 @@ function DesktopAgentControlsContent(props: DesktopAgentControlsContentProps) {
       ) : null}
 
       <ComposerControls
-        items={thinkingItems}
+        items={effort.items}
         shortcutKeys={effortKeys}
         surface="toolbar"
         disabled={disabled}

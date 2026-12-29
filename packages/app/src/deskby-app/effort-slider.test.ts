@@ -1,7 +1,11 @@
 import { expect, it, vi } from "vitest";
 
 vi.mock("react-native", () => ({ Text: "Text", View: "View" }));
-vi.mock("react-native-unistyles", () => ({ StyleSheet: { create: () => ({}) } }));
+vi.mock("react-native-unistyles", () => ({
+  StyleSheet: { create: () => ({}) },
+  withUnistyles: (component: unknown) => component,
+}));
+vi.mock("@/components/ui/press-highlight", () => ({ PressHighlight: () => null }));
 vi.mock("@/components/ui/stepped-slider", () => ({ SteppedSlider: () => null }));
 
 import { stepEffort } from "./effort-slider";
