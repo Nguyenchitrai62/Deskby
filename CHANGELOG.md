@@ -16,6 +16,7 @@ Keep the chats you follow at the top, and agents that carry on after a restart. 
 
 ### Fixed
 
+- Words typed after a list dash with an input method, such as a Vietnamese one, no longer stay invisible until the word is finished
 - "Choose project" in a new chat follows the app's language
 
 ## 0.0.5 - 2026-12-29

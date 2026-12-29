@@ -75,7 +75,12 @@ export function readMarkdown(lines: readonly string[]): MarkdownLine[] {
     const at = { from: indent.length, to: whole.length };
     const rest = inlineMarks(text.slice(whole.length), whole.length);
     if (/^\d/.test(sign)) return { kind: "item", marks: [{ ...at, kind: "bullet" }, ...rest] };
-    if (/^[-*+]/.test(sign)) return { kind: "item", marks: [{ ...at, kind: "dot" }, ...rest] };
+    if (/^[-*+]/.test(sign)) {
+      // Chỉ bọc riêng ký tự `-`/`*`/`+`, để dấu cách phía sau nằm ngoài `.md-dot`: con trỏ sau `- `
+      // nằm trong text node thường nên chữ đang gõ (kể cả IME tiếng Việt) không bị trong suốt.
+      const dot: MarkdownMark = { from: indent.length, to: indent.length + 1, kind: "dot" };
+      return { kind: "item", marks: [dot, ...rest] };
+    }
     const opening: MarkdownMark = { ...at, kind: "syntax", shownIn: [0, whole.length] };
     return { kind: sign.startsWith("#") ? "heading" : "quote", marks: [opening, ...rest] };
   });
@@ -89,6 +94,7 @@ export function markClass(mark: MarkdownMark, caret: number): string {
   const [from, to] = mark.shownIn ?? [mark.from, mark.to];
   const touched = caret >= from && caret <= to;
   if (mark.kind === "syntax" && !touched) return "md-hidden";
+  if (mark.kind === "dot" && touched) return "md-syntax";
   if (mark.kind === "code" && !touched) return "md-code md-pill";
   return `md-${mark.kind}`;
 }
