@@ -6,12 +6,12 @@ import * as Haptics from "expo-haptics";
 import { isNative } from "@/constants/platform";
 import { resolveSliderFraction, resolveSliderIndexFromX } from "./stepped-slider-math";
 
-const TRACK_HEIGHT = 28;
-const TRACK_INSET = 2;
-const THUMB_SIZE = TRACK_HEIGHT - TRACK_INSET * 2;
+const TRACK_HEIGHT = 24;
+/** Larger than the track, so it reads as the part to grab. */
+const THUMB_SIZE = 28;
 const THUMB_RADIUS = THUMB_SIZE / 2;
-/** Matches `TRACK_HEIGHT / 2` so the circular thumb stays concentric with the capsule and fill caps. */
-const TRAVEL_EDGE = TRACK_INSET + THUMB_RADIUS;
+/** Matches the thumb's radius so it never leaves the slider's box at either end. */
+const TRAVEL_EDGE = THUMB_RADIUS;
 const DOT_SIZE = 6;
 const DOT_RADIUS = DOT_SIZE / 2;
 
@@ -27,6 +27,8 @@ interface SteppedSliderProps<T extends string> {
   onValueChange: (value: T) => void;
   /** Fires while scrubbing so a header label can preview the stop before release. */
   onPreviewChange?: (value: T | null) => void;
+  /** Names the first and last stop under the track. */
+  showEndpoints?: boolean;
   disabled?: boolean;
   accessibilityLabel?: string;
   testID?: string;
@@ -47,6 +49,7 @@ export function SteppedSlider<T extends string>({
   value,
   onValueChange,
   onPreviewChange,
+  showEndpoints = true,
   disabled = false,
   accessibilityLabel,
   testID,
@@ -204,6 +207,11 @@ export function SteppedSlider<T extends string>({
                   filled={index < activeIndex}
                 />
               ))}
+            </View>
+          </View>
+          {/* Outside the capsule, which clips its fill to its own height. */}
+          <View style={styles.thumbBand} pointerEvents="none">
+            <View style={styles.travelArea}>
               <View style={thumbStyle} testID={testID ? `${testID}-thumb` : undefined} />
             </View>
           </View>
@@ -220,7 +228,7 @@ export function SteppedSlider<T extends string>({
           </View>
         </View>
       </GestureDetector>
-      {firstOption && lastOption && firstOption.value !== lastOption.value ? (
+      {showEndpoints && firstOption && lastOption && firstOption.value !== lastOption.value ? (
         <View style={styles.endpoints} pointerEvents="none">
           <Text style={styles.endpointLabel} numberOfLines={1}>
             {firstOption.label}
@@ -295,11 +303,20 @@ const styles = StyleSheet.create((theme) => ({
     flex: 1,
     justifyContent: "center",
   },
+  thumbBand: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    paddingHorizontal: TRAVEL_EDGE,
+  },
   fillAnchor: {
     position: "absolute",
     left: 0,
     top: 0,
     bottom: 0,
+    _web: { transitionProperty: "width", transitionDuration: "140ms" },
   },
   trackFill: {
     position: "absolute",
@@ -337,6 +354,7 @@ const styles = StyleSheet.create((theme) => ({
     shadowRadius: 2,
     shadowOpacity: 1,
     elevation: 2,
+    _web: { transitionProperty: "left", transitionDuration: "140ms" },
   },
   hitRow: {
     position: "absolute",
@@ -349,6 +367,8 @@ const styles = StyleSheet.create((theme) => ({
   hitTarget: {
     flex: 1,
     height: "100%",
+    // The thumb marks the chosen stop; a ring around its unseen hit area reads as a stray box.
+    _web: { outlineStyle: "none" },
   },
   endpoints: {
     flexDirection: "row",

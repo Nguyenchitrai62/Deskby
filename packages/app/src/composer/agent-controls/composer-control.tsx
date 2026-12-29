@@ -24,6 +24,7 @@ import { useToast } from "@/contexts/toast-api-context";
 import { Shortcut } from "@/components/ui/shortcut";
 import type { ShortcutKey } from "@/utils/format-shortcut";
 import { toErrorMessage } from "@/utils/error-messages";
+import { useEffortSlider } from "@/deskby-app/effort-slider";
 
 interface ComposerControlBase {
   id: string;
@@ -71,6 +72,8 @@ export type ComposerControlItem =
       onSearchQueryChange?: (query: string) => void;
       emptyText?: string;
       desktopMinWidth?: number;
+      /** The choices are a scale, so the toolbar opens a slider instead of a list. */
+      slider?: boolean;
       renderOption?: (args: {
         option: ComboboxOption;
         selected: boolean;
@@ -177,6 +180,11 @@ function describeControl(
 
 type SelectItem = Extract<ComposerControlItem, { type: "select" }>;
 
+/** The select a toolbar opens as a slider, or null when the control keeps its list. */
+function toolbarScale(item: ComposerControlItem, surface: ComposerControlSurface) {
+  return surface === "toolbar" && item.type === "select" && item.slider ? item : null;
+}
+
 /** The list options only a select carries; a toggle's two-choice list has none of them. */
 function listProps(select: SelectItem | null) {
   if (!select) return { searchable: false };
@@ -245,6 +253,11 @@ export function ComposerControl({
   );
 
   const select = item.type === "select" ? item : null;
+  const slider = useEffortSlider({
+    item: toolbarScale(item, surface),
+    onChange: handleSelect,
+    disabled: disabled || pending,
+  });
   const accessibilityLabel = item.accessibilityLabel ?? view.tooltip;
   const trigger = isField ? (
     <FieldControlTrigger
@@ -299,7 +312,10 @@ export function ComposerControl({
           desktopPlacement={DESKTOP_PLACEMENT[surface]}
           {...listProps(select)}
           header={isSheet ? sheetHeader : undefined}
-        />
+          keyboard={slider.keyboard}
+        >
+          {slider.panel}
+        </Combobox>
       ) : null}
     </>
   );

@@ -82,17 +82,22 @@ export function FieldTriggerContent({
 }
 
 /** Pressable style for a field trigger, for triggers that bring their own Pressable. */
-export function useFieldTriggerStyle(variant: FieldTriggerVariant, disabled: boolean) {
+export function useFieldTriggerStyle(
+  variant: FieldTriggerVariant,
+  disabled: boolean,
+  wide = false,
+) {
   return useCallback(
     (state: PressableStateCallbackType & { hovered?: boolean }) => [
       variant === "field" ? styles.field : styles.badge,
+      variant === "badge" && wide && styles.badgeWide,
       !disabled && Boolean(state.hovered) && styles.highlighted,
       !disabled &&
         state.pressed &&
         (variant === "field" ? styles.highlighted : styles.badgePressed),
       disabled && styles.disabled,
     ],
-    [disabled, variant],
+    [disabled, variant, wide],
   );
 }
 
@@ -121,6 +126,8 @@ export interface FieldTriggerProps extends Omit<FieldTriggerContentProps, "icon"
   disabled?: boolean;
   /** Desktop hover hint; badges only, since a field shows its label. */
   tooltip?: string;
+  /** A badge whose value is long by nature, such as a path, gets more room. */
+  wide?: boolean;
   shortcutAction?: string;
   testID?: string;
 }
@@ -132,6 +139,7 @@ export const FieldTrigger = forwardRef<View, FieldTriggerProps>(function FieldTr
     onPress,
     disabled = false,
     tooltip,
+    wide = false,
     shortcutAction,
     testID,
     icon,
@@ -139,7 +147,7 @@ export const FieldTrigger = forwardRef<View, FieldTriggerProps>(function FieldTr
   },
   ref,
 ): ReactElement {
-  const style = useFieldTriggerStyle(content.variant, disabled);
+  const style = useFieldTriggerStyle(content.variant, disabled, wide);
   const shortcutKeys = useShortcutKeys(shortcutAction ?? null);
   const tooltipContent = useMemo(
     () =>
@@ -213,6 +221,9 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.spacing[2],
     borderRadius: theme.borderRadius["2xl"],
     gap: theme.spacing[1],
+  },
+  badgeWide: {
+    maxWidth: 440,
   },
   field: {
     flexDirection: "row",

@@ -1,4 +1,5 @@
 import { isDeskbyApp } from "@/deskby-app";
+import { useIsCompactFormFactor } from "@/constants/layout";
 import { say } from "@/deskby-app/say";
 import {
   useCallback,
@@ -9,7 +10,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { View } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native-unistyles";
 import type { CheckoutWorktree, TerminalProfile } from "@getpaseo/protocol/messages";
@@ -20,7 +21,7 @@ import type { LaunchTarget } from "@/new-workspace-launch/target";
 import type { HostProjectListItem } from "@/projects/host-projects";
 import { NO_PROJECT_OPTION_ID, type NewWorkspaceProjectChoice } from "../project-picker";
 import type { HostProfile } from "@/types/host-connection";
-import { shortenPath } from "@/utils/shorten-path";
+import { fitPath, shortenPath } from "@/utils/shorten-path";
 import {
   branchNameFromRef,
   refListOptions,
@@ -192,6 +193,8 @@ function useIsolationPicker(input: {
   projectDirectory: string | null;
   isPending: boolean;
 }): {
+  /** Deskby: the folder the workspace opens in, when that is what the trigger shows. */
+  folder: string | null;
   /** The trigger's value and icon for the choice. */
   value: string;
   icon: ReactElement;
@@ -200,6 +203,7 @@ function useIsolationPicker(input: {
   renderOption: RenderOption;
 } {
   const { t } = useTranslation();
+  const isCompact = useIsCompactFormFactor();
   const { isolation, projectDirectory, isPending } = input;
   const { canCreateWorktree, choice, existingWorktrees, onSelect, onOpenChange } = isolation;
   const { existingWorktreePath, onChooseExistingWorktree } = isolation;
@@ -233,13 +237,17 @@ function useIsolationPicker(input: {
     (row) => <IsolationOption {...row} disabled={isPending} />,
     [isPending],
   );
+  // Deskby: the folder itself says more than the words "Project directory".
+  const folder = isDeskbyApp() && choice === "local" ? projectDirectory : null;
   const value = {
-    local: t("newWorkspace.isolation.local"),
+    local: folder
+      ? fitPath(shortenPath(folder), isCompact ? 32 : 48)
+      : t("newWorkspace.isolation.local"),
     worktree: t("newWorkspace.isolation.worktree"),
     existing: t("newWorkspace.isolation.existing"),
   }[choice];
   const icon = { local: folderIcon, worktree: branchIcon, existing: existingWorktreeIcon }[choice];
-  return { value, icon, options, onSelect: handleSelect, renderOption };
+  return { folder, value, icon, options, onSelect: handleSelect, renderOption };
 }
 
 /** Picks which existing worktree the workspace works in. */
@@ -390,6 +398,43 @@ function useRefPicker(base: NewWorkspaceFormProps["base"], isPending: boolean) {
   };
 }
 
+/** Where the workspace works. A folder always shows; the bare choice hides with the other options. */
+function IsolationField({
+  isolation,
+  picker,
+  variant,
+  isPending,
+  style,
+  folded,
+}: {
+  isolation: NewWorkspaceFormProps["isolation"];
+  picker: ReturnType<typeof useIsolationPicker>;
+  variant: FieldTriggerVariant;
+  isPending: boolean;
+  style: StyleProp<ViewStyle>;
+  /** The compact form's other options are hidden. */
+  folded: boolean;
+}): ReactElement | null {
+  const { t } = useTranslation();
+  if (picker.folder === null && (folded || !isolation.canCreateWorktree)) return null;
+  const trigger = (
+    <FieldTrigger
+      ref={isolation.anchorRef}
+      variant={variant}
+      label={t("newWorkspace.isolation.label")}
+      accessibilityLabel={say("Workspace isolation")}
+      tooltip={picker.folder ?? t("newWorkspace.tooltips.isolation")}
+      wide={picker.folder !== null}
+      icon={picker.icon}
+      value={picker.value}
+      onPress={isolation.open}
+      disabled={isPending}
+      testID="workspace-create-isolation-trigger"
+    />
+  );
+  return style ? <View style={style}>{trigger}</View> : trigger;
+}
+
 /** What the Project trigger shows for the current choice. */
 function useProjectTrigger(project: NewWorkspaceFormProps["project"]): {
   icon: ReactElement;
@@ -509,20 +554,16 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
       />
     </HostPicker>
   );
-  const isolationField = isolation.canCreateWorktree ? (
-    <FieldTrigger
-      ref={isolation.anchorRef}
+  const isolationField = (
+    <IsolationField
+      isolation={isolation}
+      picker={isolationPicker}
       variant={variant}
-      label={t("newWorkspace.isolation.label")}
-      accessibilityLabel={say("Workspace isolation")}
-      tooltip={t("newWorkspace.tooltips.isolation")}
-      icon={isolationPicker.icon}
-      value={isolationPicker.value}
-      onPress={isolation.open}
-      disabled={isPending}
-      testID="workspace-create-isolation-trigger"
+      isPending={isPending}
+      style={isCompact ? undefined : styles.desktopControl}
+      folded={isCompact && !moreOpen}
     />
-  ) : null;
+  );
   const worktreeField =
     isolationChoice === "existing" && worktreePicker.selected ? (
       <FieldTrigger
@@ -644,7 +685,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
         {projectField}
         {/* Bản riêng: một máy thì không hỏi máy nào; phần còn lại nằm trong nút Tuỳ chọn. */}
         {host.allHosts.length > 1 || moreOpen ? hostField : null}
-        {extra(isolationField)}
+        {isolationField}
         {extra(baseField)}
         {pluginItems}
         {extra(launchField)}
@@ -670,7 +711,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
       {asksForHost(host.allHosts.length) ? (
         <View style={styles.desktopControl}>{hostField}</View>
       ) : null}
-      {isolationField ? <View style={styles.desktopControl}>{isolationField}</View> : null}
+      {isolationField}
       {baseField ? <View style={styles.desktopControl}>{baseField}</View> : null}
       {pluginItems}
       <View style={styles.launchSpacer} pointerEvents="none" />

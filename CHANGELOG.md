@@ -2,6 +2,14 @@
 
 Deskby has its own version numbers. The Paseo release it is built on is written with each version, and Paseo's own history is in [CHANGELOG.paseo.md](CHANGELOG.paseo.md).
 
+## Unreleased
+
+### Changed
+
+- A new chat shows the folder it works in, instead of the words "Project directory"
+- Thinking effort is a slider: drag it, tap a stop, or use the arrow keys
+- The message box on the computer hides Markdown signs once a word is styled, and shows them again when the caret touches it. Lists get real bullets. The text sent is unchanged
+
 ## 0.0.4 - 2026-12-28
 
 Less typing, and the small annoyances of 0.0.3 fixed. Installs over 0.0.3.

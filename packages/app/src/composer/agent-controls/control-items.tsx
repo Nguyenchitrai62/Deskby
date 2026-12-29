@@ -23,7 +23,9 @@ import { useActionHandler } from "@/actions";
 import { useShortcutKeys } from "@/keyboard";
 import { useComposerInput } from "@/composer/session";
 import { useComposerKeyboardScope } from "@/composer/keyboard-scope";
+import { isDeskbyApp } from "@/deskby-app";
 import { resolveNextChoiceId } from "./mode";
+import { isOrderedThinkingRange } from "./sheet-control-layout";
 
 const SEARCH_THRESHOLD = 6;
 
@@ -155,6 +157,7 @@ function toThinkingItem({
   t: TFunction;
 }): ComposerControlItem {
   const isSheet = surface === "sheet";
+  const choices = thinking.options.map((option) => ({ value: option.id, label: option.label }));
   return {
     id: "thinking",
     type: "select",
@@ -168,7 +171,8 @@ function toThinkingItem({
     value: thinking.options.some((option) => option.id === thinking.selectedId)
       ? (thinking.selectedId ?? null)
       : (thinking.options[0]?.id ?? null),
-    choices: thinking.options.map((option) => ({ value: option.id, label: option.label })),
+    choices,
+    slider: isDeskbyApp() && isOrderedThinkingRange(choices),
     onChange: thinking.onSelect,
     iconOnly: !presentation.showThinkingLabel,
     showCaret: presentation.showCarets,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shortenPath } from "./shorten-path";
+import { fitPath, shortenPath } from "./shorten-path";
 
 describe("shortenPath", () => {
   it("shortens a macOS home directory path", () => {
@@ -25,5 +25,24 @@ describe("shortenPath", () => {
 
   it("returns an empty string for an empty string", () => {
     expect(shortenPath("")).toBe("");
+  });
+});
+
+describe("fitPath", () => {
+  it("keeps a path that fits", () => {
+    expect(fitPath("F:\\Source_code\\Trai_nc_bot", 48)).toBe("F:\\Source_code\\Trai_nc_bot");
+  });
+
+  it("cuts the middle and keeps the last folder", () => {
+    expect(fitPath("F:\\Source_code\\_AI_system\\Module\\extract_layer", 32)).toBe(
+      "F:\\…\\Module\\extract_layer",
+    );
+    expect(fitPath("/mnt/data/projects/team/very/deep/app", 20)).toBe("/mnt/…/very/deep/app");
+  });
+
+  it("still names the last folder when it alone is too long", () => {
+    expect(fitPath("C:\\a\\a-folder-with-a-very-long-name", 12)).toBe(
+      "C:\\…\\a-folder-with-a-very-long-name",
+    );
   });
 });

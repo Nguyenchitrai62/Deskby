@@ -1,11 +1,12 @@
 import { Extension } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
-import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import { type EditorState, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
 /**
  * Hiện Markdown ngay lúc gõ trong ô chat. Chỉ tô dáng, không đổi chữ: nội dung gửi đi đúng từng ký tự
  * như đã gõ, nên con trỏ, hoàn tác và bộ gõ tiếng Việt không bị ảnh hưởng.
+ * Dấu như `**` ẩn đi khi con trỏ ở ngoài và hiện lại khi con trỏ chạm vào, để còn sửa được.
  */
 
 /** Văn bản dài hơn mức này (thường là dán log) thì để chữ thường cho nhẹ. */
@@ -15,11 +16,13 @@ export interface MarkdownMark {
   /** Vị trí ký tự trong dòng. */
   from: number;
   to: number;
-  kind: "bold" | "italic" | "strike" | "code" | "link" | "syntax" | "bullet";
+  kind: "bold" | "italic" | "strike" | "code" | "link" | "syntax" | "bullet" | "dot";
+  /** Của `syntax`: con trỏ nằm trong khoảng này thì dấu hiện ra. */
+  shownIn?: readonly [from: number, to: number];
 }
 
 export interface MarkdownLine {
-  kind: "text" | "heading" | "quote" | "fence" | "codeblock";
+  kind: "text" | "item" | "heading" | "quote" | "fence" | "codeblock";
   marks: MarkdownMark[];
 }
 
@@ -46,8 +49,9 @@ function inlineMarks(text: string, start: number): MarkdownMark[] {
     const fence = match[1] ?? match[3] ?? match[5] ?? match[7] ?? match[9] ?? "";
     const kind = KIND_OF[fence[0] === "`" ? "`" : fence] ?? "italic";
     marks.push({ from: at, to: end, kind });
-    marks.push({ from: at, to: at + fence.length, kind: "syntax" });
-    marks.push({ from: end - fence.length, to: end, kind: "syntax" });
+    const shownIn = [at, end] as const;
+    marks.push({ from: at, to: at + fence.length, kind: "syntax", shownIn });
+    marks.push({ from: end - fence.length, to: end, kind: "syntax", shownIn });
   }
   return marks;
 }
@@ -68,20 +72,28 @@ export function readMarkdown(lines: readonly string[]): MarkdownLine[] {
     const lead = /^(\s*)(#{1,6} |> ?|[-*+] |\d{1,3}[.)] )/.exec(text);
     if (!lead) return { kind: "text", marks: inlineMarks(text, 0) };
     const [whole, indent, sign] = lead;
-    const isList = /^[-*+\d]/.test(sign);
-    const marks: MarkdownMark[] = [
-      { from: indent.length, to: whole.length, kind: isList ? "bullet" : "syntax" },
-      ...inlineMarks(text.slice(whole.length), whole.length),
-    ];
-    if (isList) return { kind: "text", marks };
-    return { kind: sign.startsWith("#") ? "heading" : "quote", marks };
+    const at = { from: indent.length, to: whole.length };
+    const rest = inlineMarks(text.slice(whole.length), whole.length);
+    if (/^\d/.test(sign)) return { kind: "item", marks: [{ ...at, kind: "bullet" }, ...rest] };
+    if (/^[-*+]/.test(sign)) return { kind: "item", marks: [{ ...at, kind: "dot" }, ...rest] };
+    const opening: MarkdownMark = { ...at, kind: "syntax", shownIn: [0, whole.length] };
+    return { kind: sign.startsWith("#") ? "heading" : "quote", marks: [opening, ...rest] };
   });
 }
 
 /** Chữ của một dòng; mỗi viên file hay lệnh chiếm đúng một vị trí. */
 const lineText = (line: Node) => line.textBetween(0, line.content.size, undefined, "\ufffc");
 
-function decorate(doc: Node): DecorationSet {
+/** Lớp CSS của một dấu, tuỳ con trỏ (vị trí trong dòng) có đang chạm vào nó không. */
+export function markClass(mark: MarkdownMark, caret: number): string {
+  const [from, to] = mark.shownIn ?? [mark.from, mark.to];
+  const touched = caret >= from && caret <= to;
+  if (mark.kind === "syntax" && !touched) return "md-hidden";
+  if (mark.kind === "code" && !touched) return "md-code md-pill";
+  return `md-${mark.kind}`;
+}
+
+function decorate({ doc, selection }: EditorState): DecorationSet {
   if (doc.content.size > MAX_SIZE) return DecorationSet.empty;
   const nodes: { node: Node; at: number }[] = [];
   doc.forEach((node, at) => nodes.push({ node, at }));
@@ -93,7 +105,9 @@ function decorate(doc: Node): DecorationSet {
     }
     for (const mark of line.marks) {
       decorations.push(
-        Decoration.inline(at + 1 + mark.from, at + 1 + mark.to, { class: `md-${mark.kind}` }),
+        Decoration.inline(at + 1 + mark.from, at + 1 + mark.to, {
+          class: markClass(mark, selection.head - at - 1),
+        }),
       );
     }
   });
@@ -109,9 +123,11 @@ export const MarkdownInput = Extension.create({
       new Plugin({
         key,
         state: {
-          init: (_, state) => decorate(state.doc),
-          apply: (transaction, current) =>
-            transaction.docChanged ? decorate(transaction.doc) : current,
+          init: (_, state) => decorate(state),
+          apply: (transaction, current, before, state) =>
+            transaction.docChanged || before.selection.head !== state.selection.head
+              ? decorate(state)
+              : current,
         },
         props: { decorations: (state) => key.getState(state) },
       }),
@@ -161,7 +177,13 @@ export const markdownInputStyles = (scope: string) => `
 .${scope} .md-strike { text-decoration: line-through; }
 .${scope} .md-link { text-decoration: underline; text-underline-offset: 2px; }
 .${scope} .md-code { font-family: ${MONO} !important; font-size: .92em; background: ${soft(10)}; border-radius: 4px; padding: 1px 0; }
+.${scope} .md-pill { padding: 1px 5px; }
 .${scope} .md-syntax { opacity: .45; font-weight: 400; }
+.${scope} .md-hidden { display: none; }
+.${scope} p.md-heading { font-size: 1.12em; }
+.${scope} p.md-item { padding-left: 1em; text-indent: -1em; }
+.${scope} .md-dot { position: relative; padding-right: .33em; -webkit-text-fill-color: transparent; }
+.${scope} .md-dot::before { content: "•"; position: absolute; left: 0; text-indent: 0; -webkit-text-fill-color: currentColor; }
 .${scope} .md-bullet { opacity: .7; font-weight: 650; }
 .${scope} p.md-quote { border-left: 3px solid ${soft(30)}; padding-left: 9px; opacity: .85; }
 .${scope} p.md-codeblock, .${scope} p.md-fence { font-family: ${MONO} !important; font-size: .92em; background: ${soft(8)}; padding: 0 10px; }
