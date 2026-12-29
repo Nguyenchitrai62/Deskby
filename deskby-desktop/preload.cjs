@@ -1,4 +1,4 @@
-// Cửa duy nhất giao diện Deskby gọi được xuống máy: nối vào phần nền trên máy này, tải và cài bản mới. Phần cập nhật cùng tên hàm với phần cập nhật trên điện thoại.
+// Cửa duy nhất giao diện Deskby gọi được xuống máy: nối vào phần nền trên máy này, xem và vào bản mới.
 const { contextBridge, ipcRenderer } = require("electron");
 
 /** Electron gắn thêm lời dẫn vào câu lỗi; người dùng chỉ cần câu gốc. */
@@ -16,14 +16,12 @@ if (build > 0) {
     build,
     backend: { address: call("address", "may-nay"), invite: call("invite", "may-nay") },
     update: {
-      prepare: call("prepare"),
-      append: call("append"),
-      discard: call("discard"),
-      verify: call("verify"),
-      progress: call("progress"),
-      finish: call("finish"),
-      pause: call("pause"),
-      install: call("install"),
+      state: call("state"),
+      check: call("check"),
+      restart: call("restart"),
+      onChange: (listener) => {
+        ipcRenderer.on("ban-moi-doi", (_event, state) => listener(state));
+      },
     },
   });
 }

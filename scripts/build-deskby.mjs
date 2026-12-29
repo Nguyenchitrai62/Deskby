@@ -19,6 +19,7 @@ import {
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { packUpdate } from "./goi-cap-nhat.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const app = path.join(root, "packages", "app");
@@ -101,7 +102,7 @@ function buildApk() {
 }
 
 /** Bộ cài cho Windows. Số bản lấy từ giao diện đóng bên trong, vì dựng riêng phần này thì giao diện vẫn là bản cũ. */
-function buildDesktop() {
+async function buildDesktop() {
   const builder = path.join(root, "node_modules/.bin/electron-builder");
   const backend = path.join(artifacts, `nen-${build}`);
   run(`node scripts/dung-nen.mjs "${backend}"`, root);
@@ -122,9 +123,11 @@ function buildDesktop() {
   const body = readFileSync(file);
   const inside = JSON.parse(readFileSync(path.join(artifacts, "web", "ban.json"), "utf8")).build;
   const sha256 = createHash("sha256").update(body).digest("hex");
+  // App đã cài cập nhật bằng gói này; bộ cài chỉ dùng cho lần cài đầu.
+  const update = await packUpdate(path.join(artifacts, "desktop", "win-unpacked"), latest, inside);
   writeFileSync(
     path.join(latest, "ban-moi-windows.json"),
-    JSON.stringify({ build: inside, file, size: body.length, sha256, notes }, null, 1),
+    JSON.stringify({ build: inside, file, size: body.length, sha256, notes, update }, null, 1),
   );
 }
 
@@ -146,7 +149,14 @@ if (wants("web")) buildWeb();
 if (wants("desktop")) run("npm run build:server", root);
 const aside = wants("apk") && wants("desktop") ? buildApkAside() : null;
 if (wants("apk") && !aside) buildApk();
-if (wants("desktop")) buildDesktop();
+if (wants("desktop")) {
+  await buildDesktop();
+  // Gói của bản trước không còn ai lấy.
+  for (const name of readdirSync(latest)) {
+    const old = /^deskby-(\d+)\.(pack|files\.gz)$/.exec(name);
+    if (old && Number(old[1]) < build) rmSync(path.join(latest, name), { force: true });
+  }
+}
 if (aside && (await aside) !== 0) {
   console.error("Dựng Android hỏng, xem artifacts/apk.log");
   process.exit(1);

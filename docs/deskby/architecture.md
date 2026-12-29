@@ -36,6 +36,16 @@ Deskby's version is in `packages/app/src/deskby-app/version.json`. The version i
 
 `build.json` next to it goes up with every build. Android and the updater use it to tell which build is newer.
 
+## How the Windows app updates
+
+`scripts/goi-cap-nhat.mjs` compresses every file of the app on its own, joins them into one `.pack`, and writes a list with each file's hash and position. Both go up with the release.
+
+1. `deskby-desktop/ban-moi.cjs` looks for a newer build every 30 minutes, first in `~/.deskby-app` (the computer that builds the app), then on GitHub Releases.
+2. It builds the new version in `deskby-desktop-moi`, next to the installed folder: files that did not change are hard links, the others are downloaded as byte ranges of the pack and checked against their hash.
+3. On restart `trao.cjs` stops what still runs from the installed folder, renames the two folders, and opens the app. If a rename fails the old folder goes back. The old version is deleted the next time the app opens.
+
+The installer is only for the first install, and for 0.0.4 and older.
+
 ## Take in a new Paseo version
 
 ```bash
@@ -52,5 +62,5 @@ Then rebuild, run the tests, and update the version named in `README.md`, `NOTIC
 ## Publish a version
 
 1. Raise `version.json`, add the entry to `CHANGELOG.md`, and commit.
-2. `node scripts/build-deskby.mjs` builds the web app, the APK and the Windows installer.
+2. `node scripts/build-deskby.mjs` builds the web app, the APK, the Windows installer and the update pack.
 3. Push `main`, then run `node scripts/phat-hanh.mjs`. It sends the files through a temporary branch, and a workflow in that branch creates the release and removes the branch.

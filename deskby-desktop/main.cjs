@@ -13,16 +13,24 @@ const {
   session,
   shell,
 } = require("electron");
-const { spawn } = require("node:child_process");
 const { mkdirSync, readFileSync, writeFileSync } = require("node:fs");
 const { homedir } = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
-const { NewVersion } = require("./ban-moi.cjs");
+const { Updates } = require("./ban-moi.cjs");
 const { buildOf, chooseWeb } = require("./giao-dien.cjs");
-const { ensureBackend, inviteWindow, stopBackend, waitForBackend } = require("./nen.cjs");
+const {
+  answers,
+  ensureBackend,
+  inviteWindow,
+  listenAddress,
+  stopBackend,
+  waitForBackend,
+} = require("./nen.cjs");
+const { SWAP_FAILED, startSwap } = require("./trao.cjs");
 
 const ORIGIN = "paseo://app"; // Paseo chỉ nhận cửa sổ mang đúng nguồn này.
+const CHECK_MS = 30 * 60_000;
 const ICON = path.join(__dirname, "icon.png");
 app.setName("Deskby");
 const APP_ID = "vn.trainc.deskby"; // Cũng là tên mục khởi động trong registry; installer.nsh xoá theo tên này.
@@ -74,11 +82,11 @@ function openOutside(url) {
   if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
 }
 
-/** Tải xong mới hỏi, và chỉ hỏi một lần cho mỗi bản; muốn cài sau thì có nút trong mục "Có gì mới". */
-function offerInstall(install) {
+/** Báo một lần cho mỗi bản; muốn để sau thì có nút trong mục "Thông báo", và lần mở máy sau tự vào bản mới. */
+function announce(restart) {
   const notice = new Notification({
-    title: say("Đã tải xong bản Deskby mới", "Deskby update downloaded"),
-    body: say("Bấm để cài", "Click to install"),
+    title: say("Bản Deskby mới đã sẵn sàng", "A new Deskby version is ready"),
+    body: say("Bấm để khởi động lại, mất vài giây", "Click to restart, it takes a few seconds"),
     icon: ICON,
   });
   notice.on("click", async () => {
@@ -86,79 +94,57 @@ function offerInstall(install) {
     const { response } = await dialog.showMessageBox(window, {
       type: "question",
       title: "Deskby",
-      message: say("Cài bản mới và mở lại Deskby?", "Install the update and reopen Deskby?"),
-      detail: say(
-        "Mất khoảng một phút. Agent đang chạy sẽ dừng, mở lại chat rồi nhắn là làm tiếp.",
-        "Takes about a minute. Running agents stop; open the chat and send a message to continue.",
+      message: say(
+        "Khởi động lại Deskby để dùng bản mới?",
+        "Restart Deskby to use the new version?",
       ),
-      buttons: [say("Cài ngay", "Install now"), say("Để sau", "Later")],
+      detail: say(
+        "Mất vài giây. Agent đang chạy sẽ dừng, mở lại chat rồi nhắn là làm tiếp.",
+        "Takes a few seconds. Running agents stop; open the chat and send a message to continue.",
+      ),
+      buttons: [say("Khởi động lại", "Restart"), say("Để sau", "Later")],
       defaultId: 0,
       cancelId: 1,
     });
-    if (response === 0) install().catch((error) => dialog.showErrorBox("Deskby", error.message));
+    if (response === 0) restart().catch((error) => dialog.showErrorBox("Deskby", error.message));
   });
   notice.show();
 }
 
-function setUpUpdates(backend) {
-  const fresh = new NewVersion(path.join(app.getPath("userData"), "ban-moi"));
-  fresh.clean(installed());
-  let installing = false;
-  const install = async () => {
-    if (installing) return;
-    installing = true;
+function setUpUpdates(updates, backend) {
+  let announced = 0;
+  const restart = async () => {
+    const before = updates.state;
+    if (before.phase === "installing") return;
+    if (!(await updates.ready()))
+      throw new Error(say("Bản mới chưa tải xong", "The update is not ready yet"));
+    updates.set({ phase: "installing", error: "" });
     let stopped = false;
     try {
-      const file = await fresh.ready();
-      if (!file) {
-        fresh.discard();
-        throw new Error(
-          say("File cài bị lệch, thử lại nhé", "The install file doesn't match, please try again"),
-        );
-      }
-      // Dừng phần nền đi kèm trước khi chạy bộ cài im lặng, tránh supervisor bật lại worker làm khoá thư mục cài.
-      const stopResult = await backend.stop();
-      stopped = stopResult === "stopped" || stopResult === "forced";
-      const setup = spawn(file, ["--updated", "/S", "--force-run"], {
-        cwd: path.dirname(file),
-        detached: true,
-        stdio: "ignore",
-      });
-      await new Promise((resolve, reject) => {
-        setup.once("spawn", resolve);
-        setup.once("error", reject);
-      });
-      setup.unref();
+      // Dừng phần nền cho gọn trước; trao.cjs dừng nốt những gì còn chạy từ thư mục cài.
+      stopped = ["stopped", "forced"].includes(await backend.stop());
+      await startSwap(updates.places, []);
       app.quit();
     } catch (error) {
-      installing = false;
+      updates.set({ ...before, error: error.message });
       if (stopped) void backend.restart();
-      if (error instanceof Error && "code" in error && error.code) {
-        throw new Error(
-          say(
-            `Không mở được bộ cài (${error.code}), thử lại nhé`,
-            `Could not launch the installer (${error.code}), please try again`,
-          ),
-          { cause: error },
-        );
-      }
       throw error;
     }
   };
-  const actions = {
-    prepare: (build) => fresh.prepare(build),
-    append: (base64) => fresh.append(base64),
-    discard: () => fresh.discard(),
-    verify: (sha256) => fresh.verify(sha256),
-    progress: (percent) => window?.setProgressBar(percent / 100),
-    finish: (ready) => {
-      window?.setProgressBar(-1);
-      if (ready) offerInstall(install);
-    },
-    pause: (ms) => new Promise((done) => setTimeout(done, Math.min(Number(ms) || 0, 60_000))),
-    install,
-  };
-  handle("ban-moi", actions);
+  updates.onChange((state) => {
+    window?.webContents.send("ban-moi-doi", state);
+    window?.setProgressBar(state.phase === "loading" ? state.percent / 100 : -1);
+    if (state.phase !== "ready" || state.build === announced) return;
+    announced = state.build;
+    announce(restart);
+  });
+  handle("ban-moi", {
+    state: () => updates.state,
+    check: () => void updates.check(),
+    restart,
+  });
+  void updates.clean().then(() => updates.check());
+  setInterval(() => void updates.check(), CHECK_MS);
 }
 
 /** Chỉ khung chính của giao diện Deskby được gọi, trang nhúng bên trong thì không. */
@@ -169,6 +155,28 @@ function handle(channel, actions) {
     if (!ours || !Object.hasOwn(actions, name)) throw new Error("Không được phép");
     return actions[name](...args);
   });
+}
+
+/** Chỉ bản đã cài mới tự cập nhật; bản chạy thử có thư mục dữ liệu riêng thì phải xin rõ. */
+const updatesHere = () =>
+  app.isPackaged &&
+  process.platform === "win32" &&
+  (!process.env.DESKBY_DESKTOP_DATA || process.env.DESKBY_DESKTOP_UPDATE === "1");
+
+/**
+ * Bản mới dựng xong từ lần trước mà phần nền chưa chạy, thường là lúc vừa mở máy: vào thẳng bản mới, không phải hỏi
+ * vì chưa có agent nào để dừng. Vừa tráo hỏng thì thôi, để không mở đi mở lại mãi.
+ */
+async function enterNewVersion(updates) {
+  if (process.argv.includes(SWAP_FAILED) || !(await updates.ready())) return false;
+  const address = listenAddress(path.join(homedir(), ".paseo"));
+  if (address && (await answers(address))) return false;
+  try {
+    await startSwap(updates.places, process.argv.includes("--an") ? ["--an"] : []);
+    return true;
+  } catch {
+    return false; // còn bản đang có, dùng tiếp
+  }
 }
 
 /** Bật phần nền đi kèm, và cho giao diện biết địa chỉ để tự nối vào. */
@@ -332,8 +340,17 @@ async function start() {
       },
     ]),
   );
+  const updates = new Updates({
+    installDir: path.dirname(process.execPath),
+    installed: installed(),
+    stateFile: path.join(app.getPath("userData"), "ban-moi.json"),
+    home: path.join(homedir(), ".deskby-app"),
+    web: (url, options) => net.fetch(url, options),
+  });
+  if (updatesHere() && (await enterNewVersion(updates))) return app.quit();
   const backend = setUpBackend();
-  setUpUpdates(backend);
+  if (updatesHere()) setUpUpdates(updates, backend);
+  else handle("ban-moi", { state: () => updates.state, check: () => {}, restart: () => {} });
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
   tray.setToolTip("Deskby");
   tray.on("click", show);
@@ -354,6 +371,15 @@ async function start() {
   tray.on("right-click", () => tray.popUpContextMenu(menu()));
   registerStartup();
   createWindow();
+  if (process.argv.includes(SWAP_FAILED)) {
+    dialog.showErrorBox(
+      "Deskby",
+      say(
+        "Chưa vào được bản mới vì có chương trình đang giữ thư mục Deskby. Bản đang dùng vẫn nguyên, bạn thử lại sau nhé.",
+        "Could not switch to the new version because another program is using the Deskby folder. Your current version is intact, please try again later.",
+      ),
+    );
+  }
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();

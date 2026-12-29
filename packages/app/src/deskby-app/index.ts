@@ -30,16 +30,29 @@ interface DesktopShell {
     /** Mã mời dùng một lần, mỗi lần mở app chỉ xin được một lần. */
     invite(): Promise<string>;
   };
-  update: Omit<UpdateModule, "metered"> & { verify(sha256: string): Promise<boolean> };
+  /** App từ 0.0.5 tự tải và dựng bản mới; app cũ hơn thì giao diện đưa file cài xuống từng mẩu. */
+  update: DesktopUpdateDoor | OldDesktopUpdate;
+}
+
+type OldDesktopUpdate = Omit<UpdateModule, "metered"> & {
+  verify(sha256: string): Promise<boolean>;
+};
+
+/** Trạng thái và ý nghĩa từng bước nằm ở deskby-desktop/ban-moi.cjs. */
+interface DesktopUpdateDoor {
+  state(): Promise<unknown>;
+  check(): Promise<void>;
+  restart(): Promise<void>;
+  onChange(listener: (state: unknown) => void): void;
 }
 
 /** Cửa cho plugin Deskby biết đang chạy trong app riêng nào, và cài bản mới khi có. */
 export interface DeskbyApp {
   build: number;
   platform: string;
-  update: UpdateModule | DesktopShell["update"] | null;
+  update: UpdateModule | OldDesktopUpdate | null;
   /** Có khi chạy trong app máy tính. */
-  desktop?: { build: number };
+  desktop?: { build: number; update?: DesktopUpdateDoor };
   /** Plugin báo số việc mới, tên và chat gần đây cho màn chính. */
   publish(home: DeskbyHome): void;
   /** Mở màn chính với sẵn một dự án để viết chat mới. */
@@ -64,11 +77,13 @@ export function setSceneShown(shown: boolean): void {
 /** Gọi một lần lúc mở app, trước khi plugin nào được nạp. */
 export function registerDeskbyApp(): void {
   const desktop = globalThis.__DESKBY_DESKTOP__;
+  const door = desktop && "restart" in desktop.update ? desktop.update : undefined;
+  const old = desktop && "prepare" in desktop.update ? desktop.update : null;
   globalThis.__DESKBY_APP__ = {
     build,
     platform: Platform.OS,
-    update: desktop?.update ?? requireOptionalNativeModule<UpdateModule>("DeskbyUpdate"),
-    desktop: desktop && { build: desktop.build },
+    update: desktop ? old : requireOptionalNativeModule<UpdateModule>("DeskbyUpdate"),
+    desktop: desktop && { build: desktop.build, update: door },
     publish: (home) => useDeskbyHomeStore.getState().publish(home),
     newChat: ({ serverId, projectId, directory, name }) =>
       router.dismissTo(

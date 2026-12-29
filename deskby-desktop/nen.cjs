@@ -298,6 +298,7 @@ async function stopBackend(
 }
 
 module.exports = {
+  answers,
   backendEnv,
   ensureBackend,
   executableOf,

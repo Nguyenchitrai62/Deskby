@@ -52,7 +52,7 @@
 
 Get the Android app and the Windows app from [Releases](https://github.com/Nguyenchitrai62/Deskby/releases/latest).
 
-**On Windows, one install is enough.** The app brings its own backend, starts it and connects to it. You only need an agent CLI (Claude Code, Codex, ...) signed in on that computer. The first start can take a minute or two.
+**On Windows, one install is enough.** The app brings its own backend, starts it and connects to it. You only need an agent CLI (Claude Code, Codex, ...) signed in on that computer. The first start can take a minute or two. After that the app updates itself in the background and asks only for a restart.
 
 **Connect your phone.** On the computer, choose **Connect your phone with a QR code** on the home screen, then scan the code with Deskby on the phone.
 

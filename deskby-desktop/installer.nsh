@@ -38,6 +38,10 @@
 ; Gỡ Deskby thì bỏ luôn mục khởi động cùng Windows. Cập nhật cũng chạy bộ gỡ, lúc đó phải giữ lại.
 !macro customUnInstall
   ${ifNot} ${isUpdated}
+    ; Các thư mục ban-moi.cjs và trao.cjs dựng cạnh thư mục cài.
+    RMDir /r "$INSTDIR-moi"
+    RMDir /r "$INSTDIR-cu"
+    RMDir /r "$INSTDIR-trao"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "vn.trainc.deskby"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "vn.trainc.deskby"
   ${endIf}

@@ -4,10 +4,12 @@ Deskby has its own version numbers. The Paseo release it is built on is written 
 
 ## 0.0.5 - 2026-12-29
 
-A clearer message box. Installs over 0.0.4.
+A clearer message box, and updates that take seconds. Installs over 0.0.4.
 
 ### Changed
 
+- The Windows app updates in the background: it downloads only the files that changed, prepares the new version beside the current one, and switches when you restart. If the switch cannot happen, the current version stays. Going from 0.0.4 to this version still runs the installer once
+- An update that is ready is also applied the next time the computer starts
 - A new chat shows the folder it works in, instead of the words "Project directory"
 - Thinking effort is a slider: drag it, tap a stop, or use the arrow keys. The model's name sits above it on the computer; click it to change the model
 - The message box on the computer hides Markdown signs once a word is styled, and shows them again when the caret touches it. Lists get real bullets. The text sent is unchanged

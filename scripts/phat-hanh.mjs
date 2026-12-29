@@ -41,18 +41,23 @@ const dir = mkdtempSync(path.join(tmpdir(), "deskby-"));
 const sums = [];
 // App đang cài đọc file này để biết có bản mới, xem plugins/deskby/server/app-update.ts.
 const update = { version, build, notes: read(path.join(built, "ban-moi.json")).notes };
-for (const [kind, from, to] of [
-  ["android", "deskby.apk", `Deskby-${version}.apk`],
-  ["windows", "Deskby-Setup.exe", `Deskby-Setup-${version}.exe`],
-]) {
+/** Chia nhỏ để đẩy lên được, và ghi mã băm để Actions ghép xong thì soát. */
+function send(from, to) {
   const body = readFileSync(path.join(built, from));
   const sha256 = createHash("sha256").update(body).digest("hex");
   sums.push(`${sha256}  ${to}`);
-  update[kind] = { file: to, size: body.length, sha256 };
   for (let i = 0; i * PART < body.length; i++) {
     writeFileSync(path.join(dir, `${to}.part${i}`), body.subarray(i * PART, (i + 1) * PART));
   }
+  return { file: to, size: body.length, sha256 };
 }
+update.android = send("deskby.apk", `Deskby-${version}.apk`);
+update.windows = send("Deskby-Setup.exe", `Deskby-Setup-${version}.exe`);
+// App máy tính từ 0.0.5 chỉ lấy phần đã đổi trong gói này, không tải bộ cài.
+const changed = read(path.join(built, "ban-moi-windows.json")).update;
+if (!changed) throw new Error("Chưa có gói cập nhật Windows, dựng lại đã");
+for (const { file } of [changed.list, changed.pack]) send(file, file);
+update.windows.update = changed;
 writeFileSync(path.join(dir, "deskby-update.json"), JSON.stringify(update, null, 1));
 writeFileSync(path.join(dir, "SHA256SUMS.txt"), `${sums.join("\n")}\n`);
 writeFileSync(

@@ -52,7 +52,7 @@
 
 App Android và app Windows ở mục [Releases](https://github.com/Nguyenchitrai62/Deskby/releases/latest).
 
-**Trên Windows, cài một app là đủ.** App mang sẵn phần nền, tự bật và tự nối vào. Bạn chỉ cần có agent dòng lệnh (Claude Code, Codex, ...) đã đăng nhập trên máy đó. Lần mở đầu có thể mất một hai phút.
+**Trên Windows, cài một app là đủ.** App mang sẵn phần nền, tự bật và tự nối vào. Bạn chỉ cần có agent dòng lệnh (Claude Code, Codex, ...) đã đăng nhập trên máy đó. Lần mở đầu có thể mất một hai phút. Sau đó app tự cập nhật ngầm, chỉ cần bạn bấm khởi động lại.
 
 **Nối điện thoại.** Trên máy tính, ở màn chính bấm **Kết nối điện thoại bằng mã QR**, rồi quét mã bằng Deskby trên điện thoại.
 

@@ -3,7 +3,8 @@ productName: Deskby
 electronVersion: 44.12.2
 npmRebuild: false
 directories: { output: ../artifacts/desktop }
-files: [main.cjs, preload.cjs, ban-moi.cjs, giao-dien.cjs, nen.cjs, icon.png, package.json]
+files:
+  [main.cjs, preload.cjs, ban-moi.cjs, giao-dien.cjs, nen.cjs, trao.cjs, icon.png, package.json]
 extraResources:
   - { from: ../artifacts/web, to: web }
   # Phần nền do scripts/dung-nen.mjs dựng; build-deskby.mjs đặt DESKBY_NEN là thư mục vừa dựng.

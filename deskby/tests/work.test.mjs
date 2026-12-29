@@ -1,11 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { openDb } from "../lib/db.mjs";
 import { Deskby } from "../lib/deskby.mjs";
@@ -18,8 +17,6 @@ import { AutoResume, RESUME_TEXT } from "../../plugins/deskby/server/resume.ts";
 import { NOTHING, Schedule } from "../../plugins/deskby/server/schedule.ts";
 import { describeRule, nextRun, parseRule, titleOf } from "../../plugins/deskby/shared/rule.ts";
 
-/** Mã app máy tính nằm ở kho app; máy nào không có kho đó thì bỏ qua bài này. */
-const DESKTOP = fileURLToPath(new URL("../../deskby-desktop/ban-moi.cjs", import.meta.url));
 const dirOf = (t) => { const dir = mkdtempSync(join(tmpdir(), "deskby-viec-")); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; };
 const until = async (check) => { for (let i = 0; i < 400; i++) { if (check()) return; await new Promise((r) => setTimeout(r, 5)); } throw new Error("đợi quá lâu"); };
 const LIMIT = { kind: "failed", error: { code: "rate_limit", message: "You've hit your session limit · resets 5:20pm (Asia/Singapore)" } };
@@ -260,9 +257,8 @@ test("giao diện app máy tính: lấy bản mới nhất lúc mở, dọn bả
   assert.deepEqual(readdirSync(home).sort(), ["web-12", "web-moi"]);
 });
 
-/** Đường đi thật của bản máy tính: server Deskby → máy chạy Paseo → từng mẩu vào app → soát mã băm. */
-test("app máy tính tải bản mới: đứt giữa chừng tải tiếp, file hỏng thì bỏ, đúng mã băm mới cho cài", { skip: !existsSync(DESKTOP) }, async (t) => {
-  const { NewVersion } = createRequire(import.meta.url)(DESKTOP);
+/** App máy tính 0.0.4 trở về trước vẫn lấy bộ cài qua đường này. */
+test("bộ cài Windows ở máy chủ phòng: phải đăng nhập, đúng số bản, lấy từng mẩu khớp file gốc", async (t) => {
   const dir = dirOf(t), appDir = join(dir, "server"), body = Buffer.alloc(1300 * 1024, "Deskby");
   const sha256 = createHash("sha256").update(body).digest("hex");
   mkdirSync(appDir);
@@ -283,41 +279,10 @@ test("app máy tính tải bản mới: đứt giữa chừng tải tiếp, file
   assert.ok(Buffer.from(await direct.arrayBuffer()).equals(body));
 
   const paseo = new AppUpdates({ dir: join(dir, "paseo"), home: join(dir, "khong-co"), web: async () => new Response("", { status: 404 }), remote });
-  const latest = await paseo.latest("windows");
-  assert.deepEqual(latest, { build: 12, size: body.length, notes: "mới", sha256 });
-  const store = new NewVersion(join(dir, "app")), log = [];
-  const app = {
-    prepare: async (b) => store.prepare(b), append: async (d) => store.append(d), discard: async () => store.discard(), verify: (s) => store.verify(s),
-    finish: async (ready) => { log.push(ready); }, pause: async () => {}, install: async () => { log.push(await store.ready()); },
-  };
-  const asked = [];
-  let broken = false;
-  const part = async ({ build, offset }) => { asked.push(offset); if (offset && !broken) { broken = true; throw new Error("Mất kết nối"); } return paseo.part(build, offset, "windows"); };
-  const u = new Updater(app);
-  await u.offer(latest, part);
-  await u.install();
-  assert.deepEqual([u.state.phase, log], ["ready", [true, store.file]]);
-  assert.equal(asked[1], asked[2]);
-  assert.ok(readFileSync(store.file).equals(body));
-
-  asked.length = 0; // mở lại app: nhận ra file đã đủ, không tải, không hỏi lại
-  const again = new Updater(app);
-  await again.offer(latest, part);
-  assert.deepEqual([again.state.phase, asked, log.length], ["ready", [], 2]);
-
-  writeFileSync(store.file, Buffer.alloc(body.length, "hỏng")); // file trên đĩa bị sửa sau khi tải
-  assert.equal(await store.ready(), null);
-  const fixed = new Updater(app);
-  await fixed.offer(latest, part);
-  assert.deepEqual([fixed.state.phase, asked[0]], ["ready", 0]);
-
-  const wrong = new Updater(app);
-  await wrong.offer({ ...latest, build: 13, sha256: "0".repeat(64) }, ({ offset }) => paseo.part(12, offset, "windows"));
-  assert.deepEqual([wrong.state.phase, wrong.state.percent, store.size(), await store.ready()], ["idle", 0, 0, null]);
-  assert.ok(wrong.state.error);
-  writeFileSync(join(dir, "app", "Deskby-Setup-14.exe"), "x");
-  store.clean(13);
-  assert.deepEqual(readdirSync(join(dir, "app")), ["Deskby-Setup-14.exe"]);
+  assert.deepEqual(await paseo.latest("windows"), { build: 12, size: body.length, notes: "mới", sha256 });
+  const parts = [];
+  for (let at = 0; at < body.length;) { const { data, next } = paseo.part(12, at, "windows"); parts.push(Buffer.from(data, "base64")); at = next; }
+  assert.ok(Buffer.concat(parts).equals(body));
 });
 
 test("điện thoại tải bản mới: đứt mạng tải tiếp chỗ dở, mở lại app không tải lại, 4G thì đợi bấm", async () => {
