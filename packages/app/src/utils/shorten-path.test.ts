@@ -30,7 +30,7 @@ describe("shortenPath", () => {
 
 describe("fitPath", () => {
   it("keeps a path that fits", () => {
-    expect(fitPath("F:\\Source_code\\Trai_nc_bot", 48)).toBe("F:\\Source_code\\Trai_nc_bot");
+    expect(fitPath("F:\\Source_code\\example-app", 48)).toBe("F:\\Source_code\\example-app");
   });
 
   it("cuts the middle and keeps the last folder", () => {
