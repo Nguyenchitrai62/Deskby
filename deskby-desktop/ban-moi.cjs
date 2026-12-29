@@ -159,7 +159,12 @@ class Updates {
     const { old, helper, next } = this.places;
     // Bản 0.0.4 trở về trước giữ bộ cài đã tải trong thư mục này.
     const installers = path.join(path.dirname(this.stateFile), "ban-moi");
-    const gone = [old, helper, installers];
+    const gone = [helper, installers];
+    // Kèm cả "-cu-<giờ>": bản cũ mà lần trước chưa dọn được.
+    const beside = path.dirname(old);
+    for (const name of await readdir(beside)) {
+      if (name.startsWith(path.basename(old))) gone.push(path.join(beside, name));
+    }
     if (!(await this.ready()) && !(await this.unfinished())) gone.push(next);
     for (const dir of gone) {
       // Còn tiến trình cũ giữ file thì lần mở sau dọn tiếp.

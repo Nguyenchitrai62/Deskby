@@ -44,7 +44,7 @@ Deskby's version is in `packages/app/src/deskby-app/version.json`. The version i
 2. It builds the new version in `deskby-desktop-moi`, next to the installed folder: files that did not change are hard links, the others are downloaded as byte ranges of the pack and checked against their hash.
 3. On restart `trao.cjs` stops what still runs from the installed folder, renames the two folders, and opens the app. If a rename fails the old folder goes back. The old version is deleted the next time the app opens.
 
-The installer is only for the first install, and for 0.0.4 and older.
+The installer is only for the first install, and for 0.0.4 and older. Copying thousands of small files is what makes an installer slow, so it carries the daemon as one pack (`scripts/bo-cai.mjs`), and `deskby-desktop/bung.cjs` unpacks it at the end. If that is interrupted, the app finishes it when it opens. Over an existing install, the old folder is renamed aside instead of removed file by file.
 
 ## Take in a new Paseo version
 

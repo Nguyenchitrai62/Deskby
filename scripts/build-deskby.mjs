@@ -20,6 +20,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { packUpdate } from "./goi-cap-nhat.mjs";
+import { dirForInstaller } from "./bo-cai.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const app = path.join(root, "packages", "app");
@@ -106,25 +107,31 @@ async function buildDesktop() {
   const builder = path.join(root, "node_modules/.bin/electron-builder");
   const backend = path.join(artifacts, `nen-${build}`);
   run(`node scripts/dung-nen.mjs "${backend}"`, root);
-  run(
-    `"${builder}" --win --x64 --config electron-builder.yml --publish never`,
-    path.join(root, "deskby-desktop"),
-    // electron-builder luôn ghép `from` vào thư mục dự án, nên phải là đường dẫn tương đối.
-    { ...base, DESKBY_NEN: `../artifacts/nen-${build}` },
-  );
+  const pack = (options) =>
+    run(
+      `"${builder}" --win --x64 ${options} --config electron-builder.yml --publish never`,
+      path.join(root, "deskby-desktop"),
+      // electron-builder luôn ghép `from` vào thư mục dự án, nên phải là đường dẫn tương đối.
+      { ...base, DESKBY_NEN: `../artifacts/nen-${build}` },
+    );
+  const unpacked = path.join(artifacts, "desktop", "win-unpacked");
+  pack("--dir");
   // Thiếu thư mục nguồn thì electron-builder chỉ ghi một dòng rồi dựng tiếp.
-  const packed = "win-unpacked/resources/nen/node_modules/@getpaseo/cli/bin/paseo";
-  if (!existsSync(path.join(artifacts, "desktop", packed))) {
-    console.error("Bộ cài thiếu phần nền, không phát bản này");
+  const command = "resources/nen/node_modules/@getpaseo/cli/bin/paseo";
+  if (!existsSync(path.join(unpacked, command))) {
+    console.error("App thiếu phần nền, không phát bản này");
     process.exit(1);
   }
+  const forInstaller = path.join(artifacts, "desktop", "cho-bo-cai");
+  await dirForInstaller(unpacked, forInstaller, build);
+  pack(`--prepackaged "${forInstaller}"`);
   const file = path.join(latest, "Deskby-Setup.exe");
   copyFileSync(path.join(artifacts, "desktop", "Deskby-Setup.exe"), file);
   const body = readFileSync(file);
   const inside = JSON.parse(readFileSync(path.join(artifacts, "web", "ban.json"), "utf8")).build;
   const sha256 = createHash("sha256").update(body).digest("hex");
   // App đã cài cập nhật bằng gói này; bộ cài chỉ dùng cho lần cài đầu.
-  const update = await packUpdate(path.join(artifacts, "desktop", "win-unpacked"), latest, inside);
+  const update = await packUpdate(unpacked, latest, inside);
   writeFileSync(
     path.join(latest, "ban-moi-windows.json"),
     JSON.stringify({ build: inside, file, size: body.length, sha256, notes, update }, null, 1),

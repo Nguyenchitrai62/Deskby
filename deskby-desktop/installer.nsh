@@ -33,6 +33,32 @@
   ${endIf}
 
   deskby_done:
+  !ifndef BUILD_UNINSTALLER
+    ; Cài đè: dời bản cũ sang bên bằng một lần đổi tên, chỉ để lại hai file mà bước gỡ bản cũ cần. Gỡ từng file trong
+    ; hơn mười nghìn file rất lâu. App xoá thư mục -cu ở lần mở sau. Không đổi tên được thì gỡ như thường.
+    ${if} ${FileExists} "$INSTDIR\${UNINSTALL_FILENAME}"
+      RMDir /r "$INSTDIR-cu"
+      ; Trình cài đang đứng trong $INSTDIR, không ra ngoài thì Windows không cho đổi tên.
+      SetOutPath $TEMP
+      ClearErrors
+      Rename "$INSTDIR" "$INSTDIR-cu"
+      ${ifNot} ${Errors}
+        CreateDirectory "$INSTDIR"
+        Rename "$INSTDIR-cu\${UNINSTALL_FILENAME}" "$INSTDIR\${UNINSTALL_FILENAME}"
+        Rename "$INSTDIR-cu\${APP_EXECUTABLE_FILENAME}" "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+      ${endIf}
+      ClearErrors
+    ${endIf}
+  !endif
+!macroend
+
+; Bung phần nền từ gói, xem bung.cjs. Không được thì thôi: app bung lại ở lần mở đầu.
+!macro customInstall
+  System::Call 'kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", t "1")'
+  nsExec::Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" "$INSTDIR\resources\app.asar\bung.cjs" "$INSTDIR\resources"'
+  Pop $R0
+  ; Biến này còn thì Deskby mở sau khi cài sẽ không có cửa sổ.
+  System::Call 'kernel32::SetEnvironmentVariable(t "ELECTRON_RUN_AS_NODE", i 0)'
 !macroend
 
 ; Gỡ Deskby thì bỏ luôn mục khởi động cùng Windows. Cập nhật cũng chạy bộ gỡ, lúc đó phải giữ lại.

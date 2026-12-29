@@ -13,11 +13,14 @@ const {
   session,
   shell,
 } = require("electron");
+const { execFile } = require("node:child_process");
 const { mkdirSync, readFileSync, writeFileSync } = require("node:fs");
 const { homedir } = require("node:os");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { promisify } = require("node:util");
 const { Updates } = require("./ban-moi.cjs");
+const { packed } = require("./bung.cjs");
 const { buildOf, chooseWeb } = require("./giao-dien.cjs");
 const {
   answers,
@@ -179,6 +182,16 @@ async function enterNewVersion(updates) {
   }
 }
 
+/** Bộ cài chưa bung xong phần nền, vd bị tắt giữa chừng, thì làm nốt. Tiến trình riêng để cửa sổ không khựng. */
+async function unpackBackend() {
+  if (!packed(process.resourcesPath)) return;
+  await promisify(execFile)(
+    process.execPath,
+    [path.join(__dirname, "bung.cjs"), process.resourcesPath],
+    { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" }, windowsHide: true },
+  );
+}
+
 /** Bật phần nền đi kèm, và cho giao diện biết địa chỉ để tự nối vào. */
 function setUpBackend() {
   const bundled = app.isPackaged && !process.env.DESKBY_DESKTOP_NO_BACKEND;
@@ -188,10 +201,12 @@ function setUpBackend() {
     home: path.join(homedir(), ".paseo"),
   };
   const started = bundled
-    ? ensureBackend(place).catch((error) => {
-        dialog.showErrorBox("Deskby", error.message);
-        return "missing";
-      })
+    ? unpackBackend()
+        .then(() => ensureBackend(place))
+        .catch((error) => {
+          dialog.showErrorBox("Deskby", error.message);
+          return "missing";
+        })
     : Promise.resolve("missing");
   // Giao diện chỉ cần mã mời lúc vừa mở; sau đó thì khoá lại, để plugin chạy trong trang không xin được.
   let invited = false;

@@ -4,7 +4,17 @@ electronVersion: 44.12.2
 npmRebuild: false
 directories: { output: ../artifacts/desktop }
 files:
-  [main.cjs, preload.cjs, ban-moi.cjs, giao-dien.cjs, nen.cjs, trao.cjs, icon.png, package.json]
+  [
+    main.cjs,
+    preload.cjs,
+    ban-moi.cjs,
+    giao-dien.cjs,
+    nen.cjs,
+    trao.cjs,
+    bung.cjs,
+    icon.png,
+    package.json,
+  ]
 extraResources:
   - { from: ../artifacts/web, to: web }
   # Phần nền do scripts/dung-nen.mjs dựng; build-deskby.mjs đặt DESKBY_NEN là thư mục vừa dựng.
@@ -15,6 +25,12 @@ extraResources:
     to: nen/node_modules
     filter:
       - "**/*"
+      # Khai báo kiểu, mã nguồn TypeScript và README của thư viện chỉ để lập trình: gần nửa số file, làm bộ cài chậm.
+      # Tiện ích có sẵn nằm ở dạng .ts, và bộ dịch tiện ích cần các file lib của typescript, nên hai chỗ này giữ đủ.
+      - "!**/*.{ts,mts,cts,tsx}"
+      - "!**/{README,readme,Readme,CHANGELOG,changelog,Changelog,HISTORY,History,CONTRIBUTING,SECURITY}*.md"
+      - "@getpaseo/**"
+      - "typescript/**"
       - "!@anthropic-ai/claude-agent-sdk-*/**"
       - "!node-pty/prebuilds/{darwin,linux,win32-arm64}*/**"
       - "!**/*.{pdb,map}"

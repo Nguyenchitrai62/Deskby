@@ -6,11 +6,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
+import { dirForInstaller } from "../../scripts/bo-cai.mjs";
 import { packUpdate } from "../../scripts/goi-cap-nhat.mjs";
 
 const require = createRequire(import.meta.url);
 const { Updates } = require("../../deskby-desktop/ban-moi.cjs");
 const { swap } = require("../../deskby-desktop/trao.cjs");
+const { packed, unpack } = require("../../deskby-desktop/bung.cjs");
 
 const put = (root, files) => { for (const [name, body] of Object.entries(files)) { mkdirSync(dirname(join(root, name)), { recursive: true }); writeFileSync(join(root, name), body); } };
 const OLD = { "Deskby.exe": "exe", "resources/app.asar": "asar 30", "resources/nen/a.js": "như cũ", "resources/nen/b.js": "b cũ", "resources/nen/bo.js": "bản mới không còn", "resources/web/ban.json": '{"build":30}', "Uninstall Deskby.exe": "gỡ" };
@@ -157,4 +159,25 @@ test("tráo bản: vào bản mới, dọn bản cũ ở lần mở sau", async 
   await after.clean();
   assert.deepEqual(readdirSync(at(".")).filter((n) => n.startsWith("deskby")), ["deskby"]);
   assert.deepEqual(readAll(at("deskby")), { ...NEW, "Uninstall Deskby.exe": "gỡ" });
+});
+
+test("bộ cài mang phần nền trong một gói, bung ra thành đúng thư mục app ban đầu; bung dở thì làm lại được", async (t) => {
+  const { at } = await setUp(t);
+  await dirForInstaller(at("ban31"), at("cai"), 31);
+  const resources = join(at("cai"), "resources");
+  assert.ok(!existsSync(join(resources, "nen")));
+  put(resources, { "nen/b.js": "dở" });
+  assert.ok(packed(resources));
+  await unpack(resources);
+  assert.ok(!packed(resources));
+  assert.deepEqual(readAll(at("cai")), NEW);
+  await unpack(resources); // đã bung rồi thì thôi
+  assert.deepEqual(readAll(at("cai")), NEW);
+});
+
+test("dọn cả những bản cũ mà lần trước chưa dọn được", async (t) => {
+  const { at, open } = await setUp(t);
+  for (const name of ["deskby-cu", "deskby-cu-1", "deskby-trao", "ban-moi"]) put(at(name), { "a/b.js": "x" });
+  await open().clean();
+  assert.deepEqual(readdirSync(at(".")).sort(), ["ban31", "deskby", "phat"]);
 });
