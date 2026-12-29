@@ -12,6 +12,10 @@ A clearer message box. Installs over 0.0.4.
 - Thinking effort is a slider: drag it, tap a stop, or use the arrow keys. The model's name sits above it on the computer; click it to change the model
 - The message box on the computer hides Markdown signs once a word is styled, and shows them again when the caret touches it. Lists get real bullets. The text sent is unchanged
 
+### Fixed
+
+- On the phone, the project, folder and options above the message box have a surface of their own, so they stay readable over a scene
+
 ## 0.0.4 - 2026-12-28
 
 Less typing, and the small annoyances of 0.0.3 fixed. Installs over 0.0.3.

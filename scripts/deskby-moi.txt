@@ -1,7 +1,9 @@
 Chat mới hiện luôn đường dẫn folder đang làm việc
 Mức suy nghĩ thành thanh trượt: kéo, bấm vào chấm hoặc dùng phím mũi tên; trên máy tính bấm tên model ngay trong đó để đổi model
 Ô soạn chat trên máy tính ẩn dấu Markdown khi chữ đã có dáng, đưa con trỏ vào thì hiện lại; gạch đầu dòng thành chấm tròn. Nội dung gửi đi giữ nguyên
+Trên điện thoại, tên dự án, folder và nút Tuỳ chọn có khung nền, dễ đọc trên mọi cảnh
 ---
 A new chat shows the path of the folder it works in
 Thinking effort is a slider: drag it, tap a stop or use the arrow keys; on the computer, click the model's name there to change the model
 The message box on the computer hides Markdown signs once a word is styled and shows them again at the caret; lists get real bullets. The text sent is unchanged
+On the phone, the project, folder and options have their own surface, readable over every scene

@@ -560,7 +560,7 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
       picker={isolationPicker}
       variant={variant}
       isPending={isPending}
-      style={isCompact ? undefined : styles.desktopControl}
+      style={styles.control}
       folded={isCompact && !moreOpen}
     />
   );
@@ -678,28 +678,31 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
     </>
   );
 
-  const extra = (field: ReactNode) => (moreOpen ? field : null);
+  const boxed = (field: ReactNode) => (field ? <View style={styles.control}>{field}</View> : null);
+  const extra = (field: ReactNode) => (moreOpen ? boxed(field) : null);
   if (isCompact) {
     return (
       <View testID="new-workspace-ref-picker-row" style={styles.compactStack}>
-        {projectField}
+        {boxed(projectField)}
         {/* Bản riêng: một máy thì không hỏi máy nào; phần còn lại nằm trong nút Tuỳ chọn. */}
-        {host.allHosts.length > 1 || moreOpen ? hostField : null}
+        {host.allHosts.length > 1 || moreOpen ? boxed(hostField) : null}
         {isolationField}
         {extra(baseField)}
         {pluginItems}
         {extra(launchField)}
         {extra(moreItems)}
-        <FieldTrigger
-          variant={variant}
-          label={t("newWorkspace.fields.more")}
-          tooltip={t("newWorkspace.fields.more")}
-          icon={moreIcon}
-          value={t(moreOpen ? "newWorkspace.fields.less" : "newWorkspace.fields.more")}
-          onPress={toggleMore}
-          disabled={isPending}
-          testID="new-workspace-more-options"
-        />
+        {boxed(
+          <FieldTrigger
+            variant={variant}
+            label={t("newWorkspace.fields.more")}
+            tooltip={t("newWorkspace.fields.more")}
+            icon={moreIcon}
+            value={t(moreOpen ? "newWorkspace.fields.less" : "newWorkspace.fields.more")}
+            onPress={toggleMore}
+            disabled={isPending}
+            testID="new-workspace-more-options"
+          />,
+        )}
         {pickers}
       </View>
     );
@@ -707,15 +710,13 @@ export function useNewWorkspaceForm(props: NewWorkspaceFormProps): ReactElement 
 
   return (
     <View testID="new-workspace-ref-picker-row" style={styles.desktopRow} pointerEvents="box-none">
-      <View style={styles.desktopControl}>{projectField}</View>
-      {asksForHost(host.allHosts.length) ? (
-        <View style={styles.desktopControl}>{hostField}</View>
-      ) : null}
+      <View style={styles.control}>{projectField}</View>
+      {asksForHost(host.allHosts.length) ? <View style={styles.control}>{hostField}</View> : null}
       {isolationField}
-      {baseField ? <View style={styles.desktopControl}>{baseField}</View> : null}
+      {baseField ? <View style={styles.control}>{baseField}</View> : null}
       {pluginItems}
       <View style={styles.launchSpacer} pointerEvents="none" />
-      {launchField ? <View style={styles.desktopControl}>{launchField}</View> : null}
+      {launchField ? <View style={styles.control}>{launchField}</View> : null}
       {pickers}
     </View>
   );
@@ -746,7 +747,7 @@ const styles = StyleSheet.create((theme) => ({
     paddingHorizontal: theme.spacing[4],
     gap: theme.spacing[2],
   },
-  desktopControl: {
+  control: {
     minWidth: 0,
     flexShrink: 1,
     // Over a Deskby scene the labels need a surface of their own to stay readable.
