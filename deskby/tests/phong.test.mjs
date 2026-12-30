@@ -1,6 +1,7 @@
 // Luật phòng: tài khoản theo thiết bị, ba kiểu phòng, link mời một lần, admin, gộp tài khoản.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -383,4 +384,40 @@ test("mất hết thiết bị: người giữ máy chủ cấp mã, máy mới 
   assert.equal(o.devices(an).length, MAX_DEVICES);
   assert.ok(o.viewRoom(an, typeof room === "object" ? room.id : room));
   assert.equal(code(() => o.claimDevice({ code: k })), 410, "mã dùng một lần");
+});
+
+test("khoá thiết bị Ed25519: rớt phiên hay rời máy chủ quay lại vẫn tự nhận đúng tài khoản, gỡ thiết bị là khoá hết đường vào", () => {
+  const { o } = setup();
+  const makeKey = () => {
+    const pair = generateKeyPairSync("ed25519");
+    const pubKey = pair.publicKey.export({ type: "spki", format: "der" }).toString("base64url");
+    return { pubKey, sign: (msg) => sign(null, Buffer.from(msg, "utf8"), pair.privateKey).toString("base64url") };
+  };
+  const key = makeKey();
+  const reg = o.register({ name: "An" }, { app: true, label: "PC công ty" });
+  const an = o.memberBySession(reg.token).id;
+  const roomId = o.createRoom(an, "Dự án A");
+  o.bindDeviceKey(an, reg.token, { pubKey: key.pubKey, signature: key.sign(`deskby-bind:${an}:${key.pubKey}`), label: "PC công ty" });
+
+  // Rời máy chủ (đăng xuất phiên cũ) rồi quay lại: tự nhận ra thiết bị, không tạo tài khoản mới và không tốn thêm suất thiết bị.
+  o.logoutSession(reg.token);
+  assert.equal(o.memberBySession(reg.token), null);
+  const c1 = o.deviceChallenge(key.pubKey);
+  assert.equal(c1.known, true);
+  const resumed = o.resumeDevice({ pubKey: key.pubKey, challenge: c1.challenge, signature: key.sign(`deskby-resume:${c1.challenge}`) }, { app: true, label: "PC công ty" });
+  assert.equal(resumed.memberId, an);
+  assert.equal(resumed.rooms, 1);
+  assert.ok(o.viewRoom(an, roomId));
+  assert.equal(o.devices(an).length, 1, "thay chỗ phiên cũ, không nhân bản thiết bị");
+  // Chuỗi thử chỉ dùng một lần.
+  assert.equal(o.resumeDevice({ pubKey: key.pubKey, challenge: c1.challenge, signature: key.sign(`deskby-resume:${c1.challenge}`) }), null);
+
+  // Thêm thiết bị thứ hai, sau đó gỡ thiết bị đầu từ máy thứ hai: máy đầu không tự vào lại được nữa.
+  const second = o.openSession(an, { app: true, label: "Laptop" });
+  const pc = o.devices(an, second).find((d) => !d.current);
+  o.removeDevice(an, pc.id);
+  assert.deepEqual(o.deviceChallenge(key.pubKey), { known: false });
+
+  // Thiết bị lạ hoàn toàn không được nhận.
+  assert.deepEqual(o.deviceChallenge(makeKey().pubKey), { known: false });
 });

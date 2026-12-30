@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
 import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
+import { DeskbyLink } from "../../plugins/deskby/server/link.ts";
 import { openDb } from "../lib/db.mjs";
 import { createGuard, defaultGateway } from "../lib/guard.mjs";
 import { GATE_PER_DAY, Deskby } from "../lib/deskby.mjs";
@@ -359,4 +364,51 @@ test("có mật khẩu thì tên miền nào trỏ tới cũng nhận, link mờ
   assert.match(body.link, /^https:\/\/ten-moi\.vn\/#may-/);
   const plain = await call("/api/devices/code", { host: "192.168.1.10:8790", authorization: `Bearer ${made.body.token}` }, {});
   assert.match(plain.body.link, /^http:\/\/192\.168\.1\.10:8790\/#may-/);
+});
+
+test("qua HTTP và DeskbyLink: mất kết nối hoặc rời máy chủ rồi nhập lại địa chỉ sẽ tự nhận ra thiết bị, không tạo tài khoản mới; có giới hạn dò chữ ký", async (t) => {
+  const o = new Deskby({ db: openDb(), slack: createSlack(), serverPassword: "mo-cua" });
+  const server = createApp(o);
+  await new Promise((ok) => { server.listen(0, "127.0.0.1", ok); });
+  const dataDir = mkdtempSync(join(tmpdir(), "deskby-link-"));
+  const link = new DeskbyLink({ dataDir, log() {} });
+  t.after(() => {
+    link.stop();
+    server.closeAllConnections();
+    server.close();
+    o.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  });
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  await link.register(baseUrl, "Trai", "mo-cua");
+  const { id: roomId } = await link.request("/api/rooms", { name: "Khu A", visibility: "ask" });
+  // Chờ link.listen() tự gắn khoá thiết bị lên máy chủ.
+  for (let i = 0; i < 40 && !o.db.get("SELECT 1 FROM device_keys"); i++) await new Promise((r) => setTimeout(r, 25));
+  assert.ok(o.db.get("SELECT 1 FROM device_keys"), "khoá thiết bị phải tự được gắn lên máy chủ");
+
+  // Giả lập rời máy chủ (hoặc mất phiên) rồi nhập lại đúng địa chỉ máy chủ.
+  await link.leaveServer();
+  const found = await link.check(baseUrl);
+  assert.equal(found.kind, "reconnected");
+  assert.equal(found.name, "Trai");
+  assert.equal(found.rooms, 1);
+  const state = await link.request("/api/state");
+  assert.equal(state.me.name, "Trai");
+  assert.equal(state.rooms.length, 1);
+  assert.equal(state.rooms[0].id, roomId);
+  assert.equal(o.db.all("SELECT id FROM members").length, 1, "không tạo thêm tài khoản rác");
+
+  // Chặn dò chữ ký trên đường chưa đăng nhập.
+  const pair = generateKeyPairSync("ed25519");
+  const pubKey = pair.publicKey.export({ type: "spki", format: "der" }).toString("base64url");
+  const call = (path, body) => new Promise((ok, fail) => {
+    const r = request({ port: server.address().port, path, method: "POST", headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.77" } }, (res) => {
+      let text = "";
+      res.on("data", (d) => { text += d; }).on("end", () => ok({ status: res.statusCode, body: JSON.parse(text) }));
+    });
+    r.on("error", fail);
+    r.end(JSON.stringify(body));
+  });
+  for (let i = 0; i < 15; i++) assert.equal((await call("/api/devices/resume", { pubKey, challenge: "fake", signature: sign(null, Buffer.from("x"), pair.privateKey).toString("base64url") })).status, 401);
+  assert.equal((await call("/api/devices/resume", { pubKey, challenge: "fake", signature: sign(null, Buffer.from("x"), pair.privateKey).toString("base64url") })).status, 429);
 });

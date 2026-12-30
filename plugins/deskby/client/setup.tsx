@@ -3,7 +3,7 @@ import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
-import { getSshHosts, saveAgent, type AgentAccess, type AgentEngine, type AgentMode, type LocalAgent, type DeskbyState, type Work } from "../shared/deskby";
+import { getMcps, getSshHosts, saveAgent, type AgentAccess, type AgentEngine, type AgentMode, type LocalAgent, type DeskbyState, type Work } from "../shared/deskby";
 import type { Send } from "./data";
 import { FormScroll } from "./keyboard";
 import { FolderModal, nameOf } from "./folder-picker";
@@ -60,8 +60,8 @@ const ACCESS: Record<AgentAccess, { label: string; hint: string }> = {
   machine: { get label() { return tr`Dùng máy này`; }, get hint() { return tr`Tự xem file, chạy lệnh xem và ssh tới máy bạn cho phép để kiểm tra tình trạng thật. Phòng chỉ thấy câu trả lời cuối.`; } },
   folder: { get label() { return tr`Chỉ folder tri thức`; }, get hint() { return tr`Trả lời theo tài liệu, không chạm tới máy.`; } },
 };
-type Draft = Pick<LocalAgent, "on" | "engine" | "mode" | "repo" | "repos" | "hidden" | "access" | "hosts">;
-const draftOf = ({ on, engine, mode, repo, repos, hidden, access, hosts }: LocalAgent): Draft => ({ on, engine: engine ?? "claude", mode, repo, repos, hidden, access: access ?? "folder", hosts: hosts ?? [] });
+type Draft = Pick<LocalAgent, "on" | "engine" | "mode" | "repo" | "repos" | "hidden" | "access" | "hosts" | "mcps" | "domains">;
+const draftOf = ({ on, engine, mode, repo, repos, hidden, access, hosts, mcps, domains }: LocalAgent): Draft => ({ on, engine: engine ?? "claude", mode, repo, repos, hidden, access: access ?? "folder", hosts: hosts ?? [], mcps: mcps ?? [], domains: domains ?? [] });
 
 /** Mọi thứ đều chọn bằng cách bấm và lưu ngay, nên không có nút Lưu. */
 export function AgentForm({ theme, agent, state, host, openChat, send, onSaved, onRun }: { theme: Theme; agent: LocalAgent; state: DeskbyState; host: { id: string; label: string }; openChat?: (agentId: string) => void; send: Send; onSaved(): void; onRun(id: string): void }) {
@@ -72,12 +72,16 @@ export function AgentForm({ theme, agent, state, host, openChat, send, onSaved, 
   const [picking, setPicking] = useState<"repo" | "repos" | "hidden" | null>(null);
   const [more, setMore] = useState(false);
   const places = useWork(host.id, true).view?.places ?? [];
-  const { on, engine, mode, repo, repos, hidden, access, hosts } = draft;
+  const { on, engine, mode, repo, repos, hidden, access, hosts, mcps, domains } = draft;
   const runs = useRuns(host.id, agent.status === "working");
   const listHosts = useRpc(getSshHosts);
+  const listMcps = useRpc(getMcps);
   const known = useQuery({ queryKey: ["deskby", host.id, "ssh"], queryFn: () => listHosts({}), enabled: access === "machine" }).data?.hosts ?? [];
+  const knownMcps = useQuery({ queryKey: ["deskby", host.id, "mcps", repo], queryFn: () => listMcps({}), enabled: access === "machine" && engine === "claude" }).data?.mcps ?? [];
   const [newHost, setNewHost] = useState("");
+  const [newDomain, setNewDomain] = useState("");
   const addHost = () => { const name = newHost.trim().replace(/^ssh\s+/, ""); if (!name) return; setNewHost(""); change({ hosts: [...new Set([...hosts, name])] }); };
+  const addDomain = () => { const name = newDomain.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/:\d+$/, ""); if (!name) return; setNewDomain(""); change({ domains: [...new Set([...domains, name])] }); };
   const choices = [...new Set([...repos, ...agent.repos, ...places.map((p) => p.cwd)])];
   const call = useRpc(saveAgent);
   const save = useMutation({ mutationFn: (next: Draft) => call(next), onSuccess: () => onSaved(), onError: () => setDraft(draftOf(agent)) });
@@ -138,6 +142,28 @@ export function AgentForm({ theme, agent, state, host, openChat, send, onSaved, 
               <View style={{ flex: 1 }}><Field theme={theme} label={tr`Thêm máy khác`} placeholder="an@10.0.0.5" value={newHost} onChangeText={setNewHost} onSubmitEditing={addHost} /></View>
               <Button theme={theme} label={tr`Thêm`} disabled={!newHost.trim()} onPress={addHost} />
             </View>
+            {engine === "claude" ? (
+              <>
+                <T theme={theme} bold size={14}>{tr`MCP chỉ đọc`}</T>
+                <T theme={theme} tone="muted" size={13}>{tr`Chỉ cho gọi công cụ xem và tìm trong MCP đã bật; mọi lệnh sửa, xoá, gửi tin đều bị chặn.`}</T>
+                {[...new Set([...knownMcps, ...mcps])].length ? (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    {[...new Set([...knownMcps, ...mcps])].map((m) => <Chip key={m} theme={theme} role="checkbox" label={m} active={mcps.includes(m)} onPress={() => change({ mcps: mcps.includes(m) ? mcps.filter((x) => x !== m) : [...mcps, m] })} />)}
+                  </View>
+                ) : <T theme={theme} tone="muted" size={13}>{tr`Chưa thấy MCP nào trong cấu hình Claude Code trên máy này.`}</T>}
+                <T theme={theme} bold size={14}>{tr`Tên miền nội bộ được gọi GET`}</T>
+                <T theme={theme} tone="muted" size={13}>{tr`Địa chỉ IP nội bộ luôn xem được; thêm tên miền nếu cần agent gọi API chỉ đọc qua tên miền.`}</T>
+                {domains.length ? (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    {domains.map((d) => <Chip key={d} theme={theme} icon="X" label={d} active onPress={() => change({ domains: domains.filter((x) => x !== d) })} />)}
+                  </View>
+                ) : null}
+                <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+                  <View style={{ flex: 1 }}><Field theme={theme} label={tr`Thêm tên miền`} placeholder="git.cong-ty.vn" value={newDomain} onChangeText={setNewDomain} onSubmitEditing={addDomain} /></View>
+                  <Button theme={theme} label={tr`Thêm`} disabled={!newDomain.trim()} onPress={addDomain} />
+                </View>
+              </>
+            ) : null}
           </>
         ) : null}
       </View>

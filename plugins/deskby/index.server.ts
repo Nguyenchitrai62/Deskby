@@ -11,7 +11,7 @@ import { Startup } from "./server/startup";
 import { listFolder as readFolder } from "./server/folders";
 import { sshHosts } from "./server/runs";
 import { getUpdate, getUpdatePart, getLook, getWork, listFolder, lookChanges, removeChat, saveLook, useLocale, workAct, workChanges, type Look, type Place } from "./shared/work";
-import { act, changes, checkServer, claimDevice, connect, getDevices, getDirectory, getRoom, getRoomFile, getRun, getRuns, getSshHosts, getView, register, saveAgent, searchRoom, type Attachment } from "./shared/deskby";
+import { act, changes, checkServer, claimDevice, connect, getDevices, getDirectory, getMcps, getRoom, getRoomFile, getRun, getRuns, getSshHosts, getView, register, saveAgent, searchRoom, type Attachment } from "./shared/deskby";
 
 export default function contribute(server: PluginServerContext) {
   const link = new DeskbyLink({
@@ -59,6 +59,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(getRuns, () => ({ runs: link.runs.list() }));
   server.handle(getRun, ({ id }) => ({ run: link.runs.get(id) }));
   server.handle(getSshHosts, () => ({ hosts: sshHosts() }));
+  server.handle(getMcps, () => ({ mcps: link.mcps() }));
   server.handle(saveAgent, async (agent) => { await link.saveAgent(agent); return { ok: true as const }; });
   server.handle(act, async (a) => {
     switch (a.type) {
@@ -83,6 +84,7 @@ export default function contribute(server: PluginServerContext) {
       case "removeDevice": await link.request("/api/devices/remove", { id: a.deviceId }); return {};
       case "answerDevice": await link.request(`/api/devices/requests/${a.requestId}`, { accept: a.accept }); return {};
       case "cancelClaim": link.cancelClaim(); return {};
+      case "reconnect": link.reconnect(); return {};
       case "leaveServer": await link.leaveServer(); return {};
       case "answerAsk": await link.request(`/api/asks/${a.askId}`, { accept: a.accept }); return {};
       case "block": await link.request(`/api/members/${a.memberId}/block`, { blocked: true }); return {};

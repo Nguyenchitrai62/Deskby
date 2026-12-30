@@ -28,6 +28,8 @@ CREATE TABLE IF NOT EXISTS mutes (room_id INTEGER NOT NULL, member_id TEXT NOT N
 CREATE TABLE IF NOT EXISTS links (
   id INTEGER PRIMARY KEY, code_hash TEXT UNIQUE, member_id TEXT NOT NULL, expires INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'code',
   claim_hash TEXT UNIQUE, label TEXT, app INTEGER NOT NULL DEFAULT 0, other_id TEXT, keep TEXT, approved INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS device_keys (
+  pub_key TEXT PRIMARY KEY, member_id TEXT NOT NULL, session_pub TEXT, label TEXT, created INTEGER NOT NULL, seen INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS messages_room ON messages (room_id, id);
 CREATE INDEX IF NOT EXISTS jobs_owner ON jobs (owner_id, status);
 `;
@@ -53,7 +55,7 @@ export function openDb(path = ":memory:") {
     ["rooms", "deleted_at", "INTEGER"], ["rooms", "deleted_by", "TEXT"], ["rooms", "stale_warned_at", "INTEGER"],
     ["messages", "pinned", "INTEGER NOT NULL DEFAULT 0"], ["messages", "pinned_by", "TEXT"], ["messages", "pinned_at", "INTEGER"], ["messages", "attachments", "TEXT"], ["messages", "deleted", "INTEGER NOT NULL DEFAULT 0"],
     ["members", "tag", "TEXT"], ["members", "invited_only", "INTEGER NOT NULL DEFAULT 0"],
-    ["sessions", "pub", "TEXT"], ["sessions", "label", "TEXT"], ["sessions", "app", "INTEGER NOT NULL DEFAULT 0"],
+    ["sessions", "pub", "TEXT"], ["sessions", "label", "TEXT"], ["sessions", "app", "INTEGER NOT NULL DEFAULT 0"], ["sessions", "device_pub", "TEXT"],
     ["room_members", "room_admin", "INTEGER NOT NULL DEFAULT 0"], ["room_members", "since_id", "INTEGER NOT NULL DEFAULT 0"], ["room_members", "agent_hint", "INTEGER NOT NULL DEFAULT 0"],
     ["rooms", "from_join", "INTEGER NOT NULL DEFAULT 0"], ["rooms", "awake_at", "INTEGER"],
     ["invites", "pub", "TEXT"], ["invites", "created", "INTEGER"], ["invites", "used_by", "TEXT"], ["invites", "used_at", "INTEGER"]]) {

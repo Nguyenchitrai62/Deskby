@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { guardScript } from "./guard.mjs";
+import { writeMcpConfig } from "./mcp.mjs";
 import { readSteps } from "./steps.mjs";
 import { SCHEMA, buildFixPrompt, buildPrompt, fixSchema, toResult } from "./prompt.mjs";
 
@@ -125,26 +126,32 @@ const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k
 
 const SECRETS = ["**/.env", "**/.env.*", "**/*.pem", "**/*.key", "**/.git/**"];
 /** Agent được dùng máy: thêm công cụ chạy lệnh, và mọi lần gọi đều phải qua guard.mjs. */
-function machineArgs({ hosts, hidden, roots, guardFile }) {
-  writeFileSync(guardFile, guardScript({ hosts, hidden }), { mode: 0o600 });
+function machineArgs({ hosts, hidden, roots, guardFile, mcps = [], domains = [], repo = "" }) {
+  writeFileSync(guardFile, guardScript({ hosts, hidden, mcps, domains }), { mode: 0o600 });
+  const mcpFile = mcps.length ? writeMcpConfig(mcps, `${guardFile}.mcp-${randomUUID().slice(0, 8)}.json`, repo) : null;
   const node = process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {};
   const quote = (path) => `"${path.replace(/\\/g, "/")}"`;
   return {
+    mcpFile,
     env: { ...node, GIT_PAGER: "cat", PAGER: "cat", GIT_EXTERNAL_DIFF: "", GIT_OPTIONAL_LOCKS: "0", GIT_SSH_COMMAND: "ssh -o BatchMode=yes" },
     hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: `${quote(process.execPath)} ${quote(guardFile)}`, timeout: 20 }] }] },
-    extra: ["--permission-prompts", "none", ...(roots.length ? ["--add-dir", ...roots] : [])],
+    extra: ["--permission-prompts", "none", ...(mcpFile ? ["--mcp-config", mcpFile] : []), ...(roots.length ? ["--add-dir", ...roots] : [])],
   };
 }
 
 async function runClaude({ rules, task, tools, schema, extra, cwd, model, signal, trace, machine }) {
   const more = machine ? machineArgs(machine) : null;
-  const args = ["-p", "--restricted", "--strict-mcp-config", "--tools", tools, "--output-format", "stream-json", "--verbose",
-    "--json-schema", JSON.stringify(schema), "--append-system-prompt", rules,
-    "--settings", JSON.stringify({ permissions: { deny: SECRETS.flatMap((p) => [`Read(${p})`, `Edit(${p})`]) }, ...(more && { hooks: more.hooks }) }), ...extra, ...(more?.extra ?? [])];
-  if (model) args.push("--model", model);
-  const onLine = trace && ((line) => { for (const event of parseLines(line)) for (const step of readSteps(event)) trace(step); });
-  const r = await run("claude", args, { cwd, input: task, signal, env: { ...cleanEnv(), ...more?.env }, onLine });
-  return r.out.trim() ? readClaude(r.out) : { kind: "error", reason: "Claude không chạy được", detail: r.err };
+  try {
+    const args = ["-p", "--restricted", "--strict-mcp-config", "--tools", tools, "--output-format", "stream-json", "--verbose",
+      "--json-schema", JSON.stringify(schema), "--append-system-prompt", rules,
+      "--settings", JSON.stringify({ permissions: { deny: SECRETS.flatMap((p) => [`Read(${p})`, `Edit(${p})`]) }, ...(more && { hooks: more.hooks }) }), ...extra, ...(more?.extra ?? [])];
+    if (model) args.push("--model", model);
+    const onLine = trace && ((line) => { for (const event of parseLines(line)) for (const step of readSteps(event)) trace(step); });
+    const r = await run("claude", args, { cwd, input: task, signal, env: { ...cleanEnv(), ...more?.env }, onLine });
+    return r.out.trim() ? readClaude(r.out) : { kind: "error", reason: "Claude không chạy được", detail: r.err };
+  } finally {
+    if (more?.mcpFile) rmSync(more.mcpFile, { force: true });
+  }
 }
 
 async function runAntigravity({ rules, task, schema, mode, extra = [], cwd, model, signal }) {

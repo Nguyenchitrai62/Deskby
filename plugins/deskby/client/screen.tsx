@@ -166,6 +166,7 @@ export function DeskbyScreen({ theme, host, layout, params, openScreen, navigati
   const tab = params.tab === "agent" || params.tab === "account" ? params.tab : undefined;
   const deskby = useDeskby(host.id, roomId);
   const [dialog, setDialog] = useState<"add" | "info" | "invite" | null>(null);
+  const [confirmSwitch, setConfirmSwitch] = useState(false);
   const go: Go = (next) => openScreen({ screenId: "deskby", params: next });
   const view = deskby.view.data;
   const page = { flex: 1, backgroundColor: pageColor(theme.colors.surface0) } as const;
@@ -195,7 +196,18 @@ export function DeskbyScreen({ theme, host, layout, params, openScreen, navigati
           <T theme={theme} tone={view.status === "denied" || view.status === "offline" ? "danger" : "muted"}>{STATUS[view.status] || tr`Nhờ một việc trong phòng, agent của người phụ trách xem ngay. Phòng nằm trên một máy chủ riêng, nhập địa chỉ để vào.`}</T>
           {view.claiming ? <Claiming theme={theme} name={view.claiming.name} send={deskby.send} />
             : view.status === "unset" || view.status === "denied" ? <JoinServer key={view.status} theme={theme} host={host.label} url={view.url} onDone={(id) => { void deskby.refresh(); go(id ? { room: String(id) } : {}); }} />
-            : <Button theme={theme} label={tr`Đổi máy chủ`} onPress={() => { void deskby.send({ type: "leaveServer" }); }} />}
+            : (
+              <View style={{ gap: 10 }}>
+                <T theme={theme} tone="muted" size={13}>{tr`Tài khoản và các phòng của bạn vẫn được giữ trên máy này.`}</T>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  <Button theme={theme} kind="primary" icon="RotateCcw" label={tr`Thử nối lại`} onPress={() => { setConfirmSwitch(false); void deskby.send({ type: "reconnect" }); }} />
+                  <Button theme={theme} kind={confirmSwitch ? "danger" : "plain"} label={confirmSwitch ? tr`Bấm lần nữa để đổi máy chủ` : tr`Đổi máy chủ`} onPress={() => {
+                    if (!confirmSwitch) setConfirmSwitch(true);
+                    else { setConfirmSwitch(false); void deskby.send({ type: "leaveServer" }); }
+                  }} />
+                </View>
+              </View>
+            )}
         </ContentSheet>
       </FormScroll>
     );

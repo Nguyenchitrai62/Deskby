@@ -5,15 +5,27 @@
  * Xét một lần gọi công cụ. Trả về lí do chặn, hoặc null là cho chạy.
  * Hàm này được chép nguyên văn ra một file riêng để Claude Code gọi, nên mọi thứ nó cần phải nằm bên trong.
  * @param {{ tool: string, input: any }} call
- * @param {{ hosts?: string[], hidden?: string[] }} policy `hidden`: mục chủ giấu với người trong phòng.
+ * @param {{ hosts?: string[], hidden?: string[], mcps?: string[], domains?: string[] }} policy `hidden`: mục chủ giấu với người trong phòng.
  */
 export function guard(call, policy) {
   const hosts = policy.hosts ?? [];
+  const mcps = new Set((policy.mcps ?? []).map((m) => String(m).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_")).filter(Boolean));
+  const domains = (policy.domains ?? []).map((d) => String(d).trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/:\d+$/, "")).filter(Boolean);
   const hidden = (policy.hidden ?? []).map((p) => p.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase()).filter(Boolean);
-  const SECRET_NAME = /^(\.env(?!\.(example|sample|template|mau)$)(\..*)?|\.ssh|\.aws|\.azure|\.kube|\.gnupg|\.docker|\.kaggle|\.npmrc|\.pypirc|\.netrc|\.pgpass|\.git-credentials|\.credentials.*|\.claude\.json|\.paseo|deskby\.json|noi-bo\.json|\.trai-nc-bot|id_(rsa|dsa|ecdsa|ed25519).*|credentials.*|.*\.(pem|key|pfx|p12|ppk|kdbx|jks|keystore)|k?gat_.*|kaggle\.json|shadow|gshadow|environ|login data.*|cookies.*|\.(bash|zsh|python|psql|mysql)_history|consolehost_history\.txt|([^/]*[._-])?(secrets?|tokens?|passwords?|passwd-.*)([._-][^/]*)?(\.(json|ya?ml|toml|ini|cfg|conf|txt))?)$/i;
+  const SECRET_NAME = /^(\.env(?!\.(example|sample|template|mau)$)(\..*)?|\.ssh|\.aws|\.azure|\.kube|\.gnupg|\.docker|\.kaggle|\.npmrc|\.pypirc|\.netrc|\.pgpass|\.git-credentials|\.credentials.*|\.claude\.json|\.paseo|deskby\.json|noi-bo\.json|thiet-bi\.json|\.trai-nc-bot|id_(rsa|dsa|ecdsa|ed25519).*|credentials.*|.*\.(pem|key|pfx|p12|ppk|kdbx|jks|keystore)|k?gat_.*|kaggle\.json|shadow|gshadow|environ|login data.*|cookies.*|\.(bash|zsh|python|psql|mysql)_history|consolehost_history\.txt|([^/]*[._-])?(secrets?|tokens?|passwords?|passwd-.*)([._-][^/]*)?(\.(json|ya?ml|toml|ini|cfg|conf|txt))?)$/i;
   const SOURCE = /\.(md|py|js|mjs|cjs|ts|tsx|jsx|go|rs|java|kt|c|h|cpp|cs|sql|sh|html|css)$/i;
   const PLAIN = /\.(log|md|txt|py|js|mjs|cjs|ts|tsx|jsx|csv|html|css|sh|sql|go|rs|java|kt|c|h|cpp|cs)$/i;
   const LAN = /^https?:\/\/(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?(\/|$)/i;
+  const MCP_WRITE = /(^|[_-])(create|update|delete|remove|edit|write|send|post|put|patch|schedule|add|upload|set|log_time|run|exec|eval|submit|merge|push|close|reopen|assign|archive|kill|cancel|drop|truncate|insert|mutate|reply|comment|react|invite|kick|ban|approve|reject|deploy|build|restart|start|stop|toggle|enable|disable|reset|revoke|grant|transfer|pay|buy|sell|order|commit|checkout|branch|tag|stash|trigger|dispatch|complete|mark|sync|apply|modify|append|rename|move|copy|fork|star|unstar|watch|unwatch|subscribe|unsubscribe|publish|unpublish|lock|unlock|pin|unpin|import|export)([_-]|$)/i;
+  const MCP_READ = /(^|[_-])(get|list|search|read|fetch|find|show|view|describe|inspect|lookup|query|check|status|info|count|stats|diff|log|history|download|resolve|whoami|me|channels|users|issues|projects|files|commits|pulls|branches|tags|releases|repos|wiki|comments|attachments|messages|thread|canvas|context|graph|symbol|tree|grep|glob|blame|compare|directory|summary|overview|profile|members|entries|versions|time_entries|trackers|queries|boards|sprints|pages)([_-]|$)/i;
+  const allowedUrl = (url) => {
+    if (LAN.test(url)) return true;
+    if (!domains.length || !/^https?:\/\//i.test(url)) return false;
+    try {
+      const host = new URL(url).hostname.toLowerCase();
+      return domains.some((d) => host === d || (d.startsWith("*.") && host.endsWith(d.slice(1))));
+    } catch { return false; }
+  };
 
   /** Đường dẫn, hay chữ có thể là đường dẫn, có trỏ tới chỗ cấm không. */
   const badPath = (text) => {
@@ -120,8 +132,8 @@ export function guard(call, policy) {
       if (rest[0] === "-C") rest.splice(0, 2);
       if (rest[0] === "--no-pager") rest.shift();
       const [sub, ...opts] = rest;
-      if (opts.some((a) => /^(--output.*|--ext-diff|--textconv|-O.*|--open-files-in-pager.*|-c)$/.test(a))) return "git chỉ để xem";
-      if (/^(status|log|show|diff|rev-parse|describe|blame|ls-files|ls-tree|shortlog|rev-list|merge-base|cat-file|grep|name-rev)$/.test(sub ?? "")) return null;
+      if (opts.some((a) => /^(--output.*|--ext-diff|--textconv|-O.*|--open-files-in-pager.*|-c|--upload-pack.*|-u.*)$/.test(a))) return "git chỉ để xem";
+      if (/^(status|log|show|diff|rev-parse|describe|blame|ls-files|ls-tree|shortlog|rev-list|merge-base|cat-file|grep|name-rev|ls-remote)$/.test(sub ?? "")) return null;
       if (sub === "branch") return opts.every((a) => /^(-a|-r|-v|-vv|-l|--list|--all|--remotes|--show-current|--merged|--no-merged)$/.test(a)) ? null : "git chỉ để xem";
       if (sub === "tag") return !opts.length || opts[0] === "-l" || opts.every((a) => a.startsWith("--sort=")) ? null : "git chỉ để xem";
       if (sub === "remote") return !opts.length ? null : "git chỉ để xem";
@@ -135,7 +147,32 @@ export function guard(call, policy) {
       if (has(/^(-f|--follow)$/) && rest[0] === "logs" && rest.some((a) => /^(-f|--follow)$/.test(a))) return "không theo dõi liên tục";
       if (/^(ps|logs|images|top|ls|version)$/.test(rest[0] ?? "")) return null;
       if (rest[0] === "stats") return has(/^--no-stream$/) ? null : "docker stats cần --no-stream";
+      if (rest[0] === "inspect") {
+        const fmtIdx = rest.findIndex((a) => /^(-f|--format)$/.test(a));
+        const fmtInline = rest.find((a) => /^--format=/.test(a));
+        const fmt = fmtInline ? fmtInline.slice("--format=".length) : (fmtIdx >= 0 ? rest[fmtIdx + 1] ?? "" : "");
+        if (!fmt) return "docker inspect cần --format (không xem Env)";
+        if (/\benv\b|json\s+\.config\b|json\s+\.\s*$/i.test(fmt)) return "docker inspect không được xem biến môi trường";
+        return null;
+      }
       return "docker chỉ để xem";
+    }
+    if (name === "sqlite3") {
+      if (!has(/^(-readonly|--readonly)$/)) return "sqlite3 chỉ chạy với -readonly";
+      const positional = [];
+      for (let i = 0; i < list.length; i++) {
+        const a = list[i];
+        if (/^(-readonly|--readonly|-json|-csv|-header|-column|-line|-list|-markdown|-table|-noheader|-batch)$/.test(a)) continue;
+        if (/^(-separator|-nullvalue)$/.test(a)) { i += 1; continue; }
+        if (a.startsWith("-")) return "sqlite3 chỉ dùng chế độ đọc";
+        positional.push(a);
+      }
+      if (positional.length !== 2) return "sqlite3 cần đường dẫn DB và một câu SELECT";
+      const sql = positional[1].trim();
+      if (/^\./.test(sql)) return "sqlite3 không chạy lệnh chấm";
+      if (!/^(select|with|explain)\b/i.test(sql)) return "sqlite3 chỉ chạy câu SELECT";
+      if (/\b(insert|update|delete|drop|alter|create|replace|attach|detach|pragma|vacuum|reindex|load_extension)\b/i.test(sql) || /;\s*\S/.test(sql)) return "sqlite3 chỉ chạy một câu SELECT";
+      return null;
     }
     if (name === "kubectl") {
       const sub = list.find((a, i) => !a.startsWith("-") && !/^(-n|--namespace|--context)$/.test(list[i - 1] ?? ""));
@@ -154,7 +191,7 @@ export function guard(call, policy) {
         if (a.startsWith("-")) return "curl chỉ để xem trang trong mạng nội bộ";
         urls.push(a);
       }
-      return urls.length && urls.every((u) => LAN.test(u)) ? null : "curl chỉ gọi được địa chỉ trong mạng nội bộ";
+      return urls.length && urls.every(allowedUrl) ? null : "curl chỉ gọi được địa chỉ trong mạng nội bộ hoặc tên miền chủ cho phép";
     }
     if (name === "ssh") {
       if (remote) return "không nhảy tiếp sang máy khác";
@@ -185,6 +222,16 @@ export function guard(call, policy) {
   if (call.tool === "Read") return badPath(input.file_path ?? "");
   if (call.tool === "Glob") return badPath(input.path ?? "") ?? badPath(input.pattern ?? "");
   if (call.tool === "Grep") return badPath(input.path ?? "") ?? badPath(input.glob ?? "");
+  if (typeof call.tool === "string" && call.tool.startsWith("mcp__")) {
+    const rest = call.tool.slice(5);
+    const sep = rest.indexOf("__");
+    if (sep <= 0) return "công cụ MCP không hợp lệ";
+    const server = rest.slice(0, sep).toLowerCase();
+    const action = rest.slice(sep + 2);
+    if (!mcps.has(server)) return `chủ chưa bật MCP ${rest.slice(0, sep)}`;
+    if (!action || MCP_WRITE.test(action) || !MCP_READ.test(action)) return `công cụ MCP ${action || call.tool} không phải chỉ đọc`;
+    return null;
+  }
   return null;
 }
 
@@ -195,7 +242,7 @@ let text = "";
 process.stdin.on("data", (d) => { text += d; }).on("end", () => {
   let reason;
   try { const e = JSON.parse(text); reason = guard({ tool: e.tool_name, input: e.tool_input }, ${JSON.stringify(policy)}); } catch (error) { reason = "lớp gác lỗi: " + error.message; }
-  const known = /"tool_name"\\s*:\\s*"(Bash|Read|Glob|Grep)"/.test(text);
+  const known = /"tool_name"\\s*:\\s*"(Bash|Read|Glob|Grep|mcp__[^"]+)"/.test(text);
   if (!reason && !known) return;
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: reason ? "deny" : "allow", permissionDecisionReason: reason ? "Deskby chặn: " + reason : "Chỉ xem" } }));
 });

@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, createPublicKey, randomBytes, scryptSync, timingSafeEqual, verify as verifySig } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,6 +18,8 @@ const INVITE_DAYS = 7;
 const INVITES_AT_ONCE = 20;
 export const MAX_DEVICES = 5;
 const DEVICE_CODE_MS = 10 * 60000;
+const DEVICE_CHALLENGE_MS = 2 * 60000;
+const MAX_DEVICE_CHALLENGES = 2000;
 const ASK_DAYS = 7;
 const ASKS_PER_ROOM = 30;
 const REFUSED_FOR = 24 * 36e5;
@@ -49,6 +51,25 @@ function verifyPassword(password, stored) {
   const derived = scryptSync(String(password ?? ""), salt, 64);
   const saved = Buffer.from(hex, "hex");
   return derived.length === saved.length && timingSafeEqual(derived, saved);
+}
+
+/** Kiểm tra khoá công khai Ed25519 (SPKI DER dạng base64url) do thiết bị tạo. */
+function parseDeviceKey(pubKey) {
+  const raw = String(pubKey ?? "").trim();
+  if (!/^[A-Za-z0-9_-]{32,128}$/.test(raw)) throw new DeskbyError(400, "Khoá thiết bị không hợp lệ");
+  try {
+    const key = createPublicKey({ key: Buffer.from(raw, "base64url"), format: "der", type: "spki" });
+    if (key.asymmetricKeyType !== "ed25519") throw new Error("not ed25519");
+    return { raw, key };
+  } catch {
+    throw new DeskbyError(400, "Khoá thiết bị không hợp lệ");
+  }
+}
+
+function verifyDeviceSig(key, message, signature) {
+  const sig = String(signature ?? "").trim();
+  if (!/^[A-Za-z0-9_-]{64,128}$/.test(sig)) return false;
+  try { return verifySig(null, Buffer.from(message, "utf8"), key, Buffer.from(sig, "base64url")); } catch { return false; }
 }
 
 function checkPassword(password) {
@@ -87,6 +108,7 @@ export class Deskby extends EventEmitter {
     this.stations = new Map();
     this.online = new Map();
     this.memFiles = new Map();
+    this.deviceChallenges = new Map();
     // Những agent là phiên đang mở trong app: nhận việc xong thì ngắt kết nối, làm xong mới nối lại.
     this.apps = new Set();
     this.timers = new Map();
@@ -218,6 +240,7 @@ export class Deskby extends EventEmitter {
     if (m.admin && targetId !== adminId) throw new DeskbyError(400, "Không đặt lại được mật khẩu của quản trị khác");
     this.db.run("UPDATE members SET password_hash = NULL WHERE id = ?", targetId);
     this.db.run("DELETE FROM sessions WHERE member_id = ?", targetId);
+    this.db.run("DELETE FROM device_keys WHERE member_id = ?", targetId);
     this.emit("sessions");
     const code = this.newCode(targetId);
     this.#changed();
@@ -226,6 +249,7 @@ export class Deskby extends EventEmitter {
 
   #deleteMember(m) {
     this.db.run("DELETE FROM sessions WHERE member_id = ?", m.id);
+    this.db.run("DELETE FROM device_keys WHERE member_id = ?", m.id);
     for (const { id: roomId } of this.db.all("SELECT id FROM rooms WHERE created_by = ? AND deleted_at IS NULL", m.id)) {
       if (!this.#handOver(roomId, m.id)) this.#softDeleteRoom(roomId, m.id);
     }
@@ -274,9 +298,70 @@ export class Deskby extends EventEmitter {
   }
 
   removeDevice(memberId, deviceId) {
-    if (!this.db.run("DELETE FROM sessions WHERE member_id = ? AND pub = ?", memberId, String(deviceId)).changes) throw new DeskbyError(404, "Không có thiết bị này");
+    const pub = String(deviceId);
+    const session = this.db.get("SELECT pub, device_pub FROM sessions WHERE member_id = ? AND pub = ?", memberId, pub);
+    if (!session) throw new DeskbyError(404, "Không có thiết bị này");
+    this.db.run("DELETE FROM sessions WHERE member_id = ? AND pub = ?", memberId, pub);
+    this.db.run("DELETE FROM device_keys WHERE member_id = ? AND (session_pub = ? OR pub_key = ?)", memberId, pub, session.device_pub ?? "");
     this.emit("sessions");
     this.#changed();
+  }
+
+  /** Gắn khoá Ed25519 của thiết bị vào phiên hiện tại để lần sau mất kết nối hoặc nhập lại máy chủ sẽ tự nhận ra. */
+  bindDeviceKey(memberId, token, { pubKey, signature, label = "" } = {}) {
+    const { raw, key } = parseDeviceKey(pubKey);
+    if (!verifyDeviceSig(key, `deskby-bind:${memberId}:${raw}`, signature)) throw new DeskbyError(400, "Chữ ký thiết bị không hợp lệ");
+    const session = token && this.db.get("SELECT hash, pub, label FROM sessions WHERE member_id = ? AND hash = ?", memberId, hash(String(token)));
+    if (!session) throw new DeskbyError(401, "Bạn cần đăng nhập lại");
+    const now = this.now();
+    const deviceLabel = cleanName(label) || session.label || "App Deskby";
+    this.db.tx(() => {
+      this.db.run("UPDATE sessions SET device_pub = ? WHERE hash = ?", raw, session.hash);
+      this.db.run(`INSERT INTO device_keys (pub_key, member_id, session_pub, label, created, seen) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT (pub_key) DO UPDATE SET member_id = excluded.member_id, session_pub = excluded.session_pub, label = excluded.label, seen = excluded.seen`,
+      raw, memberId, session.pub, deviceLabel, now, now);
+    });
+    return { ok: true };
+  }
+
+  /** Bước 1 tự nhận ra thiết bị: nếu máy chủ có lưu khoá này thì cấp một chuỗi thử dùng một lần. */
+  deviceChallenge(pubKey) {
+    const { raw } = parseDeviceKey(pubKey);
+    const row = this.db.get("SELECT d.member_id, m.blocked FROM device_keys d JOIN members m ON m.id = d.member_id WHERE d.pub_key = ?", raw);
+    if (!row || row.blocked) return { known: false };
+    const now = this.now();
+    if (this.deviceChallenges.size >= MAX_DEVICE_CHALLENGES / 4) {
+      for (const [k, v] of this.deviceChallenges) if (v.expires <= now) this.deviceChallenges.delete(k);
+    }
+    if (this.deviceChallenges.size >= MAX_DEVICE_CHALLENGES) {
+      const oldest = this.deviceChallenges.keys().next().value;
+      if (oldest) this.deviceChallenges.delete(oldest);
+    }
+    const challenge = randomBytes(24).toString("base64url");
+    this.deviceChallenges.set(challenge, { pubKey: raw, memberId: row.member_id, expires: now + DEVICE_CHALLENGE_MS });
+    return { known: true, challenge };
+  }
+
+  /** Bước 2 tự nhận ra thiết bị: xác minh chữ ký và cấp lại phiên cho đúng tài khoản cũ, không tốn thêm suất thiết bị. */
+  resumeDevice({ pubKey, challenge, signature } = {}, { label = "", app = true } = {}) {
+    const { raw, key } = parseDeviceKey(pubKey);
+    const tokenKey = String(challenge ?? "");
+    const entry = this.deviceChallenges.get(tokenKey);
+    if (entry) this.deviceChallenges.delete(tokenKey);
+    if (!entry || entry.expires < this.now() || entry.pubKey !== raw) return null;
+    if (!verifyDeviceSig(key, `deskby-resume:${tokenKey}`, signature)) return null;
+    const row = this.db.get("SELECT d.*, m.name, m.blocked FROM device_keys d JOIN members m ON m.id = d.member_id WHERE d.pub_key = ? AND d.member_id = ?", raw, entry.memberId);
+    if (!row || row.blocked) return null;
+    // Bỏ phiên cũ của chính thiết bị này trước khi mở phiên mới để không bao giờ bị đầy 5 thiết bị.
+    if (row.session_pub) this.db.run("DELETE FROM sessions WHERE member_id = ? AND pub = ?", row.member_id, row.session_pub);
+    this.db.run("DELETE FROM sessions WHERE member_id = ? AND device_pub = ?", row.member_id, raw);
+    const token = this.openSession(row.member_id, { label: label || row.label || "App Deskby", app });
+    const session = this.db.get("SELECT pub, label FROM sessions WHERE hash = ?", hash(token));
+    const now = this.now();
+    this.db.run("UPDATE sessions SET device_pub = ? WHERE hash = ?", raw, hash(token));
+    this.db.run("UPDATE device_keys SET session_pub = ?, label = ?, seen = ? WHERE pub_key = ?", session?.pub ?? null, session?.label ?? row.label, now, raw);
+    this.emit("sessions");
+    return { token, memberId: row.member_id, name: row.name, rooms: this.#roomsOf(row.member_id).length };
   }
 
   // ---- Thêm thiết bị, và gộp hai tài khoản của cùng một người ----
@@ -394,6 +479,7 @@ export class Deskby extends EventEmitter {
       run("DELETE FROM asks WHERE member_id = ? AND status = 'wait' AND room_id IN (SELECT room_id FROM room_members WHERE member_id = ?)", to.id, to.id);
       run("DELETE FROM links WHERE member_id = ? AND status = 'code'", from.id);
       run("UPDATE links SET member_id = ? WHERE member_id = ?", to.id, from.id);
+      run("UPDATE device_keys SET member_id = ? WHERE member_id = ?", to.id, from.id);
       run("DELETE FROM members WHERE id = ?", from.id); // Trước khi chép khoá sang, vì các cột khoá không được trùng.
       run(`UPDATE members SET name = ?, admin = max(admin, ?), guest = min(guest, ?), invited_only = min(invited_only, ?), password_hash = COALESCE(password_hash, ?), slack_id = COALESCE(slack_id, ?),
         station_hash = COALESCE(station_hash, ?), skills = CASE WHEN skills = '' THEN ? ELSE skills END WHERE id = ?`,
@@ -409,7 +495,10 @@ export class Deskby extends EventEmitter {
 
   /** Đăng xuất mọi nơi khác, và đổi mã riêng để link riêng cũ thôi dùng được. */
   endOtherSessions(memberId, token) {
-    const { changes } = this.db.run("DELETE FROM sessions WHERE member_id = ? AND hash <> ?", memberId, hash(String(token)));
+    const keepHash = hash(String(token));
+    const keep = this.db.get("SELECT pub, device_pub FROM sessions WHERE member_id = ? AND hash = ?", memberId, keepHash);
+    const { changes } = this.db.run("DELETE FROM sessions WHERE member_id = ? AND hash <> ?", memberId, keepHash);
+    this.db.run("DELETE FROM device_keys WHERE member_id = ? AND pub_key <> ?", memberId, keep?.device_pub ?? "");
     this.db.run("UPDATE members SET code_hash = NULL WHERE id = ?", memberId);
     this.emit("sessions");
     return changes;
@@ -423,6 +512,7 @@ export class Deskby extends EventEmitter {
     this.db.run("UPDATE members SET blocked = ? WHERE id = ?", blocked ? 1 : 0, memberId);
     if (blocked) {
       this.db.run("DELETE FROM sessions WHERE member_id = ?", memberId);
+      this.db.run("DELETE FROM device_keys WHERE member_id = ?", memberId);
       for (const { room_id: roomId } of this.db.all("SELECT room_id FROM room_members WHERE member_id = ?", memberId)) this.#say(roomId, "system", null, `${m.name} đã bị quản trị chặn.`);
       this.db.run("DELETE FROM room_members WHERE member_id = ? AND room_id NOT IN (SELECT id FROM rooms WHERE created_by = ?)", memberId, memberId);
       this.db.run("UPDATE rooms SET closed = 1, visibility = 'hidden' WHERE created_by = ?", memberId);

@@ -3,22 +3,25 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import type { AgentAccess, AgentEngine, AgentMode, Device, DeviceLook, DirectoryRoom, Found, InboxItem, Lesson, LocalAgent, Message, DeskbyState, Room, View, Work } from "../shared/deskby";
 import { Builder } from "./builder.mjs";
+import { loadDeviceKey, type DeviceKey } from "./device-key.ts";
 import { cleanPath, drives, insidePath } from "./folders.ts";
 import { getEngine } from "./engines.mjs";
+import { listMcpServers } from "./mcp.mjs";
 import { RunLog } from "./runs.ts";
 import { readJson, writeJson } from "./json-file.ts";
 import { readEvents } from "./sse.mjs";
 import { runStation, shareKnowledge } from "./station.mjs";
 import { tr, trText } from "../shared/text.ts";
 
-type Config = { url: string; token: string; stationKey: string; agent: { on: boolean; engine: AgentEngine; repo: string; hidden: string[]; mode: AgentMode; repos: string[]; access: AgentAccess; hosts: string[] }; lessons: Lesson[]; claim?: { url: string; claim: string; name: string } | null };
+type SavedServer = { token: string; stationKey?: string };
+type Config = { url: string; token: string; stationKey: string; servers?: Record<string, SavedServer>; agent: { on: boolean; engine: AgentEngine; repo: string; hidden: string[]; mode: AgentMode; repos: string[]; access: AgentAccess; hosts: string[]; mcps: string[]; domains: string[] }; lessons: Lesson[]; claim?: { url: string; claim: string; name: string } | null };
 export type Notice = { title: string; body: string; key: string; roomId: number; room: string };
 type Options = { dataDir: string; notify?: (notice: Notice) => void; log?: (text: string) => void; engine?: string; claimMs?: number };
 
 type Plan = { repo: string; plan: string; situation: string; approved: boolean };
 /** Cách sửa đã đề xuất, lời đồng ý và các bản sửa. Giữ trên máy này, không gửi server. */
 type Code = { plans: Record<string, Plan>; works: Work[] };
-const EMPTY: Config = { url: "", token: "", stationKey: "", agent: { on: false, engine: "claude", repo: "", hidden: [], mode: "read", repos: [], access: "folder", hosts: [] }, lessons: [] };
+const EMPTY: Config = { url: "", token: "", stationKey: "", servers: {}, agent: { on: false, engine: "claude", repo: "", hidden: [], mode: "read", repos: [], access: "folder", hosts: [], mcps: [], domains: [] }, lessons: [] };
 /** Phải khớp `API` ở deskby/server.mjs. */
 const API = 2;
 const MAX_LESSONS = 200;
@@ -66,12 +69,14 @@ export class DeskbyLink {
   private readonly file: string;
   private readonly codeFile: string;
   private readonly code: Code;
+  private readonly deviceKey: DeviceKey;
   readonly runs: RunLog;
   private readonly watchers = new Set<(roomId: number | null) => void>();
   private life = new AbortController();
   private station: AbortController | null = null;
   private status: View["status"] = "unset";
   private movedAt = 0;
+  private boundKey = "";
   private claimTimer: ReturnType<typeof setTimeout> | null = null;
   private stationStatus: LocalAgent["status"] = "off";
   private seen: { talk: Map<number, number>; inbox: Set<number>; asks: Set<number>; links: Set<number> } | null = null;
@@ -79,14 +84,19 @@ export class DeskbyLink {
   constructor(options: Options) {
     this.options = options;
     mkdirSync(options.dataDir, { recursive: true });
+    this.deviceKey = loadDeviceKey(options.dataDir);
     this.file = join(options.dataDir, "deskby.json");
     try {
       const saved = JSON.parse(readFileSync(this.file, "utf8"));
-      this.config = { ...EMPTY, ...saved, agent: { ...EMPTY.agent, ...saved.agent } };
+      this.config = { ...EMPTY, ...saved, servers: { ...(saved.servers ?? {}) }, agent: { ...EMPTY.agent, ...saved.agent } };
     } catch { this.config = structuredClone(EMPTY); }
     this.codeFile = join(options.dataDir, "sua-code.json");
     this.code = readJson<Code>(this.codeFile, { plans: {}, works: [] });
     this.runs = new RunLog(join(options.dataDir, "nhat-ky-agent.json"), () => this.emit(null));
+  }
+
+  mcps(): string[] {
+    return listMcpServers(this.config.agent.repo);
   }
 
   start(): void {
@@ -152,12 +162,60 @@ export class DeskbyLink {
     if (!hello.deskby || !hello.api) throw new Error("Địa chỉ này có người trả lời nhưng không phải máy chủ phòng của Deskby, hoặc máy chủ đã quá cũ.");
     if (hello.api !== API) throw new Error(hello.api > API ? "Máy chủ này mới hơn app. Hãy cập nhật Deskby trên máy này." : "Máy chủ này cũ hơn app. Nhờ người giữ máy chủ cập nhật.");
     if (invite) {
+      if (!this.tokenFor(url)) await this.tryResume(url).catch(() => null);
       const look = await call<{ room: string; by: string; inside: boolean }>(url, this.tokenFor(url), "/api/invite", { token: invite });
       return { kind: "invite", url, link: text.trim(), ...look };
     }
     if (device) return { kind: "device", url, code: device, look: await this.lookDevice(url, device) };
     if (code) return { kind: "personal", url, link: text.trim() };
+    // Trước khi hỏi đặt tên mới, kiểm tra xem máy này đã có tài khoản trên máy chủ này chưa.
+    if (!this.tokenFor(url)) {
+      const resumed = await this.tryResume(url).catch(() => null);
+      if (resumed) return { kind: "reconnected", url, ...resumed };
+    }
     return { kind: "server", url, password: !!hello.password };
+  }
+
+  /** Gắn khoá Ed25519 của máy này lên máy chủ để lần sau bị rớt phiên hay đổi máy chủ vẫn tự nhận ra. */
+  private async bindDevice(memberId: string): Promise<void> {
+    const { url, token } = this.config;
+    if (!url || !token || !memberId) return;
+    const tag = `${url}|${token}`;
+    if (this.boundKey === tag) return;
+    this.boundKey = tag;
+    const pubKey = this.deviceKey.publicKey;
+    const signature = this.deviceKey.sign(`deskby-bind:${memberId}:${pubKey}`);
+    await call(url, token, "/api/devices/bind", { pubKey, signature, device: LABEL }).catch((error: Error) => {
+      // Máy chủ cũ chưa có đường này (404) thì thôi, không coi là lỗi.
+      if (!(error instanceof CallError && error.status === 404)) this.boundKey = "";
+    });
+  }
+
+  /** Thử tự vào lại máy chủ bằng phiên đã lưu hoặc bằng cặp khoá thiết bị Ed25519. */
+  private async tryResume(url: string, { skipSaved = false } = {}): Promise<{ name: string; rooms: number } | null> {
+    const saved = this.config.servers?.[url];
+    if (!skipSaved && saved?.token) {
+      const state = await call<DeskbyState>(url, saved.token, "/api/state").catch(() => null);
+      if (state?.me?.id) {
+        await this.enter(url, saved.token, saved.stationKey ?? "");
+        return { name: state.me.name, rooms: state.rooms.length };
+      }
+    }
+    const pubKey = this.deviceKey.publicKey;
+    const ask = await call<{ known?: boolean; challenge?: string }>(url, "", "/api/devices/challenge", { pubKey }).catch(() => null);
+    if (!ask?.known || !ask.challenge) return null;
+    const signature = this.deviceKey.sign(`deskby-resume:${ask.challenge}`);
+    const resumed = await call<{ token?: string; name?: string; rooms?: number }>(url, "", "/api/devices/resume", { pubKey, challenge: ask.challenge, signature, app: true, device: LABEL }).catch(() => null);
+    if (!resumed?.token) return null;
+    await this.enter(url, resumed.token, saved?.stationKey ?? "");
+    return { name: resumed.name ?? "", rooms: resumed.rooms ?? 0 };
+  }
+
+  /** Người dùng bấm Thử nối lại khi đang mất mạng hoặc máy chủ vừa bật lại. */
+  reconnect(): void {
+    if (!this.config.token) return;
+    this.restart();
+    this.emit(null);
   }
 
   lookDevice(url: string, code: string): Promise<DeviceLook> { return call<DeviceLook>(url, this.tokenFor(url), "/api/devices/claim", { code }); }
@@ -206,20 +264,29 @@ export class DeskbyLink {
   }
 
   /** Nhận khoá của một máy chủ và chuyển hẳn sang đó. Agent đang bật thì nối lại bằng khoá trực mới. */
-  private async enter(url: string, token: string): Promise<void> {
-    this.save({ ...this.config, url, token, stationKey: "" });
+  private async enter(url: string, token: string, stationKey = ""): Promise<void> {
+    const servers = { ...(this.config.servers ?? {}), [url]: { token, ...(stationKey && { stationKey }) } };
+    this.boundKey = "";
+    this.save({ ...this.config, url, token, stationKey, servers });
     this.restart();
     if (this.config.agent.on) await this.saveAgent(this.config.agent);
     this.emit(null);
   }
 
-  /** Thôi dùng máy chủ này ở máy này. Tài khoản vẫn còn ở các máy khác. */
+  /** Thôi dùng máy chủ này ở máy này. Khoá thiết bị vẫn còn ở máy chủ để lần sau quay lại tự nhận ra, trừ khi chủ chủ động gỡ trong mục Thiết bị. */
   async leaveServer(): Promise<void> {
-    await this.request("/api/logout", {}).catch(() => undefined);
+    const { url, token, stationKey } = this.config;
+    const loggedOut = url && token ? await this.request("/api/logout", {}).then(() => true, () => false) : false;
+    const servers = { ...(this.config.servers ?? {}) };
+    if (url) {
+      if (loggedOut) delete servers[url];
+      else if (token) servers[url] = { token, ...(stationKey && { stationKey }) };
+    }
     this.station?.abort();
     this.station = null;
     this.stationStatus = "off";
-    this.save({ ...this.config, url: "", token: "", stationKey: "", agent: { ...this.config.agent, on: false }, claim: null });
+    this.boundKey = "";
+    this.save({ ...this.config, url: "", token: "", stationKey: "", servers, agent: { ...this.config.agent, on: false }, claim: null });
     this.status = "unset";
     this.restart();
     this.emit(null);
@@ -242,6 +309,8 @@ export class DeskbyLink {
     agent.repo = cleanPath(agent.repo);
     agent.repos = agent.repos.map(cleanPath);
     agent.hidden = agent.repo ? agent.hidden.map((item) => insidePath(agent.repo, item)) : [];
+    agent.mcps = [...new Set((agent.mcps ?? []).map((x) => x.trim()).filter(Boolean))];
+    agent.domains = [...new Set((agent.domains ?? []).map((x) => x.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/:\d+$/, "")).filter(Boolean))];
     if (agent.on) {
       // Chưa chọn folder vẫn bật được: agent dựa vào câu đã dạy và tin trong phòng, còn lại hỏi chủ.
       if (agent.repo) {
@@ -256,7 +325,8 @@ export class DeskbyLink {
     let { stationKey } = this.config;
     // Tắt rồi bật lại ở máy này là giành quyền trực về đây, nên xin khoá mới khi khoá cũ đã bị thay.
     if (agent.on && !stationKey) stationKey = (await this.request<{ key: string }>("/api/agent/key", {})).key;
-    this.save({ ...this.config, stationKey, agent });
+    const servers = this.config.url && this.config.token ? { ...(this.config.servers ?? {}), [this.config.url]: { token: this.config.token, ...(stationKey && { stationKey }) } } : this.config.servers;
+    this.save({ ...this.config, stationKey, servers, agent });
     void this.startStation();
     this.emit(null);
   }
@@ -339,7 +409,12 @@ export class DeskbyLink {
     for (let wait = 1000; !signal.aborted; wait = Math.min(wait * 2, 15000)) {
       try {
         const res = await fetch(`${this.config.url}/api/events`, { headers: { authorization: `Bearer ${this.config.token}` }, signal });
-        if (res.status === 401) return this.setStatus("denied");
+        if (res.status === 401) {
+          // Thử tự khôi phục bằng khoá thiết bị trước khi kết luận bị gỡ (nếu đã bị gỡ khỏi Thiết bị thì máy chủ từ chối).
+          const resumed = await this.tryResume(this.config.url, { skipSaved: true }).catch(() => null);
+          if (resumed) return;
+          return this.setStatus("denied");
+        }
         if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
         wait = 1000;
         this.setStatus("online");
@@ -366,7 +441,9 @@ export class DeskbyLink {
     const there = await call<DeskbyState>(state.url, token, "/api/state").catch(() => null);
     if (there?.me.id !== state.me.id || this.config.url !== url) return false;
     this.options.log?.(`Deskby chuyển sang ${state.url}`);
-    this.save({ ...this.config, url: state.url });
+    const servers = { ...(this.config.servers ?? {}), [state.url]: { token, ...(this.config.stationKey && { stationKey: this.config.stationKey }) } };
+    this.boundKey = "";
+    this.save({ ...this.config, url: state.url, servers });
     this.restart();
     return true;
   }
@@ -374,6 +451,7 @@ export class DeskbyLink {
   /** So với lần trước để biết tin nào mới mà báo. Lần đầu chỉ ghi nhớ, không báo dồn. */
   private async announce(): Promise<void> {
     const state = await this.request<DeskbyState>("/api/state");
+    void this.bindDevice(state.me.id);
     if (await this.follow(state)) return;
     if (!this.options.notify) return;
     const first = !this.seen;
@@ -412,8 +490,10 @@ export class DeskbyLink {
     this.station = stop;
     this.stationStatus = "offline";
     const engine = this.options.engine ?? agent.engine ?? "claude";
-    // Dùng máy thì xem được ở mọi ổ; lệnh nào được chạy do guard.mjs quyết.
-    const machine = agent.access === "machine" && getEngine(engine).machine ? { hosts: agent.hosts, hidden: agent.hidden.map((item) => join(agent.repo, item)), roots: await drives() } : null;
+    // Dùng máy thì xem được ở mọi ổ; lệnh và MCP chỉ-đọc nào được chạy do guard.mjs quyết.
+    const machine = agent.access === "machine" && getEngine(engine).machine
+      ? { hosts: agent.hosts, mcps: agent.mcps ?? [], domains: agent.domains ?? [], repo: agent.repo, hidden: agent.hidden.map((item) => join(agent.repo, item)), roots: await drives() }
+      : null;
     if (stop.signal.aborted) return;
     // Agent chỉ thấy bản chép đã bỏ phần giấu và khoá. Sửa mã thì theo chế độ chủ chọn, luôn trên nhánh riêng.
     const config = { deskby: url, key: stationKey, engine, machine, repo: agent.repo, share: agent.repo ? ["."] : [], hidden: agent.hidden, folders: [], whole: true, hasKnowledge: !!agent.repo, timeoutSec: machine ? 390 : 300, mode: agent.mode, repos: agent.repos,

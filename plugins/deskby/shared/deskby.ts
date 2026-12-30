@@ -21,6 +21,7 @@ export type Device = { id: string; label: string; app: boolean; created: number;
 /** Thứ người dùng vừa nhập ở ô máy chủ: địa chỉ, link mời, link thêm thiết bị, hay link riêng. */
 export type Found =
   | { kind: "server"; url: string; password: boolean }
+  | { kind: "reconnected"; url: string; name: string; rooms: number }
   | { kind: "invite"; url: string; link: string; room: string; by: string; inside: boolean }
   | { kind: "device"; url: string; code: string; look: DeviceLook }
   | { kind: "personal"; url: string; link: string };
@@ -35,7 +36,7 @@ export type Room = {
   pinned?: Message[];
   jobs: { id: number; owner_id: string; status: string }[];
 };
-export type LocalAgent = { on: boolean; status: "off" | "ready" | "working" | "offline" | "stopped"; engine: AgentEngine; repo: string; hidden: string[]; lessons: Lesson[]; mode: AgentMode; repos: string[]; access: AgentAccess; hosts: string[]; works: Work[] };
+export type LocalAgent = { on: boolean; status: "off" | "ready" | "working" | "offline" | "stopped"; engine: AgentEngine; repo: string; hidden: string[]; lessons: Lesson[]; mode: AgentMode; repos: string[]; access: AgentAccess; hosts: string[]; mcps: string[]; domains: string[]; works: Work[] };
 /** Loại agent chạy trên máy chủ nhân cho phòng. */
 export type AgentEngine = "claude" | "antigravity";
 /** read: chỉ đọc và trả lời; ask: tìm ra lỗi thì xin chủ rồi mới sửa; fix: lỗi nhỏ sửa luôn trên nhánh riêng. */
@@ -74,7 +75,7 @@ export const getDevices = defineRpc({ name: "deskby.devices", permissions, input
 
 export const saveAgent = defineRpc({
   name: "deskby.agent", permissions,
-  input: z.object({ on: z.boolean(), engine: z.enum(["claude", "antigravity"]).default("claude"), repo: z.string().trim(), hidden: z.array(z.string().trim().min(1)), mode: z.enum(["read", "ask", "fix"]).default("read"), repos: z.array(z.string().trim().min(1)).max(20).default([]), access: z.enum(["folder", "machine"]).default("folder"), hosts: z.array(z.string().trim().regex(/^[\w.@-]+$/)).max(40).default([]) }),
+  input: z.object({ on: z.boolean(), engine: z.enum(["claude", "antigravity"]).default("claude"), repo: z.string().trim(), hidden: z.array(z.string().trim().min(1)), mode: z.enum(["read", "ask", "fix"]).default("read"), repos: z.array(z.string().trim().min(1)).max(20).default([]), access: z.enum(["folder", "machine"]).default("folder"), hosts: z.array(z.string().trim().regex(/^[\w.@-]+$/)).max(40).default([]), mcps: z.array(z.string().trim().regex(/^[\w.-]+$/)).max(40).default([]), domains: z.array(z.string().trim().min(1).max(120)).max(40).default([]) }),
   output: z.object({ ok: z.literal(true) }),
 });
 
@@ -83,6 +84,8 @@ export const getRuns = defineRpc({ name: "deskby.runs", permissions, input: z.ob
 export const getRun = defineRpc({ name: "deskby.run", permissions, input: z.object({ id: z.string() }), output: z.custom<{ run: AgentRun | null }>() });
 /** Các máy đã khai trong cấu hình ssh của máy này. */
 export const getSshHosts = defineRpc({ name: "deskby.ssh", permissions, input: z.object({}), output: z.object({ hosts: z.array(z.string()) }) });
+/** Tên các MCP sẵn có trên máy (chỉ trả tên, không trả khoá). */
+export const getMcps = defineRpc({ name: "deskby.mcps", permissions, input: z.object({}), output: z.object({ mcps: z.array(z.string()) }) });
 
 export const getDirectory = defineRpc({ name: "deskby.directory", permissions, input: z.object({}), output: z.custom<{ rooms: DirectoryRoom[] }>() });
 
@@ -109,6 +112,7 @@ export const act = defineRpc({
     z.object({ type: z.literal("removeDevice"), deviceId: z.string() }),
     z.object({ type: z.literal("answerDevice"), requestId: z.number(), accept: z.boolean() }),
     z.object({ type: z.literal("cancelClaim") }),
+    z.object({ type: z.literal("reconnect") }),
     z.object({ type: z.literal("leaveServer") }),
     z.object({ type: z.literal("answerAsk"), askId: z.number(), accept: z.boolean() }),
     z.object({ type: z.literal("block"), memberId: z.string() }),

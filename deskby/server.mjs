@@ -20,7 +20,7 @@ const MINUTE = 60000;
 const LIMITS = {
   // Cả công ty có thể ra Internet bằng một địa chỉ, nên mức theo địa chỉ để rộng, mức theo người mới chặt.
   perIp: [1500, MINUTE], perMember: [300, MINUTE], stranger: [120, MINUTE],
-  badKey: [15, 10 * MINUTE], badPass: [10, 10 * MINUTE], badServerPass: [10, 10 * MINUTE], register: [20, 60 * MINUTE], ask: [12, 60 * MINUTE], join: [30, 60 * MINUTE], claim: [20, 10 * MINUTE],
+  badKey: [15, 10 * MINUTE], badPass: [10, 10 * MINUTE], badServerPass: [10, 10 * MINUTE], register: [20, 60 * MINUTE], ask: [12, 60 * MINUTE], join: [30, 60 * MINUTE], claim: [20, 10 * MINUTE], deviceResume: [30, 10 * MINUTE],
 };
 /** App và máy chủ lệch số này thì không nói chuyện được với nhau, app báo bên nào cần cập nhật. */
 export const API = 2;
@@ -112,6 +112,7 @@ export function createApp(deskby, { demo = false, connectGemini, appDir = APP_DI
       return { ...made, link: `${base(req)}/#may-${made.code}` };
     }],
     ["POST", /^\/api\/devices\/remove$/, (me, _, b) => deskby.removeDevice(me.id, b.id)],
+    ["POST", /^\/api\/devices\/bind$/, (me, _, b, req) => deskby.bindDeviceKey(me.id, sessionToken(req), { pubKey: b.pubKey, signature: b.signature, label: b.device })],
     ["POST", /^\/api\/devices\/requests\/(\d+)$/, (me, [id], b) => deskby.answerDevice(me.id, id, !!b.accept)],
     ["POST", /^\/api\/rooms\/(\d+)\/delete$/, (me, [id]) => deskby.deleteRoom(me.id, id)],
     ["POST", /^\/api\/asks\/(\d+)$/, (me, [id], b) => deskby.decideAsk(me.id, id, !!b.accept)],
@@ -305,6 +306,19 @@ export function createApp(deskby, { demo = false, connectGemini, appDir = APP_DI
       const ok = check(who, found, 410, "Yêu cầu này đã hết hạn");
       if (ok.token) setCookie(res, ok.token);
       return json(200, ok);
+    }
+    // Thiết bị cũ tự xác minh bằng cặp khoá Ed25519 khi mất phiên hoặc nhập lại địa chỉ máy chủ.
+    if (pathname === "/api/devices/challenge" && req.method === "POST") {
+      if (!guard.allow(`tb:${who.ip}`, ...LIMITS.deviceResume)) throw new DeskbyError(429, "Bạn kiểm tra thiết bị quá nhiều lần, chờ 10 phút nhé");
+      const body = await readJson(req);
+      return json(200, deskby.deviceChallenge(body.pubKey));
+    }
+    if (pathname === "/api/devices/resume" && req.method === "POST") {
+      if (!guard.allow(`tb:${who.ip}`, ...LIMITS.deviceResume)) throw new DeskbyError(429, "Bạn kiểm tra thiết bị quá nhiều lần, chờ 10 phút nhé");
+      const body = await readJson(req);
+      const resumed = check(who, deskby.resumeDevice({ pubKey: body.pubKey, challenge: body.challenge, signature: body.signature }, deviceOf(req, body)), 401, "Thiết bị chưa được xác nhận");
+      setCookie(res, resumed.token);
+      return json(200, resumed);
     }
 
     if (pathname.startsWith("/station/")) {

@@ -71,7 +71,7 @@ export function Account({ theme, host, state, url, hostId, send, onLeft }: { the
       <Card theme={theme}>
         <T theme={theme} bold>{tr`Máy chủ phòng`}</T>
         <T theme={theme} tone="muted" selectable>{url.replace(/^https?:\/\//, "")}</T>
-        <T theme={theme} tone="muted" size={13}>{leaving && devices.length < 2 ? tr`Đây là thiết bị duy nhất của tài khoản. Rời đi là không vào lại được bằng tên này.` : tr`Mỗi lúc app dùng một máy chủ. Rời máy chủ thì tài khoản vẫn còn ở các máy khác.`}</T>
+        <T theme={theme} tone="muted" size={13}>{leaving && devices.length < 2 ? tr`Lần sau nhập lại địa chỉ máy chủ từ chính máy này, Deskby sẽ tự nhận ra thiết bị và vào lại tài khoản của bạn.` : tr`Mỗi lúc app dùng một máy chủ. Rời máy chủ thì tài khoản vẫn còn ở các máy khác.`}</T>
         <View style={{ flexDirection: "row" }}><Button theme={theme} kind="danger" icon="LogOut" label={leaving ? tr`Bấm lần nữa để rời máy chủ` : tr`Đổi máy chủ`} disabled={busy} onPress={() => { if (!leaving) setLeaving(true); else void run(async () => { await send({ type: "leaveServer" }); onLeft(); }); }} /></View>
       </Card>
     </>

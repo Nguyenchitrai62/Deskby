@@ -5,8 +5,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { guard, guardScript } from "../../plugins/deskby/server/guard.mjs";
+import { listMcpServers, writeMcpConfig } from "../../plugins/deskby/server/mcp.mjs";
 
-const policy = { hosts: ["gpu", "an@10.0.0.5"], hidden: ["F:/kho/kien-thuc/rieng.md"] };
+const policy = { hosts: ["gpu", "an@10.0.0.5"], hidden: ["F:/kho/kien-thuc/rieng.md"], mcps: ["Redmine_AnyBIM", "github", "claude_ai_Slack"], domains: ["git.anybim.vn", "*.lm.io.vn"] };
 const bash = (command) => guard({ tool: "Bash", input: { command } }, policy);
 
 test("lớp gác cho các lệnh tìm hiểu thường dùng", () => {
@@ -54,6 +55,71 @@ test("file gác chạy riêng được, và hỏng thì chặn", (t) => {
   assert.equal(verdict("Bash", { command: "git status" }), "allow");
   assert.equal(verdict("Bash", { command: "rm x" }), "deny");
   assert.equal(verdict("Read", { file_path: "a/.env" }), "deny");
+  assert.equal(verdict("mcp__Redmine_AnyBIM__redmine_list_issues", { project_id: 1 }), "allow");
+  assert.equal(verdict("mcp__Redmine_AnyBIM__redmine_create_issue", { subject: "x" }), "deny");
   assert.equal(ask(JSON.stringify({ tool_name: "StructuredOutput", tool_input: {} })), "");
   assert.equal(JSON.parse(ask("hỏng")).hookSpecificOutput.permissionDecision, "deny");
+});
+
+test("lớp gác mở rộng: docker inspect an toàn, git ls-remote, sqlite3 chỉ đọc, curl tên miền nội bộ, MCP chỉ đọc", () => {
+  for (const command of [
+    "docker inspect --format '{{.Config.Image}} {{.State.Status}}' ai-takeoff",
+    "docker inspect -f '{{.Created}}' web",
+    "git -C /f/Source_code/AI_Takeoff ls-remote origin main",
+    "sqlite3 -readonly /f/app/jobs.db \"SELECT id, status FROM jobs LIMIT 5\"",
+    "sqlite3 -readonly -json /f/app/jobs.db \"WITH recent AS (SELECT id FROM jobs) SELECT * FROM recent\"",
+    "curl -s -m 5 https://git.anybim.vn/api/v4/version",
+    "curl -s https://ai-takeoff.lm.io.vn/api/health",
+  ]) assert.equal(bash(command), null, command);
+
+  for (const command of [
+    "docker inspect ai-takeoff",
+    "docker inspect --format '{{.Config.Env}}' ai-takeoff",
+    "docker inspect --format '{{json .Config}}' ai-takeoff",
+    "git ls-remote --upload-pack=rm origin",
+    "sqlite3 /f/app/jobs.db \"SELECT 1\"",
+    "sqlite3 -readonly /f/app/jobs.db \"DELETE FROM jobs\"",
+    "sqlite3 -readonly /f/app/jobs.db \".shell whoami\"",
+    "sqlite3 -readonly /f/app/jobs.db \"SELECT 1; DROP TABLE jobs\"",
+    "sqlite3 -readonly /f/app/jobs.db \"ATTACH DATABASE '/tmp/x' AS x\"",
+    "curl -s https://evil.example.com/a",
+    "curl -X POST https://git.anybim.vn/api/v4/projects",
+    "cat C:/Users/HP/.paseo/plugin-data/deskby/thiet-bi.json",
+  ]) assert.notEqual(bash(command), null, command);
+
+  // MCP chỉ cho công cụ đọc của đúng server chủ bật; chặn mọi công cụ ghi hoặc server chưa bật.
+  assert.equal(guard({ tool: "mcp__Redmine_AnyBIM__redmine_list_issues", input: {} }, policy), null);
+  assert.equal(guard({ tool: "mcp__github__get_file_contents", input: {} }, policy), null);
+  assert.equal(guard({ tool: "mcp__claude_ai_Slack__slack_read_channel", input: {} }, policy), null);
+  assert.notEqual(guard({ tool: "mcp__Redmine_AnyBIM__redmine_create_issue", input: {} }, policy), null);
+  assert.notEqual(guard({ tool: "mcp__Redmine_AnyBIM__redmine_log_time", input: {} }, policy), null);
+  assert.notEqual(guard({ tool: "mcp__claude_ai_Slack__slack_send_message", input: {} }, policy), null);
+  assert.notEqual(guard({ tool: "mcp__erp-sit__get_order", input: {} }, policy), null);
+  assert.notEqual(guard({ tool: "mcp__Redmine_AnyBIM__redmine_list_issues", input: {} }, { hosts: [], hidden: [] }), null);
+});
+
+test("nạp MCP: bỏ qua các MCP bị khoá cứng trong repo tri thức và chỉ xuất đúng MCP đã chọn", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "deskby-mcp-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const home = join(dir, "home");
+  const repo = join(dir, "repo");
+  const out = join(dir, "out.json");
+  execFileSync(process.execPath, ["-e", `
+    const fs = require("fs"), path = require("path");
+    fs.mkdirSync(path.join(${JSON.stringify(home)}), { recursive: true });
+    fs.mkdirSync(path.join(${JSON.stringify(repo)}, ".claude"), { recursive: true });
+    fs.writeFileSync(path.join(${JSON.stringify(home)}, ".claude.json"), JSON.stringify({
+      mcpServers: { Redmine_AnyBIM: { command: "node", args: ["r.js"] }, github: { type: "http", url: "https://example.invalid" }, "erp-sit": { type: "http", url: "https://erp.invalid" } },
+      claudeAiMcpEverConnected: true
+    }));
+    fs.writeFileSync(path.join(${JSON.stringify(repo)}, ".claude", "settings.json"), JSON.stringify({
+      permissions: { deny: ["mcp__erp-sit"] }
+    }));
+  `]);
+  const names = listMcpServers(repo, home);
+  assert.ok(names.includes("Redmine_AnyBIM") && names.includes("github") && names.includes("claude_ai_Slack"));
+  assert.ok(!names.includes("erp-sit"));
+  assert.equal(writeMcpConfig(["Redmine_AnyBIM", "erp-sit", "claude_ai_Slack"], out, repo, home), out);
+  const written = JSON.parse(execFileSync(process.execPath, ["-e", `process.stdout.write(require("fs").readFileSync(${JSON.stringify(out)}, "utf8"))`], { encoding: "utf8" }));
+  assert.deepEqual(Object.keys(written.mcpServers), ["Redmine_AnyBIM"]);
 });

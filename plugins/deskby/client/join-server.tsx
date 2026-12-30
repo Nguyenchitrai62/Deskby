@@ -1,4 +1,5 @@
 import { useRpc } from "@getpaseo/plugin/client";
+import { useToast } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { View } from "react-native";
 import { checkServer, claimDevice, connect, register, type Found } from "../shared/deskby";
@@ -23,6 +24,7 @@ export function JoinServer({ theme, host, url = "", current, myName, onDone }: {
   const [code, setCode] = useState("");
   const [state, setState] = useState({ busy: false, error: "" });
   const check = useRpc(checkServer), join = useRpc(connect), create = useRpc(register), claim = useRpc(claimDevice);
+  const toast = useToast();
   const { enter, modal } = useSameName(theme);
 
   const run = async (work: () => Promise<unknown>) => {
@@ -46,6 +48,11 @@ export function JoinServer({ theme, host, url = "", current, myName, onDone }: {
       return;
     }
     if (next.kind === "personal") { await join({ link: next.link, name: "", keepName: false }); onDone(null); return; }
+    if (next.kind === "reconnected") {
+      if (next.name) toast.show(tr`Đã nhận ra thiết bị, vào lại tài khoản ${next.name}`, { variant: "success" });
+      onDone(null);
+      return;
+    }
     setFound(next);
   });
   const accept = (keep: "mine" | "theirs") => run(async () => {
