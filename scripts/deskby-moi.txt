@@ -1,9 +1,7 @@
-Trên máy tính, kéo một chat từ dự án bất kỳ thả vào mục Đã ghim, đúng chỗ bạn muốn. Chưa ghim gì thì lúc kéo có dải "Thả vào đây để ghim" ở đầu danh sách
-Trên điện thoại, giữ một chat rồi chọn Ghim
-Agent đang chạy dở tự làm tiếp sau khi app cập nhật hay khởi động lại, không cần nhắn gì. Tắt được trong cài đặt của máy
-Sửa lỗi gõ tiếng Việt sau dấu gạch đầu dòng thì chữ bị tàng hình
+Agent trong phòng (chế độ Dùng máy này) hỗ trợ bật MCP chỉ đọc (Redmine, GitHub, Slack…), gọi API nội bộ theo tên miền và dùng thêm lệnh tra cứu an toàn (docker inspect, git ls-remote, sqlite3 chỉ đọc)
+Tự nhận diện thiết bị bằng khoá Ed25519: khi mất kết nối hoặc nhập lại địa chỉ máy chủ sẽ tự vào lại đúng tài khoản và các phòng cũ, không tạo tài khoản rác
+Màn hình mất kết nối phòng có nút Thử nối lại rõ ràng, tránh bấm nhầm Đổi máy chủ
 ---
-On the computer, drag a chat from any project into Pinned, right where you want it. While nothing is pinned, a "Drop here to pin" strip shows at the top of the list as you drag
-On the phone, hold a chat and choose Pin
-Agents that were working continue on their own after the app updates or restarts, with no message from you. You can turn this off in the computer's settings
-Words typed after a list dash with a Vietnamese input method no longer turn invisible
+Room agents (in Use this computer mode) now support read-only MCPs (Redmine, GitHub, Slack...), read-only internal domains, and extra lookup commands (docker inspect, git ls-remote, read-only sqlite3)
+Automatic device recognition via Ed25519 keys: reconnecting or re-entering a server address signs straight back into your existing account and rooms instead of creating a duplicate user
+The offline room screen now offers a clear Reconnect button so you don't accidentally switch servers
